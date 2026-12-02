@@ -1,8 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import { readManifest, readStore } from '../lib/manifest';
+import { readManifest } from '../lib/manifest';
 import { readBookState, orderedChaptersWithExclusions, curatedChapters } from '../lib/book';
-import { duplicateGroups } from '../lib/duplicates';
 import { readNotes } from '../lib/notes';
 import { oklchCss, readableInk } from '../lib/color';
 import { oklchToHex } from '../lib/colour-search';
@@ -42,29 +41,6 @@ const chapterList = manifest.chapters.map((ch) => ({ key: ch.key, name: ch.name 
 // already carries one; the editor itself is a single reusable overlay,
 // opened from whichever cell's caption was clicked.
 const notes = await readNotes();
-
-// Possible bursts/duplicates — see duplicates.ts for why this is scoped per
-// chapter and uses an absolute embedding-distance ceiling rather than a
-// percentile of the chapter's own spread. Flagged, never acted on
-// automatically: the tool has no principled way to judge which frame of a
-// burst is the one worth keeping, so it surfaces the group and leaves the
-// choice — and the exclude button — to whoever is looking at them.
-//
-// manifest.json deliberately strips embeddings to keep the rendered page
-// lean (see manifest.ts's groupChapters) — they only ever lived in the flat
-// store. Read that separately and match back up by id, purely to compute
-// the groups below; only each match's key and size (never the vectors
-// themselves) make it into the template.
-const vectorsById = new Map((await readStore()).map((p) => [p.id, { embedding: p.embedding, clipEmbedding: p.clipEmbedding }] as const));
-const dupGroups = duplicateGroups(
-  chapters.map((ch) => ({
-    key: ch.key,
-    photos: ch.photos.map((p) => ({ ...p, ...vectorsById.get(p.id) })),
-  })),
-);
-const dupByPhoto = new Map(dupGroups.flatMap((g) => g.ids.map((id) => [id, { key: g.key, size: g.ids.length }] as const)));
-const dupCountByChapter = new Map<string, number>();
-for (const g of dupGroups) dupCountByChapter.set(g.chapterKey, (dupCountByChapter.get(g.chapterKey) ?? 0) + 1);
 
 // Same static echo as upload.astro's — see Layout's `accent` prop.
 const accent = manifest.chapters[0]
@@ -204,17 +180,9 @@ const accent = manifest.chapters[0]
                 <span class="book-chapter-count" data-chapter-count={ch.key}>
                   {ch.photos.filter((p) => !p.excluded).length}/{ch.photos.length}
                 </span>
-                {
-                  (dupCountByChapter.get(ch.key) ?? 0) > 0 && (
-                    <button type="button" class="book-dup-summary" title="Compare them side by side">
-                      {dupCountByChapter.get(ch.key)} possible duplicate{dupCountByChapter.get(ch.key) === 1 ? '' : 's'}
-                    </button>
-                  )
-                }
               </h2>
               <ul class="book-grid" data-chapter-list={ch.key}>
                 {ch.photos.map((p) => {
-                  const dup = dupByPhoto.get(p.id);
                   return (
                     <li
                       class="book-cell"
@@ -223,7 +191,6 @@ const accent = manifest.chapters[0]
                       data-home={p.chapter}
                       data-stem={p.filename.split('.')[0]}
                       data-excluded={p.excluded ? '1' : ''}
-                      data-dup-group={dup?.key}
                       data-note={notes[p.id] ?? ''}
                       data-tone={toneOf(p.oklch)}
                       data-swatch={oklchToHex(p.oklch)}
@@ -249,20 +216,6 @@ const accent = manifest.chapters[0]
                           {notes[p.id] && <span class="book-note-mark" aria-hidden="true">✎</span>}
                           {p.filename.split('.')[0]}
                         </button>
-                        {
-                          dup && (
-                            <button
-                              type="button"
-                              class="book-dup"
-                              data-dup-keep={p.id}
-                              data-dup-group={dup.key}
-                              title={`${dup.size} similar shots, probably the same moment: compare them and keep one`}
-                              aria-label={`Compare ${dup.size} similar shots`}
-                            >
-                              ⧉{dup.size}
-                            </button>
-                          )
-                        }
                         {/* Only the current chapter until it's touched; the rest come
                             from #book-chapter-options then (see the script). */}
                         {/* The pill is drawn by the wrapper; the real <select> lies over it,
@@ -288,18 +241,6 @@ const accent = manifest.chapters[0]
     <span id="book-undo-text"></span>
     <button type="button" id="book-undo-btn">Undo</button>
   </div>
-
-  <!-- Survey: a burst side by side before keeping one (Narrative's Survey
-       Mode, Lightroom's Survey view). Hold a photo to look closer: every
-       photo zooms to the same spot together. -->
-  <dialog class="survey" id="book-survey" aria-labelledby="survey-title" data-backdrop-close>
-    <header class="survey-head">
-      <h2 id="survey-title" class="survey-title">Similar shots</h2>
-      <span class="survey-hint">Hold to look closer</span>
-      <button type="button" class="survey-close" id="survey-close" aria-label="Close">×</button>
-    </header>
-    <div class="survey-row" id="survey-row"></div>
-  </dialog>
 
   <div class="book-savebar" id="book-savebar" data-version={bookVersion} hidden>
     <span id="book-savebar-text">Unsaved changes</span>
@@ -344,17 +285,8 @@ const accent = manifest.chapters[0]
     font-size: 1.4rem; margin: 0 0 1rem; display: flex; align-items: baseline; gap: 0.6rem;
   }
   .book-chapter-count { font-family: var(--font-label); font-style: normal; font-size: var(--t-footnote); color: var(--muted); }
-  .book-dup-summary {
-    font-family: var(--font-ui); font-size: var(--t-caption);
-    color: #c9973a; padding: 0.15rem 0.5rem; border-radius: 999px; background: color-mix(in oklab, #c9973a 14%, transparent);
-    appearance: none; border: 0; cursor: pointer; align-self: center;
-    transition: background var(--dur-fast) var(--ease);
-  }
-  .book-dup-summary:hover { background: color-mix(in oklab, #c9973a 24%, transparent); }
-  .book-dup-summary:focus-visible { outline: 2px solid #c9973a; outline-offset: 2px; }
-  /* Small pills, bigger targets (24px at least), the visuals unchanged. */
-  .book-dup-summary, .book-dup { position: relative; }
-  .book-dup-summary::after, .book-dup::after, .book-exclude::after { content: ''; position: absolute; inset: -5px; }
+  /* A small button, a bigger target (24px at least), the visual unchanged. */
+  .book-exclude::after { content: ''; position: absolute; inset: -5px; }
 
   .book-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); align-items: start; gap: 8px; list-style: none; margin: 0; padding: 0; }
   .book-cell {
@@ -367,10 +299,6 @@ const accent = manifest.chapters[0]
   .book-cell img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
   .book-cell[data-excluded='1'] { opacity: 0.32; }
   .book-cell:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: 2px; }
-  /* Possible duplicate/burst — a signal, not a verdict: the ring says "look
-     at this one," the existing × exclude button (or the ⧉ shortcut below)
-     is still what actually acts on it. */
-  .book-cell[data-dup-group] { box-shadow: 0 0 0 2px #c9973a inset; }
   .book-cell.drop-before { box-shadow: -3px 0 0 var(--accent-mix) inset; }
   .book-cell.drop-after { box-shadow: 3px 0 0 var(--accent-mix) inset; }
   .book-foot {
@@ -386,7 +314,7 @@ const accent = manifest.chapters[0]
   }
   .book-caption:hover, .book-caption:focus-visible { color: var(--accent-mix, #fff); }
   .book-note-mark { margin-right: 0.2rem; }
-  /* .book-move/.book-dup/.book-exclude/.book-handle: the Clear variant, same
+  /* .book-move/.book-exclude/.book-handle: the Clear variant, same
      as .lb-tool in global.css — every one of these floats over a photograph,
      not over app chrome, and was at 6px, under Apple's stated 8-16px range
      for that case. */
@@ -408,18 +336,6 @@ const accent = manifest.chapters[0]
     font-size: 16px; pointer-events: auto;
   }
   .book-move-pill:has(.book-move:focus-visible) { outline: 2px solid var(--accent-mix); outline-offset: 1px; }
-  /* "Keep this one" — excludes the rest of its duplicate group in one step,
-     same one-step-undo path the × exclude button already uses. */
-  .book-dup {
-    pointer-events: auto; appearance: none; border: 0; border-radius: 999px; cursor: pointer;
-    background: color-mix(in oklab, #c9973a 55%, #000 45%); color: #fff;
-    font-family: var(--font-ui); font-size: var(--t-caption-2);
-    padding: 0.2rem 0.4rem; flex: none;
-    backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2);
-    transition: transform 110ms ease-out, background 140ms;
-  }
-  .book-dup:hover { background: color-mix(in oklab, #c9973a 78%, #000 22%); }
-  .book-dup:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: 1px; }
   .book-exclude {
     position: absolute; top: 6px; right: 6px; z-index: 2;
     width: 26px; height: 26px; border-radius: 50%; border: 0; cursor: pointer;
@@ -562,8 +478,7 @@ const accent = manifest.chapters[0]
   /* Round 3: quiet tiles. At rest a tile is only its photograph; the
      handle, ×, name and chapter appear on hover or keyboard focus, or after
      a first tap on touch (Lightroom's "clickable items on mouse over only",
-     Photos' tap to select). The duplicate badge stays, because it is the one
-     overlay that is a warning, and so does the + on a left-out photo. */
+     Photos' tap to select). The + on a left-out photo stays. */
   .book-handle, .book-exclude, .book-caption, .book-move-pill { opacity: 0; transition: opacity 160ms var(--ease); }
   .book-foot { background: none; transition: background 160ms var(--ease); }
   .book-cell:is(:hover, :focus-within, .is-active) :is(.book-handle, .book-exclude, .book-caption, .book-move-pill),
@@ -683,15 +598,6 @@ const accent = manifest.chapters[0]
   });
 
   document.getElementById('book-chapters')?.addEventListener('click', (e) => {
-    // The chapter's count is a way in too: it opens the first group it counts.
-    const summary = e.target.closest('.book-dup-summary');
-    if (summary) {
-      const first = summary.closest('.book-chapter')?.querySelector('.book-dup');
-      if (first) openSurvey(first.dataset.dupGroup, null);
-      return;
-    }
-    const dupBtn = e.target.closest('.book-dup');
-    if (dupBtn) { openSurvey(dupBtn.dataset.dupGroup, e.detail === 0 ? dupBtn.dataset.dupKeep : null); return; }
     const btn = e.target.closest('.book-exclude');
     if (!btn) return;
     const cell = btn.closest('.book-cell');
@@ -700,92 +606,6 @@ const accent = manifest.chapters[0]
     showUndo([{ cell, previous: !nowExcluded }], `${nowExcluded ? 'Left out' : 'Included'}: ${cell.dataset.stem || cell.dataset.id}`);
     markDirty();
   });
-
-  // --- Survey a burst --------------------------------------------------------
-  // The ⧉ badge used to keep its photo and drop the rest in one tap, without
-  // a look at them together. Now it lays the group side by side at one height,
-  // and "Keep" on any of them does what the badge did, with the same Undo.
-  const survey = document.getElementById('book-survey');
-  const surveyRow = document.getElementById('survey-row');
-  document.getElementById('survey-close')?.addEventListener('click', () => survey.close());
-  // A press on the backdrop closes it: data-backdrop-close (lib/ui/backdrop.ts).
-
-  function openSurvey(groupKey, focusId) {
-    const cells = [...document.querySelectorAll(`.book-cell[data-dup-group="${CSS.escape(groupKey)}"]`)];
-    if (!cells.length || !survey) return;
-    surveyRow.replaceChildren(...cells.map((cell) => {
-      const fig = document.createElement('figure');
-      fig.className = 'survey-item';
-      fig.dataset.id = cell.dataset.id;
-      if (cell.dataset.excluded === '1') fig.classList.add('out');
-      const frame = document.createElement('div');
-      frame.className = 'survey-frame';
-      const img = document.createElement('img');
-      img.src = cell.dataset.large || cell.querySelector('img')?.src || '';
-      img.alt = cell.dataset.stem || '';
-      img.style.aspectRatio = `${cell.dataset.w}/${cell.dataset.h}`;
-      frame.append(img);
-      const cap = document.createElement('figcaption');
-      const name = document.createElement('span');
-      name.className = 'survey-name';
-      name.textContent = cell.dataset.stem || cell.dataset.id;
-      const keep = document.createElement('button');
-      keep.type = 'button';
-      keep.className = 'survey-keep';
-      keep.textContent = 'Keep';
-      keep.setAttribute('aria-label', `Keep ${cell.dataset.stem || cell.dataset.id}, leave the others out`);
-      keep.addEventListener('click', () => keepFromSurvey(cells, cell));
-      cap.append(name, keep);
-      fig.append(frame, cap);
-      return fig;
-    }));
-    survey.style.setProperty('--n', String(cells.length));
-    survey.showModal();
-    // From the keyboard, focus lands on the badge's own photo; from a tap the
-    // dialog keeps its default (the close button) so no ring shows.
-    if (focusId) surveyRow.querySelector(`.survey-item[data-id="${CSS.escape(focusId)}"] .survey-keep`)?.focus();
-  }
-
-  function keepFromSurvey(cells, keepCell) {
-    const entries = [];
-    for (const cell of cells) {
-      const was = cell.dataset.excluded === '1';
-      const now = cell !== keepCell;
-      if (was === now) continue;
-      entries.push({ cell, previous: was });
-      setExcluded(cell, now);
-    }
-    survey.close();
-    if (!entries.length) return;
-    const left = entries.filter((x) => x.cell !== keepCell).length;
-    showUndo(entries, `Kept ${keepCell.dataset.stem || keepCell.dataset.id}${left ? `, left out ${left}` : ''}`);
-    markDirty();
-  }
-
-  // Hold to look closer: every photo zooms to the same point, so focus and
-  // eyes can be compared across the burst (Narrative's survey zoom).
-  let zoomFrame = null;
-  function zoomAt(e) {
-    const r = zoomFrame.getBoundingClientRect();
-    const x = Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100));
-    const y = Math.min(100, Math.max(0, ((e.clientY - r.top) / r.height) * 100));
-    surveyRow.style.setProperty('--zx', `${x}%`);
-    surveyRow.style.setProperty('--zy', `${y}%`);
-  }
-  surveyRow?.addEventListener('pointerdown', (e) => {
-    const frame = e.target.closest('.survey-frame');
-    if (!frame) return;
-    e.preventDefault();
-    zoomFrame = frame;
-    frame.setPointerCapture?.(e.pointerId);
-    zoomAt(e);
-    surveyRow.classList.add('zooming');
-  });
-  surveyRow?.addEventListener('pointermove', (e) => { if (zoomFrame) zoomAt(e); });
-  const endZoom = () => { zoomFrame = null; surveyRow?.classList.remove('zooming'); };
-  surveyRow?.addEventListener('pointerup', endZoom);
-  surveyRow?.addEventListener('pointercancel', endZoom);
-  survey?.addEventListener('close', endZoom);
 
   function updateChapterCount(section) {
     const key = section.dataset.chapter;
@@ -1799,45 +1619,6 @@ const accent = manifest.chapters[0]
 </script>
 
 <style is:global>
-  /* Survey (runtime-built children, so global). */
-  .survey {
-    width: min(96vw, 1400px); max-width: none; max-height: 92svh; padding: 0;
-    border: 1px solid var(--glass-edge); border-radius: var(--r-lg);
-    background: var(--bg); color: var(--fg);
-  }
-  .survey::backdrop { background: rgb(0 0 0 / 0.72); }
-  .survey-head { display: flex; align-items: baseline; gap: 1rem; padding: 1rem 1rem 0 1.4rem; }
-  .survey-title { margin: 0; font-family: var(--font-display); font-style: italic; font-weight: 500; font-size: 1.4rem; }
-  .survey-hint { font-family: var(--font-ui); font-size: var(--t-caption); color: var(--muted); }
-  .survey-close {
-    margin-left: auto; appearance: none; cursor: pointer; border: 0; border-radius: 50%;
-    width: var(--hit); height: var(--hit); background: var(--fill); color: var(--fg); font-size: 1.2rem;
-  }
-  .survey-row { display: flex; gap: 0.75rem; padding: 1rem 1.4rem 1.6rem; align-items: flex-end; }
-  .survey-item { flex: 1 1 0; min-width: 0; margin: 0; display: grid; gap: 0.5rem; }
-  .survey-frame { overflow: hidden; border-radius: var(--r-xs); touch-action: none; cursor: zoom-in; background: #000; }
-  .survey-frame img {
-    display: block; width: 100%; height: auto; max-height: 68svh; object-fit: contain;
-    transform-origin: var(--zx, 50%) var(--zy, 50%); transition: transform var(--dur-fast) var(--ease);
-    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; pointer-events: none;
-  }
-  .survey-row.zooming .survey-frame img { transform: scale(2.5); }
-  .survey-item.out .survey-frame { opacity: 0.55; }
-  .survey-item figcaption { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-  .survey-name { font-family: var(--font-label); font-size: var(--t-caption); color: var(--muted); }
-  .survey-item.out .survey-name::after { content: ' · left out'; font-family: var(--font-ui); }
-  .survey-keep {
-    appearance: none; cursor: pointer; border: 0; border-radius: var(--r-pill); min-height: 2.25rem; padding: 0 1rem;
-    background: var(--fill-hover); color: var(--fg); font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 600;
-  }
-  .survey-keep:hover, .survey-keep:focus-visible { background: var(--fg); color: var(--bg); }
-  .survey-close:focus-visible, .survey-keep:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: 2px; }
-  @media (max-width: 640px) {
-    .survey-row { flex-direction: column; align-items: stretch; overflow-y: auto; max-height: calc(92svh - 4rem); }
-    .survey-frame img { max-height: 40svh; }
-  }
-  @media (prefers-reduced-motion: reduce) { .survey-frame img { transition: none; } }
-
   /* One row of controls on a hairline, all one height, so the groups read
      as groups: the view, the size with what it means for the page count, and
      printing, with Print PDF as the one filled button at the trailing end. */
