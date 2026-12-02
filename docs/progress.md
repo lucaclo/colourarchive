@@ -1,12 +1,15 @@
 # Progress
 
 ## Now
-- `main` at 863e204: Notes in words (#186) merged, released as Mac app v0.2.18 (25 Nov)
-  and installed on the Mac. Nothing merged since, so no newer release: the app's
-  "Up to date" is right. A release comes only from a merge to `main`.
-- `fix/match-and-archive`: #108 (last shot / On this day from today's date in the
-  browser), #119 (Sharpening note), #121 (reference weight held to 0.1–10), #123 (slow note). PR #187;
-  merging it releases the next Mac app.
+- `main` at 47f0516: #187 (Match and Archive fixes) merged, released as Mac app v0.2.19
+  (2 Dec, downloaded on the Mac, "Ready": goes in at a quiet moment or Update now).
+  A release comes only from a merge to `main`; work left uncommitted in a worktree
+  never reaches the app.
+- `fix/book-no-dup-flag`: the Book's duplicate flag and survey removed; merging releases the next Mac app.
+- Moving photos (adding an MP4/MOV) exist only in the uncommitted `motion-photos`
+  worktree (17 commits behind `main`), so the app's Add photos picker still greys out
+  videos. That session wanted a real Live Photo / Sony clip and iPhone playback tried
+  before shipping.
 - CI `smoke` fails in the same 15 Scout tests on `main` as on #163 (not required,
   network-dependent); worth a look.
 
@@ -44,6 +47,10 @@
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
 
+- 2026-12-02 · fix/book-no-dup-flag · Luca: "remove possible duplicate", chose hiding the
+  flag. The Book loses the chapter count, ring, ⧉ badge, the survey only they opened,
+  `lib/duplicates.ts` and the R5-3 e2e. Checked: unit 2391, check, lint, build; Playwright
+  on the dev copy: 110 tiles, no flag or survey, leave out + Undo work (save mocked).
 - 2026-12-02 · fix/match-and-archive · "Why won't the app update": it was up to date;
   v0.2.18 is the newest release and nothing had merged since. The #108/#119/#121 fixes
   (written 23 Nov, never committed, on a base 14 commits behind) moved onto current
