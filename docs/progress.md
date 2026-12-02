@@ -5,7 +5,7 @@
   and installed on the Mac. Nothing merged since, so no newer release: the app's
   "Up to date" is right. A release comes only from a merge to `main`.
 - `fix/match-and-archive`: #108 (last shot / On this day from today's date in the
-  browser), #119 (Sharpening note), #121 (reference weight held to 0.1–10). PR open;
+  browser), #119 (Sharpening note), #121 (reference weight held to 0.1–10), #123 (slow note). PR #187;
   merging it releases the next Mac app.
 - CI `smoke` fails in the same 15 Scout tests on `main` as on #163 (not required,
   network-dependent); worth a look.
