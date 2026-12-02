@@ -5,11 +5,9 @@
   (2 Dec, downloaded on the Mac, "Ready": goes in at a quiet moment or Update now).
   A release comes only from a merge to `main`; work left uncommitted in a worktree
   never reaches the app.
-- `fix/book-no-dup-flag`: the Book's duplicate flag and survey removed; merging releases the next Mac app.
-- Moving photos (adding an MP4/MOV) exist only in the uncommitted `motion-photos`
-  worktree (17 commits behind `main`), so the app's Add photos picker still greys out
-  videos. That session wanted a real Live Photo / Sony clip and iPhone playback tried
-  before shipping.
+- #188 merged (2 Dec): the Book's duplicate flag and survey removed.
+- `moving-photos`: Moving photos from the `motion-photos` worktree, on current `main`. PR
+  on Luca's word to ship; merging releases the next Mac app.
 - CI `smoke` fails in the same 15 Scout tests on `main` as on #163 (not required,
   network-dependent); worth a look.
 
@@ -50,6 +48,11 @@
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
 
+- 2026-12-02 · moving-photos · "Why can't I add the mp4": Moving photos lived only in the
+  uncommitted `motion-photos` worktree. Moved onto `main` (code clean, docs merged), checked:
+  unit 2454, check, lint (no new warnings), build; motion e2e 6/6 three runs on a copy of
+  that session's test archive (:4432); shot of the maker. Not tried: a real Live Photo or
+  Sony clip, Safari, iPhone/iPad playback.
 - 2026-12-02 · fix/book-no-dup-flag · Luca: "remove possible duplicate", chose hiding the
   flag. The Book loses the chapter count, ring, ⧉ badge, the survey only they opened,
   `lib/duplicates.ts` and the R5-3 e2e. Checked: unit 2391, check, lint, build; Playwright
