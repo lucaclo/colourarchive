@@ -6,6 +6,7 @@ import { readStore } from '../../../lib/manifest';
 import { INSPIRATION_DIR, PHOTOS_DIR } from '../../../lib/paths';
 import { leanAnalyses, runMatch, MATCH_STAGE_LABEL, type ReferenceInput } from '../../../lib/match/session';
 import { canDecodeRaw, isRawFilename } from '../../../lib/match/decode';
+import { clampRefWeight } from '../../../lib/match/weights';
 import type { BaselineMode } from '../../../lib/match/types';
 
 export const prerender = false;
@@ -55,7 +56,7 @@ export const POST: APIRoute = async ({ request }) => {
       } catch {
         return json({ ok: false, error: `A reference original is missing from disk (${ref.filename}).` }, 410);
       }
-      const weight = Number.isFinite(rawWeights[i]) && rawWeights[i] > 0 ? rawWeights[i] : 1;
+      const weight = clampRefWeight(rawWeights[i]);
       references.push({ buf, name: ref.filename, path: refPath, weight });
     }
 

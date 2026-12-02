@@ -2500,6 +2500,7 @@ const accent = manifest.chapters[0]
   import { analyseInBrowser, analyseReferenceInBrowser } from '../lib/match/browser/analyse';
   import { DEFAULT_CALIBRATION } from '../lib/match/calibration';
   import { CAL_TARGETS } from '../lib/match/roundtrip';
+  import { clampRefWeight, REF_WEIGHT_MAX, REF_WEIGHT_MIN } from '../lib/match/weights';
   import type { Adjustments, PointColorSwatch } from '../lib/match/adjustments';
   import type { PhotoAnalysis, RegionKey } from '../lib/match/types';
 
@@ -2647,7 +2648,7 @@ const accent = manifest.chapters[0]
           <img src="${esc(r.url)}" alt="" />
           <span class="mx-ref-meta">
             <span class="mx-ref-name" title="${esc(r.name)}">${esc(photoName(r.name) || (multi ? `Reference ${i + 1}` : 'Reference'))}</span>
-            ${multi ? `<span class="mx-ref-weight">Weight <input type="number" min="0.1" max="10" step="0.1" value="${r.weight}" data-refweight="${i}" /></span>` : ''}
+            ${multi ? `<span class="mx-ref-weight">Weight <input type="number" min="${REF_WEIGHT_MIN}" max="${REF_WEIGHT_MAX}" step="0.1" value="${r.weight}" data-refweight="${i}" /></span>` : ''}
           </span>
           ${multi ? `<button type="button" class="mx-ref-remove" data-refremove="${i}" aria-label="Remove ${esc(r.name)} from this match">×</button>` : ''}
         `;
@@ -2660,9 +2661,14 @@ const accent = manifest.chapters[0]
   refsEl.addEventListener('input', (e) => {
     const inp = (e.target as HTMLElement).closest<HTMLInputElement>('[data-refweight]');
     if (!inp) return;
-    const i = Number(inp.dataset.refweight);
-    const w = Number(inp.value);
-    refs[i].weight = Number.isFinite(w) && w > 0 ? w : 1;
+    refs[Number(inp.dataset.refweight)].weight = clampRefWeight(inp.value);
+  });
+  // Once the field is left, it shows the weight that will actually be used:
+  // 500 becomes 10 there too, rather than counting as 10 while still saying 500.
+  refsEl.addEventListener('change', (e) => {
+    const inp = (e.target as HTMLElement).closest<HTMLInputElement>('[data-refweight]');
+    if (!inp) return;
+    inp.value = String(refs[Number(inp.dataset.refweight)].weight);
   });
   refsEl.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-refremove]');
@@ -3285,18 +3291,30 @@ const accent = manifest.chapters[0]
     workFill.style.width = '4%';
     setStage('Reading the file');
     elapsedEl.textContent = '';
+    slowSaid = false;
     clearInterval(tick);
     tick = window.setInterval(() => {
       const s = Math.round((Date.now() - began) / 1000);
       elapsedEl.textContent = s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
-      // The very first match of a session also downloads the segmentation
-      // models. Nothing reports that, so a run that has clearly overshot says
-      // why rather than looking hung.
-      if (s === 45) {
-        statusEl.textContent = 'Slower than usual. If this is the first match since the app started, it’s also downloading the segmentation models, which only happens once.';
-      }
+      sayIfSlow();
     }, 1000);
   }
+
+  // The very first match of a session also downloads the segmentation models.
+  // Nothing reports that, so a run that has clearly overshot says why rather
+  // than looking hung. Judged by the clock, not by counting ticks (#123): a
+  // tab in the background gets its timers slowed or paused, so a tick can
+  // skip the 45th second entirely. Coming back to the tab checks at once.
+  const SLOW_AFTER_MS = 45_000;
+  let slowSaid = false;
+  function sayIfSlow() {
+    if (slowSaid || workingEl.hidden || Date.now() - began < SLOW_AFTER_MS) return;
+    slowSaid = true;
+    statusEl.textContent = 'Slower than usual. If this is the first match since the app started, it’s also downloading the segmentation models, which only happens once.';
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') sayIfSlow();
+  });
 
   function stopWorking() {
     clearInterval(tick);

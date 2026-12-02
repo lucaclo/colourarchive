@@ -1,9 +1,12 @@
 # Progress
 
 ## Now
-- `main` at 57be6ec: polish-type (#164) and phone-fixes (#165) merged. Netlify has the
-  2026-11-18 19:50 build, made from `~/Pictures/Colour Archive`: 110 photographs, search
-  live. Luca's installed app is 0.2.4; v0.2.7 is out ("Restart to Update").
+- `main` at 863e204: Notes in words (#186) merged, released as Mac app v0.2.18 (25 Nov)
+  and installed on the Mac. Nothing merged since, so no newer release: the app's
+  "Up to date" is right. A release comes only from a merge to `main`.
+- `fix/match-and-archive`: #108 (last shot / On this day from today's date in the
+  browser), #119 (Sharpening note), #121 (reference weight held to 0.1–10). PR open;
+  merging it releases the next Mac app.
 - CI `smoke` fails in the same 15 Scout tests on `main` as on #163 (not required,
   network-dependent); worth a look.
 
@@ -21,6 +24,12 @@
   `colourarchive-feedback` repo), paste it once in the phone's app (bubble, or
   `#feedback` in a Safari tab), then `npm run deploy:site`. The Mac app gets the bubble,
   Help › Send Feedback… and the window picture with the next release after merge.
+- Round 15: Luca chose nine of the twenty (`replica/round-15/ideas.md`), filed as issues
+  #167 S1 signing, #168 S12 quiet updates, #169 S3 Blurb pages, #170 L1 PDF/X-3 + Proof,
+  #171 S5 phone home first, #172 L5 watches, #173 S7 kept-spot pictures, #174 L2 Lightroom
+  share, #175 S14 Similar on the phone. Build #167 first; #168 and #174 depend on it, #170
+  on #169, #172 and #174 (away) on #171. Open question that sets the order after #167: are
+  photos waiting in Lightroom since September?
 - Luca: publishing is now by hand (`npm run deploy:site`). Want the app to publish on
   its own after a photo change? It needs a one-time Desktop permission, asked again
   after each update, or the repo moved off the Desktop.
@@ -35,6 +44,10 @@
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
 
+- 2026-12-02 · fix/match-and-archive · "Why won't the app update": it was up to date;
+  v0.2.18 is the newest release and nothing had merged since. The #108/#119/#121 fixes
+  (written 23 Nov, never committed, on a base 14 commits behind) moved onto current
+  `main`, checked (unit, check, lint, build) and opened as a PR.
 - 2026-11-25 · camera-words-try · Notes in words ahead of the camera import (Luca's
   call): Notes in the Archive's large photo view, an intent, one note from Gemini (free
   tier) as numbered boxes on the photo and words in a panel, Useful/Not useful marks,
@@ -79,6 +92,12 @@ One line per session, newest first: date · branch · what changed · what's ope
   trip with a new Update Now step. Merged as #182, released as v0.2.12 and installed on
   the Mac (08:15). Found: `~/Desktop/Colour Archive.app` was a Chrome shortcut to the dev
   server (localhost:4321), not the Mac app; Luca deleted it.
+
+- 2026-11-19 · main (docs only) · Round 15 research: usage measured read-only on the real archive
+  (last photo added 2 Oct; inbox never imported, iCloud Drive refused; places need Full Disk Access;
+  ad hoc signing means every update drops macOS grants; push never switched on), 1,381 new App
+  Store reviews from 23 apps, market Aug–Nov 2026, two independent reviews of the plan. Files in
+  `replica/round-15/`. Nothing built.
 
 - 2026-11-18 · phone-refresh · Luca's phone still looked old after the deploys. Service
   worker v2 (every device drops its saved copy once; `/publish.json` never cached) and the

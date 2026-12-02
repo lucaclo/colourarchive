@@ -6,6 +6,7 @@ import { refineSolution } from './refine';
 import { solveMatch, type MatchSolution, type WeightedReference } from './solve';
 import { mergeReferences } from './solve';
 import { REGION_LABEL, type PhotoAnalysis } from './types';
+import { clampRefWeight } from './weights';
 
 // One match, end to end: put the reference in your photo's proportions, solve,
 // then check the answer through the Lightroom model and correct it.
@@ -35,7 +36,7 @@ export function solveAndRefine(
   // make-up is to yours, on top of any weight you gave it.
   const composedEach = list.map((r) => composeReference(r.analysis, mine));
   const likeness = composedEach.map((c) => (c ? Math.max(0.15, 1 - c.mismatch) ** 2 : 1));
-  const weighted = list.map((r, i) => ({ analysis: composedEach[i]?.reference ?? r.analysis, weight: r.weight * likeness[i] }));
+  const weighted = list.map((r, i) => ({ analysis: composedEach[i]?.reference ?? r.analysis, weight: clampRefWeight(r.weight) * likeness[i] }));
   const reference = weighted.length === 1 ? weighted[0].analysis : mergeReferences(weighted);
   const composed = list.length === 1 ? composedEach[0] : null;
 
