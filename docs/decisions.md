@@ -105,6 +105,10 @@ from this session; if you do, say which line and why. Add new ones with the date
   sharpening, NR.
 
 ## Design
+- 2026-12-02 · The Book shows no duplicate flag (Luca's call): no "N possible duplicates"
+  by a chapter's name, no gold ring, no ⧉ badge, and so no Similar shots survey, which
+  only the flag opened. `lib/duplicates.ts` went with it (git history has it). Leaving a
+  photo out is the × on its tile, as for any other.
 - 2026-11-25 · While a modal sheet is open, the ring cursor goes and the system pointer
   comes back, on the sheet and the dimmed page (`global.css`, `:has(dialog:modal)`). The
   ring can't be drawn above the top layer. A sheet closes on a backdrop press only when
