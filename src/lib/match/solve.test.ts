@@ -209,6 +209,22 @@ describe('solving a photo against itself', () => {
   });
 });
 
+describe('the Sharpening note (#119)', () => {
+  const sharpeningNote = (sol: MatchSolution) => sol.notes.find((n) => n.panel === 'Detail' && /Sharpening/.test(n.text));
+
+  it('says why Sharpening stays at zero when fine detail differs and goes into Texture', () => {
+    const sol = solveMatch(photo('crisp-ref', { texture: { acutance: 0.2 } }), photo('soft-mine', { texture: { acutance: 0.1 } }));
+    assert.notEqual(Math.round(sol.restrained.texture), 0, 'expected the detail difference to reach Texture');
+    assert.equal(sol.restrained.sharpenAmount, 0);
+    assert.ok(sharpeningNote(sol), 'expected a note saying why Sharpening is not advised');
+  });
+
+  it('stays quiet when the fine detail already matches', () => {
+    const sol = solveMatch(photo('same-ref'), photo('same-mine'));
+    assert.equal(sharpeningNote(sol), undefined);
+  });
+});
+
 /* ── basicSlidersAreDescriptive ───────────────────────────────────────────── */
 
 describe('basicSlidersAreDescriptive', () => {

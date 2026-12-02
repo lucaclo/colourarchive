@@ -69,26 +69,28 @@ const digitalPhotos = allPhotos.filter((p) => p.medium === 'digital'); // film E
 
 // The archive's own pulse — digital only, same reason as every other EXIF
 // read here: film's capturedAt is the scanner's date, not the subject's.
-// Rendered from `Date.now()`, so it's exact on the Mac (astro dev renders
-// per request) and only as fresh as the last build on the published static
-// site — the same tradeoff a build-time stamp would accept.
+// "Last shot … days ago" and "On this day" both depend on today, and this
+// page is prerendered for the published site, so the page only carries the
+// dates; the browser works out today's answers (#108). The Mac renders the
+// same markup, so both say the same thing on any day.
 const capturedDates = digitalPhotos
   .map((p) => (p.exif.capturedAt ? new Date(p.exif.capturedAt) : undefined))
   .filter((d): d is Date => Boolean(d) && !Number.isNaN(d!.getTime()));
 const lastShotAt = capturedDates.length ? new Date(Math.max(...capturedDates.map((d) => d.getTime()))) : undefined;
-const daysSinceLastShot = lastShotAt ? Math.floor((Date.now() - lastShotAt.getTime()) / 86_400_000) : undefined;
 
 // Photos from today's month/day in an earlier year — the one thing a
 // colour-sorted archive has no other way to surface, since nothing else
-// here groups by date at all. Newest match first within each year.
-const today = new Date();
-const onThisDay = digitalPhotos
-  .filter((p) => {
-    if (!p.exif.capturedAt) return false;
+// here groups by date at all. The calendar day is read here, where it always
+// was, so a photo's day doesn't shift with the reader's time zone; the
+// browser picks today's (newest first, ten at most).
+const datedForOnThisDay = digitalPhotos
+  .flatMap((p) => {
+    if (!p.exif.capturedAt) return [];
     const d = new Date(p.exif.capturedAt);
-    return !Number.isNaN(d.getTime()) && d.getMonth() === today.getMonth() && d.getDate() === today.getDate() && d.getFullYear() !== today.getFullYear();
+    if (Number.isNaN(d.getTime())) return [];
+    return [{ y: d.getFullYear(), m: d.getMonth(), d: d.getDate(), t: d.getTime(), src: p.derivatives[0].avif, w: p.width, h: p.height }];
   })
-  .sort((a, b) => new Date(b.exif.capturedAt!).getTime() - new Date(a.exif.capturedAt!).getTime());
+  .sort((a, b) => b.t - a.t);
 const topCounts = (values: Array<string | undefined>, n = 6): Array<[string, number]> => {
   const m = new Map<string, number>();
   for (const v of values) if (v) m.set(v, (m.get(v) ?? 0) + 1);
@@ -629,9 +631,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
           <h2>Insights</h2>
           <p class="insights-sub">
             {manifest.count} photographs · {mediumCounts.digital} digital · {mediumCounts.film} film · {manifest.chapters.length} chapters
-            {daysSinceLastShot !== undefined && (
-              <> · last shot {daysSinceLastShot === 0 ? 'today' : daysSinceLastShot === 1 ? 'yesterday' : `${daysSinceLastShot} days ago`}</>
-            )}
+            {lastShotAt && <span id="last-shot" data-at={lastShotAt.toISOString()} />}
           </p>
 
           <section>
@@ -693,17 +693,11 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
             </section>
           )}
 
-          {onThisDay.length > 0 && (
-            <section>
+          {datedForOnThisDay.length > 0 && (
+            <section id="otd-section" hidden>
               <h3>On this day</h3>
-              <div class="otd-strip">
-                {onThisDay.slice(0, 10).map((p) => (
-                  <figure class="otd-item" style={`aspect-ratio:${p.width}/${p.height}`}>
-                    <img src={p.derivatives[0].avif} alt="" loading="lazy" />
-                    <figcaption>{new Date(p.exif.capturedAt!).getFullYear()}</figcaption>
-                  </figure>
-                ))}
-              </div>
+              <div class="otd-strip" id="otd-strip"></div>
+              <script type="application/json" id="otd-data" is:inline set:html={JSON.stringify(datedForOnThisDay).replace(/</g, '\\u003c')} />
             </section>
           )}
 
@@ -2864,8 +2858,43 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   // ======================================================================
   const insightsEl = document.getElementById('insights');
   const insightsOpen = () => insightsEl && !insightsEl.hidden;
+
+  // "Last shot" and "On this day" from today's date in this browser, each
+  // time Insights opens, not the date the page was built (#108).
+  let otdDated = null;
+  function paintDayFacts() {
+    const now = new Date();
+    const last = document.getElementById('last-shot');
+    if (last?.dataset.at) {
+      const days = Math.max(0, Math.floor((now.getTime() - new Date(last.dataset.at).getTime()) / 86_400_000));
+      last.textContent = ` · last shot ${days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`}`;
+    }
+    const section = document.getElementById('otd-section');
+    const strip = document.getElementById('otd-strip');
+    if (!section || !strip) return;
+    if (!otdDated) {
+      try { otdDated = JSON.parse(document.getElementById('otd-data')?.textContent || '[]'); } catch { otdDated = []; }
+    }
+    const today = otdDated
+      .filter((p) => p.m === now.getMonth() && p.d === now.getDate() && p.y !== now.getFullYear())
+      .slice(0, 10);
+    strip.replaceChildren(...today.map((p) => {
+      const fig = document.createElement('figure');
+      fig.className = 'otd-item';
+      fig.style.aspectRatio = `${p.w}/${p.h}`;
+      const img = document.createElement('img');
+      img.src = p.src; img.alt = ''; img.loading = 'lazy';
+      const cap = document.createElement('figcaption');
+      cap.textContent = String(p.y);
+      fig.append(img, cap);
+      return fig;
+    }));
+    section.hidden = today.length === 0;
+  }
+
   const openInsights = () => {
     if (!insightsEl || insightsOpen()) return;
+    paintDayFacts();
     insightsEl.hidden = false;
     lockScroll();
     requestAnimationFrame(() => {
@@ -3128,7 +3157,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     tray.style.translate = down ? `0 ${down}px` : '';
   }
   addEventListener('resize', () => placeTray());
-  function renderTextTray({ q, matches }) {
+  function renderTextTray({ q, matches, state }) {
     if (!tray) return;
     tray.hidden = false;
     const glass = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -3152,7 +3181,10 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     if (!matches.length) {
       const none = document.createElement('p');
       none.className = 'cf-tray-none';
-      none.textContent = `Nothing in the archive looks like “${q}”.`;
+      none.textContent =
+        state === 'failed' ? `Couldn’t search for “${q}” just now.`
+        : state === 'reading' ? 'Search is still reading the archive.'
+        : `Nothing in the archive looks like “${q}”.`;
       trayList.replaceChildren(none);
       return;
     }
@@ -3344,12 +3376,24 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     try {
       const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
       data = await res.json();
-    } catch (err) { if (token === searchToken) searchBusy(false); return; } // offline / server-only route missing (e.g. static export) — leave unfiltered
+    } catch (err) {
+      // Offline, or the Mac didn't answer with a reading at all.
+      console.warn('[search]', err);
+      data = { ok: false };
+    }
     if (token !== searchToken) return; // a newer query has since started; this response is stale
     searchBusy(false);
-    // Not ready (nothing embedded yet) or a server-side failure: refuse rather
-    // than filter the archive down to a meaningless ranking — leave it as-is.
-    if (!data.ok || !data.ready) return;
+    // Not ready (nothing embedded yet) or a failure: refuse rather than filter
+    // the archive down to a meaningless ranking, and say which (#107), in the
+    // tray where "nothing looks like" would have gone, so a search that broke
+    // never reads as one that found nothing.
+    if (!data.ok || !data.ready) {
+      if (data.ok === false && data.error) console.warn('[search]', data.error);
+      textTray = { q, matches: [], state: data.ok ? 'reading' : 'failed' };
+      paintTray();
+      relayout(() => applySearchIds(null));
+      return;
+    }
     const ids = new Set(data.matches.map((m) => m.id));
     textTray = { q, matches: data.matches };
     paintTray();

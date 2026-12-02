@@ -50,6 +50,10 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   window: `popIn` runs with `fill: both`, so `scale`/`translate` stay applied. The
   dialog's `overflow: auto` also clips it. Don't put floating things inside a sheet.
 - macOS has no `timeout` command; a check wrapped in it silently never runs.
+- A worktree has no `certs/`, so its dev server is plain `http://`; a wait loop for an
+  `https://` ready line never ends. The git-ignored `photos/`, `public/img` symlinked in
+  show as untracked (`photos/` in `.gitignore` doesn't match a symlink) and Vite won't serve
+  `public/img` through a link outside the worktree.
 - `/api/scout/places` 500s in dev without Full Disk Access (can't copy Photos.sqlite).
   Not caused by UI changes.
 - Copy a throwaway archive with `ditto <from> <to>`, not `cp -cR`: the clone nested the
@@ -85,6 +89,14 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   `ASTRO_CACHE_DIR=node_modules/.cache/vite-<name> npx astro dev --port <n>`.
 - In a worktree, build as CI does: `CI=true npm run build`. The broken-images guard
   expects `public/img`, which a worktree doesn't have.
+- A Playwright script that builds its output path with `new URL('./shots/', import.meta.url).pathname`
+  gets `Colour%20Archive` (percent-encoded) and writes to a stray `~/Desktop/Colour%20Archive/`
+  (one exists since 13 Oct, holding old audit shots). Use `fileURLToPath(new URL(…))`.
+- Apple's customer-reviews RSS feed throttles after a few requests and then answers 200 with an
+  empty feed, not an error; most apps give one page of 50. Space requests out and treat an empty
+  page 1 as "throttled", not "no reviews".
+- Background agents fail with `ENOTFOUND` when the Mac sleeps during a long wait. Start
+  `caffeinate -i -t <seconds>` before a research or agent-heavy session, not only Playwright runs.
 - Run long Playwright suites under `caffeinate -i`. The Mac sleeps while a turn waits,
   a test stalls ~16 min and then fails mid fly-in (the dev log shows a 17-minute request).
 - Editing a source file while an e2e runs on the shared :4400 server hot-reloads the

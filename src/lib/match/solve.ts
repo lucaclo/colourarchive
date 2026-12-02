@@ -950,6 +950,19 @@ function solveOne(
     }
     const dAcut = ref.texture.acutance - mine.texture.acutance;
     adj.texture = Math.max(-100, Math.min(100, (dAcut / cal.textureUnit) * 100 * damp));
+    // Sharpening is the one control never set, so say so the way every other
+    // refusal does (#119). Acutance mixes capture sharpening, the lens, focus
+    // and the reference's own resizing with any Sharpening in the edit, and
+    // nothing here pulls them apart; the measured difference goes to Texture.
+    // Said only when there was a difference to put somewhere: an unchanged
+    // Texture slider means there's nothing Sharpening could have been for.
+    if (Math.round(adj.texture) !== 0) {
+      notes.push({
+        severity: 'info',
+        panel: 'Detail',
+        text: 'Sharpening stays at zero. How sharp a reference looks is as much its size, lens and focus as its edit, so the difference in fine detail goes into Texture instead.',
+      });
+    }
   } else {
     notes.push({
       severity: 'caution',
