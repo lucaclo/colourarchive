@@ -89,11 +89,24 @@ export async function restoreRemoved(name: string): Promise<RestoreOutcome> {
     if (original && !(await exists(original))) {
       await fs.mkdir(PHOTOS_DIR, { recursive: true });
       await fs.rename(found.file, original);
+      await reattach(result);
       return { status: 'already', result }; // still listed, so already in the grid
     }
   }
   await fs.rm(found.file, { force: true });
+  await reattach(result);
   return { status: result.status === 'added' ? 'restored' : 'already', result };
+}
+
+/** A moving photo's loops, rendered again from what Photos/.motion kept. The
+ *  still is back either way, so a failure here is only logged. */
+async function reattach(result: IngestResult): Promise<void> {
+  try {
+    const { reattachMotion } = await import('./motion/store');
+    if (await reattachMotion(result.id)) result.medium = 'digital';
+  } catch (err) {
+    console.warn('[removed] loops not restored for', result.id, err instanceof Error ? err.message : err);
+  }
 }
 
 /** Delete `names` from the trash for good; how many went. Always by name, so nothing goes that wasn't listed. */
@@ -104,6 +117,9 @@ export async function emptyRemoved(names: string[]): Promise<number> {
     if (!found) continue;
     await fs.rm(found.file);
     deleted++;
+    // A moving photo's kept clip goes with it (`<base>.<id>.<ext>`).
+    const id = name.match(/\.([0-9a-f]{16})\.[^.]+$/i)?.[1];
+    if (id) await import('./motion/store').then((m) => m.forgetMotion(id.toLowerCase())).catch((err) => console.warn('[removed] clip left in .motion', id, err?.message));
   }
   return deleted;
 }

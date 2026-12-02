@@ -418,4 +418,11 @@ describe('the service worker: what it stays out of', () => {
     const sw = boot();
     assert.equal(await sw.request(OWN_ASSET, { method: 'POST' }), undefined);
   });
+
+  it('never answers for a moving photo’s loop, which plays by byte ranges', async () => {
+    const loop = `${ORIGIN}/img/0123456789abcdef-loop-960.mp4`;
+    const sw = boot({ cached: { [loop]: 'a whole copy' } });
+    assert.equal(await sw.request(loop, { headers: { range: 'bytes=0-1' } }), undefined);
+    assert.equal(sw.fetchCount(), 0);
+  });
 });

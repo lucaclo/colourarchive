@@ -5,11 +5,9 @@
   (2 Dec, downloaded on the Mac, "Ready": goes in at a quiet moment or Update now).
   A release comes only from a merge to `main`; work left uncommitted in a worktree
   never reaches the app.
-- `fix/book-no-dup-flag`: the Book's duplicate flag and survey removed; merging releases the next Mac app.
-- Moving photos (adding an MP4/MOV) exist only in the uncommitted `motion-photos`
-  worktree (17 commits behind `main`), so the app's Add photos picker still greys out
-  videos. That session wanted a real Live Photo / Sony clip and iPhone playback tried
-  before shipping.
+- #188 merged (2 Dec): the Book's duplicate flag and survey removed.
+- `moving-photos`: Moving photos from the `motion-photos` worktree, on current `main`. PR
+  on Luca's word to ship; merging releases the next Mac app.
 - CI `smoke` fails in the same 15 Scout tests on `main` as on #163 (not required,
   network-dependent); worth a look.
 
@@ -33,6 +31,9 @@
   share, #175 S14 Similar on the phone. Build #167 first; #168 and #174 depend on it, #170
   on #169, #172 and #174 (away) on #171. Open question that sets the order after #167: are
   photos waiting in Lightroom since September?
+- Moving photos: shipped from the `motion-photos` worktree on 2 Dec (Luca's word),
+  before a real Live Photo, a Sony 50p clip or iPhone/iPad playback were tried. Try
+  those next; the worktree itself can go once the PR is merged.
 - Luca: publishing is now by hand (`npm run deploy:site`). Want the app to publish on
   its own after a photo change? It needs a one-time Desktop permission, asked again
   after each update, or the repo moved off the Desktop.
@@ -47,6 +48,11 @@
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
 
+- 2026-12-02 · moving-photos · "Why can't I add the mp4": Moving photos lived only in the
+  uncommitted `motion-photos` worktree. Moved onto `main` (code clean, docs merged), checked:
+  unit 2454, check, lint (no new warnings), build; motion e2e 6/6 three runs on a copy of
+  that session's test archive (:4432); shot of the maker. Not tried: a real Live Photo or
+  Sony clip, Safari, iPhone/iPad playback.
 - 2026-12-02 · fix/book-no-dup-flag · Luca: "remove possible duplicate", chose hiding the
   flag. The Book loses the chapter count, ring, ⧉ badge, the survey only they opened,
   `lib/duplicates.ts` and the R5-3 e2e. Checked: unit 2391, check, lint, build; Playwright
@@ -55,6 +61,16 @@ One line per session, newest first: date · branch · what changed · what's ope
   v0.2.18 is the newest release and nothing had merged since. The #108/#119/#121 fixes
   (written 23 Nov, never committed, on a base 14 commits behind) moved onto current
   `main`, checked (unit, check, lint, build) and opened as a PR.
+- 2026-12-01 · motion-photos · Moving photos (cinemagraphs): drop a clip on Add & remove,
+  set loop and still, brush where it moves; ffmpeg renders a seamless masked loop at
+  960/1920 over the still, which is ingested as a normal photo (`src/lib/motion/`,
+  `/api/motion/*`, `lib/ui/motion-maker.ts`, `lib/ui/motion-play.ts`). Loops play in the
+  chapters and the viewer, the still under Reduce Motion. Byte ranges in the app's `/img`
+  server, sw.js leaves `.mp4` alone, restore re-renders, `check:photos --fix` repairs a
+  missing loop. Reviewed (2 data-loss paths fixed: DELETE mid-make, a re-make deleting
+  loops). Unit 2346, e2e 6/6 on a throwaway. Not committed. Open: never tried on a real
+  iPhone/iPad or Safari; no stabilisation; `public/img` is a local symlink, put
+  `public/img/.gitkeep` back before committing.
 - 2026-11-25 · camera-words-try · Notes in words ahead of the camera import (Luca's
   call): Notes in the Archive's large photo view, an intent, one note from Gemini (free
   tier) as numbered boxes on the photo and words in a panel, Useful/Not useful marks,

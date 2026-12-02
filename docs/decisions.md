@@ -4,6 +4,16 @@ Settled calls, newest first within each section. Don't re-open one without a rea
 from this session; if you do, say which line and why. Add new ones with the date.
 
 ## Product
+- 2026-12-01 · Moving photos (cinemagraphs) are made in the app, from any clip: Sony MP4,
+  an iPhone Live Photo's MOV, another app's MP4/MOV/animated GIF. Add & remove opens a
+  maker: pick the loop (1–8 s) and the still frame, brush where it moves. The loop is
+  seamless (the end crossfades into the start), never back-and-forth. The still is the
+  photo for everything else (chapter, palette, search, Book, zine, Match); the loops are
+  `<id>-loop-<960|1920|full>.mp4` beside its AVIFs. In the Archive they loop while on
+  screen and show the still under Reduce Motion. The clip, mask and recipe stay in
+  `Photos/.motion/<id>/`, so a restore renders the loops again; Empty deletes them.
+  ffmpeg is the system's (Homebrew), not bundled: no stabilisation (no vidstab), HLG is
+  approximated (no zscale), HDR10 is refused.
 - 2026-11-25 · Notes in words come before the camera import (Luca's call; changes #180's
   order). A "Notes" button in the Archive's large photo view writes one note on the
   finished JPEG for a typed intent. It runs on Gemini's free tier with Luca's own key

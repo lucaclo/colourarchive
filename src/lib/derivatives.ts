@@ -67,7 +67,8 @@ export interface MissingFile {
   id: string;
   filename: string;
   file: string;
-  format: Format;
+  /** `mp4` for a moving photo's loop (motion/loops.ts). */
+  format: Format | 'mp4';
   /** The width recorded alongside it — what the page would put in its srcset. */
   width: number;
 }
@@ -125,6 +126,13 @@ export function auditPhotos(photos: Photo[], present: Iterable<string>): Audit {
     }
     for (const tag of expectedTags(photo.width)) {
       if (!declared.has(tag)) undeclared.push({ id: photo.id, filename: photo.filename, tag });
+    }
+    // A moving photo's loops (`<id>-loop-<tag>.mp4`) are its derivatives too:
+    // owned while declared, missing when declared and gone, orphans otherwise.
+    for (const loop of photo.motion?.loops ?? []) {
+      const file = fileOf(loop.mp4);
+      owned.add(file);
+      if (!files.has(file)) missing.push({ id: photo.id, filename: photo.filename, file, format: 'mp4', width: loop.width });
     }
   }
 

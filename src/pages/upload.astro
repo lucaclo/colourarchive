@@ -68,11 +68,11 @@ const accent = manifest.chapters[0]
     </header>
 
     <form id="form" class="drop" aria-label="Upload photographs" hidden={allPhotos.length > 0}>
-      <input id="file" name="photos" type="file" accept="image/*" multiple hidden />
+      <input id="file" name="photos" type="file" accept="image/*,video/*,.mov,.mp4,.m4v" multiple hidden />
       <div class="drop-inner" id="zone" tabindex="0" role="button"
            aria-label="Choose photos or drop them here">
         <p class="drop-title">Drop photos, or <span class="link">browse</span></p>
-        <p class="drop-sub">JPEG · PNG · TIFF · WebP · AVIF · HEIC · GIF</p>
+        <p class="drop-sub">JPEG · PNG · TIFF · WebP · AVIF · HEIC · GIF · MP4 · MOV</p>
       </div>
     </form>
 
@@ -289,29 +289,30 @@ const accent = manifest.chapters[0]
   :global(.cell.from-inbox)::after { content: ''; position: absolute; top: 6px; left: 6px; width: 7px; height: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.35); pointer-events: none; }
 
   /* Issue #137: a note in the bottom-left corner, clear of the tab bar, not a
-     card over the grid — Scout's map note, in the same words. */
-  .inbox-note {
+     card over the grid — Scout's map note, in the same words. Global, because
+     the moving-photo maker builds one at runtime (lib/ui/motion-maker.ts). */
+  :global(.inbox-note) {
     position: fixed; z-index: 40; left: 0.9rem; bottom: calc(var(--tabbar-space) + 0.6rem);
     display: grid; grid-template-columns: auto auto; align-items: center;
     max-width: min(22rem, calc(100% - 1.8rem)); padding: 0.2rem 0.2rem 0.2rem 0.75rem;
     background: var(--glass-bg-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
     border: 1px solid var(--glass-edge); border-radius: var(--r-md); box-shadow: var(--glass-shadow); font-family: var(--font-ui);
   }
-  .inbox-note[hidden] { display: none; }
-  .inbox-note-title {
+  :global(.inbox-note[hidden]) { display: none; }
+  :global(.inbox-note-title) {
     appearance: none; border: 0; background: none; cursor: pointer; padding: 0;
     display: inline-flex; align-items: center; gap: 0.45rem; min-height: 32px;
     font: inherit; font-size: var(--t-footnote); color: var(--fg); text-align: left;
   }
-  .inbox-note-dot { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: #d9873f; }
-  .inbox-note-close {
+  :global(.inbox-note-dot) { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: #d9873f; }
+  :global(.inbox-note-close) {
     appearance: none; border: 0; background: none; cursor: pointer; width: 32px; height: 32px; border-radius: 50%;
     font: 400 1rem/1 var(--font-ui); color: var(--secondary);
   }
-  .inbox-note-close:hover, .inbox-note-title:hover { color: var(--fg); }
-  .inbox-note-body { grid-column: 1 / -1; margin: 0.1rem 0.6rem 0.55rem 0; font-size: var(--t-caption); line-height: 1.5; color: var(--secondary); }
-  .inbox-note-body[hidden] { display: none; }
-  .inbox-note-body p { margin: 0 0 0.3rem; }
+  :global(.inbox-note-close:hover), :global(.inbox-note-title:hover) { color: var(--fg); }
+  :global(.inbox-note-body) { grid-column: 1 / -1; margin: 0.1rem 0.6rem 0.55rem 0; font-size: var(--t-caption); line-height: 1.5; color: var(--secondary); }
+  :global(.inbox-note-body[hidden]) { display: none; }
+  :global(.inbox-note-body p) { margin: 0 0 0.3rem; }
   .inbox-note-name { color: var(--fg); word-break: break-all; }
   .inbox-note-where { color: var(--muted); }
 
@@ -665,6 +666,10 @@ const accent = manifest.chapters[0]
   // 50MB per file across the network to be rejected on arrival.
   const RAW_EXT = /\.(cr2|cr3|nef|arw|dng|raf|orf|rw2|pef|srw|x3f)$/i;
   const IMAGE_EXT = /\.(jpe?g|png|tiff?|webp|avif|heic|heif|gif)$/i;
+  // Clips and animated GIFs open the moving-photo maker (lib/ui/motion-maker.ts).
+  const VIDEO_EXT = /\.(mp4|mov|m4v|webm|mkv|mts|m2ts|avi)$/i;
+  const isClip = async (f) => f.type.startsWith('video/') || VIDEO_EXT.test(f.name) ||
+    ((f.type === 'image/gif' || /\.gif$/i.test(f.name)) && new TextDecoder('latin1').decode(await f.slice(0, 65536).arrayBuffer()).includes('NETSCAPE2.0'));
   const CONCURRENCY = 3;   // the Mac processes these in parallel; the store write is serialised server-side
   const COULDNT = "Couldn’t add this one";   // the server's plainReason() fallback, in the same words
   const fmtBytes = (n) =>
@@ -711,9 +716,10 @@ const accent = manifest.chapters[0]
   async function upload(fileList) {
     if (run) return;   // one run at a time
     const dropped = Array.from(fileList);
-    const raw = [], other = [], files = [];
+    const raw = [], other = [], files = [], clips = [];
     for (const f of dropped) {
       if (RAW_EXT.test(f.name)) raw.push(f);
+      else if (await isClip(f)) clips.push(f);
       else if (f.type.startsWith('image/') || IMAGE_EXT.test(f.name)) files.push(f);
       else other.push(f);
     }
@@ -726,10 +732,29 @@ const accent = manifest.chapters[0]
     const notIn = (r, f) => { notAddedList.append(renderRow(r, f)); notAddedList.hidden = false; };
     for (const f of raw) notIn({ filename: f.name, status: 'unsupported', error: 'Camera RAW isn’t supported. Export to JPEG or TIFF first.' }, f);
     for (const f of other) notIn({ filename: f.name, status: 'unsupported', error: 'Not a picture we can read' }, f);
+    // Each clip in the maker, one at a time; null is Cancel.
+    let clipsIn = 0, clipsOut = 0;
+    for (const f of clips) {
+      const rows = window.motionMaker ? await window.motionMaker.open(f) : [{ filename: f.name, status: 'error', error: COULDNT }];
+      for (const r of rows || []) {
+        if (r.status === 'added') {
+          clipsIn++;
+          // Made again over the same photo: its one cell and one row, said so.
+          if (r.replaced) {
+            r.note = 'Replaced';
+            results.querySelector(`li[data-id="${r.id}"]`)?.remove();
+            const old = grid?.querySelector(`.cell[data-id="${r.id}"] > img`);
+            if (old && r.thumb && !old.dataset.src) old.src = r.thumb;
+          }
+          addCell(r); results.prepend(renderRow(r, f));
+        } else { clipsOut++; notIn(r, f); }
+      }
+    }
     if (!files.length) {
-      if (raw.length || other.length) {
-        statusEl.hidden = false; bar.style.width = '0%'; cancelBtn.hidden = true;
-        statusText.textContent = `${raw.length + other.length} not added`;
+      if (raw.length || other.length || clipsIn || clipsOut) {
+        statusEl.hidden = false; bar.style.width = clipsIn ? '100%' : '0%'; cancelBtn.hidden = true;
+        statusText.textContent = [clipsIn && `${clipsIn} added`, (raw.length + other.length + clipsOut) && `${raw.length + other.length + clipsOut} not added`].filter(Boolean).join(' · ');
+        viewArchive.hidden = !clipsIn;
       }
       input.value = '';
       return;
@@ -743,7 +768,7 @@ const accent = manifest.chapters[0]
     const sent = new Array(files.length).fill(0);
     // Every file chosen is counted (R13-12): duplicates, RAWs and files that
     // aren't pictures are "not added", not left out of the sum.
-    let done = 0, added = 0, notAdded = raw.length + other.length;
+    let done = 0, added = clipsIn, notAdded = raw.length + other.length + clipsOut;
     // Two phases, and the slow one is not always the network: sending is
     // weighted by BYTES (a 40MB frame beside a 2MB one makes a file count lie),
     // but the Mac then decodes, derives and fingerprints each photo, which on a
@@ -1549,4 +1574,10 @@ const accent = manifest.chapters[0]
       return false;
     }
   }
+</script>
+
+<script>
+  // The moving-photo maker: the inline script above hands it each clip
+  // through window.motionMaker.
+  import '../lib/ui/motion-maker';
 </script>

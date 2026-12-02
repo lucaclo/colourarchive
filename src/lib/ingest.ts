@@ -102,6 +102,7 @@ const SCANNER_HINT = /noritsu|frontier|fuji.*sp-?\d|silverfast|vuescan|plustek|p
 
 export function guessMedium(exif: Exif): Medium {
   const hay = `${exif.camera ?? ''} ${exif.software ?? ''}`;
+  if (/colour archive moving photo/i.test(exif.software ?? '')) return 'digital'; // lib/motion/still.ts
   if (SCANNER_HINT.test(hay)) return 'film';
   // A real digital camera signature: a model plus exposure metadata.
   if (exif.camera && (exif.iso || exif.shutter || exif.aperture)) return 'digital';

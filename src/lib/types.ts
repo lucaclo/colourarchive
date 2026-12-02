@@ -35,6 +35,12 @@ export interface Derivative {
   webp?: string; // legacy; AVIF is universal now, no longer generated
 }
 
+// A moving photo: the still is the photo, and these loop part of it (src/lib/motion/).
+export interface Motion {
+  loops: { width: number; mp4: string }[]; // narrowest first; mp4 is a /img/... path
+  duration: number; // seconds, one pass of the loop
+}
+
 export interface Photo {
   id: string; // content hash (stable ID + derivative basename)
   filename: string; // original filename, preserved for book export
@@ -58,6 +64,7 @@ export interface Photo {
   exif: Exif;
   addedAt: string; // when ingested
   source?: string; // attribution for inspiration items (photographer / URL)
+  motion?: Motion; // a moving photo's loops; kept in the client manifest
   // --- Similarity features (stored, stripped from the client manifest) ------
   embedding?: number[];  // 384-d DINOv2 visual fingerprint (subject + composition)
   colourGrid?: number[]; // 4x4 grid of OKLab [L,a,b] per cell — colour & tonal layout

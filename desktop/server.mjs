@@ -22,6 +22,7 @@ import https from 'node:https';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createGate } from './remote-gate.mjs';
+import { parseRange } from './range.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DATA = process.env.COLOUR_ARCHIVE_DATA;
@@ -38,6 +39,7 @@ const TYPES = {
   '.gif': 'image/gif',
   '.svg': 'image/svg+xml',
   '.json': 'application/json',
+  '.mp4': 'video/mp4',
 };
 
 const tell = (msg) => process.parentPort?.postMessage(msg);
@@ -243,14 +245,25 @@ function serveImage(req, res, next) {
       res.writeHead(304).end();
       return;
     }
-    res.writeHead(200, {
+    // Byte ranges, which Safari needs before it plays a moving photo's loop.
+    const range = parseRange(req.headers.range, st.size);
+    if (range === 'unsatisfiable') {
+      res.writeHead(416, { 'Content-Range': `bytes */${st.size}`, 'Accept-Ranges': 'bytes' }).end();
+      return;
+    }
+    const headers = {
       'Content-Type': TYPES[path.extname(name).toLowerCase()] ?? 'application/octet-stream',
-      'Content-Length': st.size,
+      'Accept-Ranges': 'bytes',
       'Last-Modified': modified,
       'Cache-Control': 'no-cache',
-    });
+    };
+    if (range) {
+      res.writeHead(206, { ...headers, 'Content-Range': `bytes ${range.start}-${range.end}/${st.size}`, 'Content-Length': range.end - range.start + 1 });
+    } else {
+      res.writeHead(200, { ...headers, 'Content-Length': st.size });
+    }
     if (req.method === 'HEAD') return res.end();
-    fs.createReadStream(file).pipe(res);
+    fs.createReadStream(file, range ?? {}).pipe(res);
   });
 }
 

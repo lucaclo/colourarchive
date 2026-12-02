@@ -6,7 +6,7 @@ import { PHOTOS_DIR } from './paths';
 import { addPhotos, readStore, readOverrides } from './manifest';
 import { defaultChapterName, oklchCss } from './color';
 import { mapPool } from './pool';
-import type { Photo } from './types';
+import type { Motion, Photo } from './types';
 import { looksFor, photoLookRequest, type LookRequest } from './match/looks';
 import { MIN_CHAPTER_PHOTOS, chapterDna, scoreAgainstChapter } from './match/chapter-dna';
 import type { LookSignature } from './match/resemble';
@@ -59,8 +59,9 @@ export type IngestResult = {
 };
 
 /** One file to ingest: its name, and how to read its bytes. Reading is
- *  deferred so a big batch is never all in memory at once. */
-export type IngestItem = { name: string; read: () => Promise<Buffer> };
+ *  deferred so a big batch is never all in memory at once. `motion`: the
+ *  still of a moving photo, with its loops already rendered (lib/motion). */
+export type IngestItem = { name: string; read: () => Promise<Buffer>; motion?: Motion };
 
 /**
  * Photos (by content hash) some batch is adding right now. The page sends
@@ -114,6 +115,8 @@ async function ingestClaiming(items: IngestItem[], claimed: Set<string>): Promis
         return { result: { filename, id, chapterKey: '', chapterName: '', swatch: '', medium: '', status: 'skipped' } };
       }
       const photo = await processPhoto(buf, id, filename);
+      // A moving photo's still is digital, whatever its EXIF suggests.
+      if (file.motion) Object.assign(photo, { motion: file.motion, autoMedium: 'digital', medium: 'digital' });
       const note = sizeNote(photo.width, photo.height);
       return {
         photo,

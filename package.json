@@ -100,6 +100,7 @@
       "desktop/server.mjs",
       "desktop/certs.cjs",
       "desktop/remote-gate.mjs",
+      "desktop/range.mjs",
       "desktop/remote.html",
       "desktop/remote-preload.cjs",
       "desktop/notes-key.cjs",
