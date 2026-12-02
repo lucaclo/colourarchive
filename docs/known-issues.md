@@ -190,6 +190,22 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
 - Don't put a secret in the server's `process.env`: Match's `sips` and `dcraw_emu` run by
   `execFile` with no `env`, so they inherit it and `ps eww` shows it. The Mac app's notes
   key sits in a `Symbol.for('colour-archive.notes-key')` slot (`desktop/server.mjs`).
+## Moving photos (ffmpeg, video)
+- Safari and iOS won't play a video served without byte ranges. `desktop/server.mjs`
+  answers ranges for `/img/*` (`desktop/range.mjs`), and `public/sw.js` leaves `.mp4` to
+  the network: the Cache API refuses a 206, and a cached 200 stops Safari playing.
+  Check: `curl -sk -r 0-99 -o /dev/null -w '%{http_code}' <origin>/img/<id>-loop-960.mp4`
+  gives 206.
+- The Mac app's server runs with Finder's PATH (no `/opt/homebrew/bin`). `motion/ffmpeg.ts`
+  looks in `FFMPEG_PATH`, Homebrew and `/usr/local/bin` first. A Mac without ffmpeg
+  gets "Moving photos need ffmpeg".
+- Astro's dev server reads a whole request body into memory before the route runs, so a
+  size check in a route can't answer early there (a 4 GB clip just sits). The built
+  server streams it, and the 413 works.
+- ffmpeg 9 takes an output's colour tags from the frames, not from `-colorspace` flags.
+  Tag with `setparams`. Compare pictures in RGB: sharp's greyscale and ffmpeg's
+  `-pix_fmt gray` give different values for the same frame.
+- In zsh, `$K:end_frame` inside a filter string is read as a `:e` modifier. Write `${K}`.
 
 ## MapLibre / WebGL
 - Add sources and layers on `style.load`, not `load`.

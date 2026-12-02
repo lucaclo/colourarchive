@@ -465,6 +465,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
                       data-wash={oklchCss({ L: Math.min(0.16, ch.oklch.L), C: ch.oklch.C * 0.45, H: ch.oklch.H })}
                       data-accent={oklchCss({ L: 0.78, C: Math.min(ch.oklch.C, 0.11), H: ch.oklch.H })}
                       data-ratio={(p.height / p.width).toFixed(4)}
+                      data-loops={p.motion ? p.motion.loops.map((l) => `${l.width}:${l.mp4}`).join(',') : undefined}
                       {...exifAttrs}
                       {...moveAttrs}
                     >
@@ -1810,6 +1811,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     // 2000px file when the 1280 is already more than its screen can show.
     lbImg.srcset = f.dataset.set || '';
     lbImg.src = f.dataset.full || f.querySelector('img.photo')?.currentSrc || '';
+    lbImg.dataset.id = f.dataset.id;   // lib/ui/motion-play.ts lays a moving photo's loop over it
     lbCap.innerHTML = captionHtml(f);
     lbImg.alt = `${f.dataset.chapter || ''} — ${f.dataset.file || 'photograph'}`;
     syncRoll(f);
@@ -3540,4 +3542,9 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       getApp.remove();
     });
   }
+</script>
+
+<script>
+  // Moving photos loop over their stills, in the chapters and in the viewer.
+  import '../lib/ui/motion-play';
 </script>

@@ -1,0 +1,55 @@
+// A moving photo's recipe: which stretch of the clip loops, and which frame is
+// the still. Pure, so the clamping is tested on its own.
+//
+// The loop is seamless by a crossfade, not by playing back and forth: the
+// segment's last C seconds fade into its first C, so one pass lasts L − C.
+
+export interface Recipe {
+  /** Seconds into the clip. */
+  start: number;
+  end: number;
+  still: number;
+}
+
+export interface LoopPlan extends Recipe {
+  /** L = end − start. */
+  length: number;
+  /** C, the crossfade. */
+  crossfade: number;
+  /** L − C: one pass of the finished loop. */
+  output: number;
+  /** L − 2C: where the crossfade starts in the segment after its first C. */
+  offset: number;
+}
+
+export const MIN_LOOP = 1;
+export const MAX_LOOP = 8;
+
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+const ms = (n: number) => Math.round(n * 1000) / 1000;
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** A staging token or a photo id: 16 hex characters, checked before any path join. */
+export const isToken = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{16}$/.test(v);
+
+export const crossfadeFor = (length: number): number => ms(clamp(0.2 * length, 0.25, 1.0));
+
+/**
+ * Clamp a recipe to a clip `duration` seconds long. Null when any number is
+ * missing or not finite, or the clip is shorter than the shortest loop.
+ * The loop is kept within MIN_LOOP..MAX_LOOP by moving its end; at the very
+ * end of the clip the start gives way instead.
+ */
+export function normaliseRecipe(input: unknown, duration: number): LoopPlan | null {
+  if (!finite(duration) || duration < MIN_LOOP || !input || typeof input !== 'object') return null;
+  const { start: s, end: e, still: t } = input as Record<string, unknown>;
+  if (!finite(s) || !finite(e) || !finite(t)) return null;
+  const start = ms(Math.min(clamp(s, 0, duration), duration - MIN_LOOP));
+  const end = ms(clamp(clamp(e, 0, duration), start + MIN_LOOP, Math.min(start + MAX_LOOP, duration)));
+  const still = ms(clamp(t, 0, duration));
+  const length = ms(end - start);
+  const crossfade = crossfadeFor(length);
+  return { start, end, still, length, crossfade, output: ms(length - crossfade), offset: ms(length - 2 * crossfade) };
+}
+
+export const defaultRecipe = (duration: number): Recipe => ({ start: 0, end: Math.min(4, duration), still: 0 });

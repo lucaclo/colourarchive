@@ -49,6 +49,9 @@ self.addEventListener('fetch', (event) => {
 
   // Dynamic, machine-side endpoints — leave them to the network.
   if (url.pathname.startsWith('/api/')) return;
+  // Moving photos' loops: a video plays by byte ranges, the Cache API refuses
+  // a 206, and a cached 200 stops Safari playing it. Untouched, always.
+  if (url.pathname.endsWith('.mp4')) return;
   // The build stamp says which build is live; a saved copy would say which one
   // was live when it was saved. The page checks it to reload itself (Layout).
   if (url.pathname === '/publish.json') return;

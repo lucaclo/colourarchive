@@ -19,6 +19,8 @@
  *                               since AVIF became universal, so the file is never
  *                               coming back and only the promise is wrong
  *   • a width never declared  → regenerate the whole set for that photograph
+ *   • a missing loop (.mp4)   → render a moving photo's loops again from its
+ *                               kept clip in Photos/.motion/<id>
  *   • an orphan file          → left alone unless --prune, because deleting is the
  *                               one action here that cannot be undone by a rebuild
  *
@@ -51,6 +53,7 @@ import type { Audit } from '../src/lib/derivatives.ts';
 import { readStore, replaceDerivatives } from '../src/lib/manifest.ts';
 import { readInspStore, replaceInspDerivatives } from '../src/lib/inspiration.ts';
 import { renderDerivatives } from '../src/lib/ingest.ts';
+import { reattachMotion } from '../src/lib/motion/store.ts';
 import type { Derivative, Photo } from '../src/lib/types.ts';
 
 const args = new Set(process.argv.slice(2));
@@ -127,8 +130,8 @@ const broken = (report: Audit): number => report.missing.length + report.undecla
 /**
  * Originals in the photos folder that no store entry owns — an import that
  * failed after saving its file left these behind (R13-07). Listed, never
- * deleted: one may be the last copy of a photograph. Dotfiles and `.trash`
- * are skipped.
+ * deleted: one may be the last copy of a photograph. Dotfiles, `.trash` and
+ * `.motion` (moving photos' clips, lib/motion/store.ts) are skipped.
  */
 async function listOrphanOriginals(): Promise<void> {
   const owned = new Set((await readStore()).map((p) => p.filename));
@@ -177,7 +180,19 @@ async function main() {
 
     // Declarations for a format nothing generates any more — a rewrite, not a render.
     const staleOnly = new Set<string>();
-    for (const m of report.missing) if (m.format !== GENERATED && !rerender.has(m.id)) staleOnly.add(m.id);
+    for (const m of report.missing) if (m.format !== GENERATED && m.format !== 'mp4' && !rerender.has(m.id)) staleOnly.add(m.id);
+
+    // A moving photo's missing loop: rendered again from its kept clip, mask
+    // and recipe in Photos/.motion/<id> (src/lib/motion/store.ts).
+    for (const id of new Set(report.missing.filter((m) => m.format === 'mp4').map((m) => m.id))) {
+      const name = byId.get(id)?.photo.filename ?? id;
+      const motion = await reattachMotion(id).catch((err) => {
+        console.warn(err);
+        return null;
+      });
+      if (motion) console.log(`  ✓ ${name} — rendered loops ${motion.loops.map((l) => l.width).join(', ')}`);
+      else console.log(`  ✗ ${name} — no clip in ${path.basename(PHOTOS_DIR)}/.motion to render its loops from, left as it is`);
+    }
 
     console.log('');
     for (const id of rerender) {

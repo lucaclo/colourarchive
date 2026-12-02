@@ -6,7 +6,7 @@ import {
   lightnessBand, ACHROMATIC_KEY, ACHROMATIC_CHROMA, SPLIT_MIN, MERGE_MAX, roundOklch,
   type OKLCH, type Band,
 } from './color';
-import type { Photo, Chapter, Manifest, Overrides, Derivative } from './types';
+import type { Photo, Chapter, Manifest, Overrides, Derivative, Motion } from './types';
 
 // Flat photo list is the source of truth (append-only, deduped by id).
 // The nested, ordered, override-applied `manifest.json` is derived from it —
@@ -165,6 +165,23 @@ export function replaceDerivatives(id: string, derivatives: Derivative[]): Promi
     throw new Error(
       `photos.json kept changing under the repair of ${id} — is an upload running? Nothing was written.`,
     );
+  });
+}
+
+/** Give a photo its moving loops (a moving photo's still is digital, as on
+ *  ingest), or take them off with null, and rebuild. Null when no photo has
+ *  this id. */
+export function setMotion(id: string, motion: Motion | null): Promise<Manifest | null> {
+  return withLock(async () => {
+    const photos = await readStore();
+    if (!photos.some((p) => p.id === id)) return null;
+    const next = photos.map((p): Photo => {
+      if (p.id !== id) return p;
+      const { motion: _old, ...rest } = p;
+      return motion ? { ...rest, motion, autoMedium: 'digital', medium: 'digital' } : rest;
+    });
+    await writeJson(STORE_PATH, next);
+    return rebuild();
   });
 }
 
@@ -442,6 +459,11 @@ async function removePhotoLocked(id: string): Promise<{ manifest: Manifest; remo
       const name = web.replace(/^\/img\//, '');
       await fs.rm(path.join(IMG_DIR, name), { force: true });
     }
+  }
+  // A moving photo's loops go too. Its clip, mask and recipe stay in
+  // Photos/.motion/<id>, so a restore can render them again (motion/store.ts).
+  for (const loop of photo.motion?.loops ?? []) {
+    await fs.rm(path.join(IMG_DIR, path.basename(loop.mp4)), { force: true });
   }
 
   await writeJson(STORE_PATH, photos.filter((p) => p.id !== id));

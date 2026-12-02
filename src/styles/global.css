@@ -416,6 +416,18 @@ code, kbd, samp { font-family: var(--font-data); }
   opacity: 1;
   z-index: -1;
 }
+/* A moving photo's loop, over its still (lib/ui/motion-play.ts). Built at
+   runtime, hence here. It fades in once it is really playing. */
+.frame > video.loop {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  display: block; object-fit: cover; opacity: 0; pointer-events: none;
+  transition: opacity 0.5s var(--ease), transform 260ms var(--ease);
+}
+.frame > video.loop.on { opacity: 1; }
+/* While the photo flies to or from the viewer its thumbnail is hidden, and so is the loop. */
+.frame > img.photo[style*='visibility: hidden'] ~ video.loop { visibility: hidden; }
+@media (hover: hover) { .frame.reveal:hover > video.loop { transform: scale(1.02); } }
+@media (prefers-reduced-motion: reduce) { .frame > video.loop { display: none; } }
 /* (Per-photo remove lives on the Add / Remove page, not in the archive —
    the archive stays bare: only photographs and chapter titles.) */
 
@@ -1380,6 +1392,15 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 }
 /* While the stand-in flies, the real image waits underneath, invisible. */
 .lb-stage img.lb-hold { opacity: 0; }
+/* A moving photo's loop, laid over #lb-img's own box with its transform
+   (lib/ui/motion-play.ts). Shown at once, faded in by script. */
+#lb-loop {
+  position: absolute; margin: 0; display: block; object-fit: cover;
+  opacity: 0; pointer-events: none;
+  transform-origin: center center; will-change: transform; transition: transform 120ms ease;
+}
+#lb-loop.on { opacity: 1; }
+#lb-loop[hidden] { display: none; }
 /* `.lb-close` is used on its own by the inspiration board's three overlays
    (enlarge, split view, match panel), and clustered with `.lb-tool` in the
    archive's viewer. Both need the same round hairline button; only the
@@ -2302,3 +2323,109 @@ select.field option { background: var(--surface-2, #1c1b1a); color: var(--fg); }
   font: inherit; font-weight: 600;
 }
 .undo-btn[hidden] { display: none; }
+
+/* ---- Moving photo maker (lib/ui/motion-maker.ts) ------------------------------
+   Opened from Add & remove for a clip and built at runtime, hence here. Always
+   dark, like the viewer: the clip is the only colour on screen. The stage is
+   the finished photo; the controls sit under it in the viewer's glass. */
+html.mm-open, html.mm-open body { overflow: hidden; }
+.mm {
+  position: fixed; inset: 0; z-index: 100;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--sp-3);
+  padding: calc(env(safe-area-inset-top, 0px) + var(--sp-3)) var(--page-pad) calc(env(safe-area-inset-bottom, 0px) + var(--sp-3));
+  background: color-mix(in oklab, var(--bg) 96%, #000); color: var(--fg); color-scheme: dark;
+  overscroll-behavior: contain;
+}
+.mm[hidden] { display: none; }
+.mm-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); width: 100%; max-width: var(--page-max); margin: 0 auto; }
+.mm-title {
+  margin: 0; font-family: var(--font-display); font-style: var(--title-style); font-weight: 500;
+  font-optical-sizing: auto; font-size: var(--t-title-2); line-height: 1; letter-spacing: 0; white-space: nowrap;
+}
+.mm-add[aria-busy='true'] { cursor: progress; }
+.mm-stage { position: relative; display: grid; place-items: center; min-height: 0; overflow: hidden; }
+.mm-view { position: relative; }
+.mm-view > * { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* The two proxies sit under the canvas, which covers them: a video drawn from
+   but not on screen at all may be paused by the browser. */
+.mm-src { object-fit: fill; pointer-events: none; }
+.mm-canvas { touch-action: none; cursor: crosshair; }
+@media (hover: hover) and (pointer: fine) {
+  .mm.is-ready .mm-canvas { cursor: none; }
+  body:has(.mm-canvas:hover) .cursor-ring { opacity: 0 !important; }
+}
+.mm-ring {
+  position: absolute; left: 0; top: 0; translate: -50% -50%; pointer-events: none;
+  border-radius: 50%; border: 1px solid rgb(255 255 255 / 0.9); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
+}
+.mm-ring[hidden], .mm-wait[hidden] { display: none; }
+.mm-wait { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--sp-3); }
+.mm-bar { width: min(16rem, 60vw); height: 2px; border-radius: 1px; background: var(--separator); overflow: hidden; }
+.mm-bar-fill { height: 100%; width: 0; background: var(--fg); transition: width 200ms linear; }
+.mm-wait-text { margin: 0; font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--secondary); }
+.mm-controls {
+  position: relative; width: 100%; max-width: var(--page-max); margin: 0 auto;
+  display: flex; flex-direction: column; gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-4); border-radius: var(--r-lg);
+  background: color-mix(in oklab, #000 55%, transparent); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3);
+  transition: opacity var(--dur-med) var(--ease);
+}
+.mm-controls[inert] { opacity: 0.45; }
+.mm-row { display: flex; align-items: center; gap: var(--sp-3); }
+/* Timeline: the loop's two handles above the track, the still's below. */
+.mm-track { --mm-hit: 36px; position: relative; flex: 1 1 auto; min-width: 0; height: calc(var(--mm-hit) * 2); margin: 0 1.1rem; touch-action: none; }
+.mm-rail, .mm-span { position: absolute; top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; }
+.mm-rail { left: 0; right: 0; background: var(--fill-active); }
+.mm-span { background: color-mix(in oklab, var(--fg) 72%, transparent); }
+.mm-playhead {
+  position: absolute; top: calc(50% - 9px); width: 2px; height: 18px; margin-left: -1px;
+  border-radius: 1px; background: #fff; opacity: 0.85; pointer-events: none;
+}
+.mm-handle { position: absolute; height: var(--mm-hit); width: 1.75rem; touch-action: none; cursor: ew-resize; outline: none; }
+.mm-handle::before { content: ''; position: absolute; }
+/* The target reaches 8 px further out than the drawn box, away from its
+   partner, so the two loop handles never cover each other. */
+.mm-handle::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; right: 0; }
+.mm-start::after { left: -8px; }
+.mm-end::after { right: -8px; }
+.mm-still::after { left: -4px; right: -4px; }
+.mm-handle:focus-visible::before { outline: 2px solid var(--accent-mix); outline-offset: 2px; }
+.mm-start, .mm-end { bottom: 50%; }
+.mm-start { translate: -100% 0; }
+.mm-start::before, .mm-end::before { bottom: -2px; width: 6px; height: 22px; background: var(--fg); }
+.mm-start::before { right: 0; border-radius: 3px 0 0 3px; }
+.mm-end::before { left: 0; border-radius: 0 3px 3px 0; }
+.mm-still { top: 50%; width: var(--mm-hit); translate: -50% 0; }
+.mm-still::before {
+  left: 50%; top: 5px; width: 13px; height: 13px; margin-left: -6.5px; border-radius: 50%;
+  border: 2px solid var(--fg); background: color-mix(in oklab, #000 60%, transparent);
+}
+.mm-len { flex: 0 0 auto; min-width: 3.6em; text-align: right; font-family: var(--font-data); font-size: var(--t-footnote); color: var(--secondary); font-variant-numeric: tabular-nums; }
+.mm-tools { flex-wrap: wrap; row-gap: var(--sp-2); }
+.mm-seg > button {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  min-height: calc(var(--hit) - 6px); padding: 0 0.95rem; border-radius: var(--r-pill);
+  font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500; color: var(--secondary);
+}
+.mm-seg > button[aria-pressed='true'] { color: var(--fg); }
+.mm-seg > button:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: 1px; }
+@media (pointer: coarse) { .mm-seg > button::after { content: ''; position: absolute; inset: -3px; } }
+.mm-size { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--hit); font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--secondary); }
+.mm-size input { width: 9rem; height: var(--hit); margin: 0; accent-color: var(--fg); background: transparent; cursor: pointer; }
+.mm-all { margin-left: auto; }
+/* A failed make: Add & remove's own corner note (.inbox-note, upload.astro),
+   in the stage's corner rather than over the tab bar. */
+.mm .inbox-note { position: absolute; z-index: 2; left: 0.9rem; bottom: 0.9rem; }
+@media (pointer: coarse) {
+  .mm .inbox-note-title, .mm .inbox-note-close { position: relative; }
+  .mm .inbox-note-title::after, .mm .inbox-note-close::after { content: ''; position: absolute; inset: -2px; }
+}
+@media (max-width: 640px) {
+  .mm { gap: var(--sp-2); padding-inline: var(--sp-3); }
+  .mm-title { font-size: 1.3rem; }
+  .mm-controls { padding: var(--sp-1) var(--sp-3) var(--sp-2); }
+  .mm-track { --mm-hit: var(--hit); margin: 0 1rem; }
+  .mm-size { order: 3; flex: 1 1 100%; }
+  .mm-size input { flex: 1 1 auto; width: auto; }
+}
