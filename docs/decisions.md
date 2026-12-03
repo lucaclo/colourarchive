@@ -4,6 +4,24 @@ Settled calls, newest first within each section. Don't re-open one without a rea
 from this session; if you do, say which line and why. Add new ones with the date.
 
 ## Product
+- 2026-12-03 · Search answers facts first (#190): month, year, camera, lens, film or digital,
+  genre and chapter narrow the archive exactly; only words left over go to the picture
+  search. A film photo never matches a date or a camera, since its file only knows the
+  scanner, and photos labelled film by hand count as film. Also on the published site.
+- 2026-12-03 · Deleting an album takes one press, with "Album deleted · Undo" for six seconds
+  (#198). Replaces the "Delete?" second press. Its address is kept for two minutes.
+- 2026-12-03 · Save (#192) gives the full-size photo as a JPEG without its place, several as
+  a numbered zip; on iPhone and iPad the share sheet. Mac only, like "Not in an album" (#193).
+- 2026-12-03 · The cover shows one of your photographs, another each day (#202), on a week's
+  trial from when it ships. If it isn't wanted after that, it comes out.
+- 2026-12-01 · Albums are hand-picked: you name one and choose its photos (a photo can be in
+  several); colour chapters are unchanged. The top-left "Colour Archive" opens a menu:
+  Cover, your albums, New album. The Archive's cover shows a row of album covers under
+  the spectrum (albums with photos only). Each album has its own page `/album/<slug>`
+  (cover, photos in your order, a viewer; Mac: Public, Add picker, Edit). The lightbox's
+  "Album" tool ticks the open photo into albums. `albums.json` in the data folder,
+  git-ignored. Private until switched to Public; the published site has public albums
+  only, and with none the brand is the plain scroll-to-top. Plan: `replica/albums/plan.md`.
 - 2026-12-01 · Moving photos (cinemagraphs) are made in the app, from any clip: Sony MP4,
   an iPhone Live Photo's MOV, another app's MP4/MOV/animated GIF. Add & remove opens a
   maker: pick the loop (1–8 s) and the still frame, brush where it moves. The loop is
@@ -119,6 +137,9 @@ from this session; if you do, say which line and why. Add new ones with the date
   by a chapter's name, no gold ring, no ⧉ badge, and so no Similar shots survey, which
   only the flag opened. `lib/duplicates.ts` went with it (git history has it). Leaving a
   photo out is the × on its tile, as for any other.
+- 2026-12-01 · Phone top bar: the brand is back (it opens albums) on the first row, with More
+  at its far end (3 Dec: beside the filters it fell to a third row at 375 px); the filters
+  and colour keep the second. Amends 2026-11-18's "the title goes".
 - 2026-11-25 · While a modal sheet is open, the ring cursor goes and the system pointer
   comes back, on the sheet and the dimmed page (`global.css`, `:has(dialog:modal)`). The
   ring can't be drawn above the top layer. A sheet closes on a backdrop press only when

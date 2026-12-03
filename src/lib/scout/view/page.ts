@@ -383,7 +383,7 @@ import { describeStack, groundNearPoint, planStack, stackText, type GroundNear, 
 import { FOCUS_INFINITY_M, axisTicks, describeSplit, distanceX, dofSplit, focusToSlider, roundFocus, sliderToFocus, zoneX } from '../dof-diagram';
 import { distanceUnits, formatHeight, formatLength, readDistanceUnits, setDistanceUnits } from '../units';
 import { createFirstVisitOrientation } from './orientation';
-import { mountSpace, globeFillsView } from './space';
+import { mountSpace, spaceShows } from './space';
 
 /** Wire the page up. Called once, from the bootstrap in `scout.astro`. */
 export async function startScout(): Promise<void> {
@@ -901,20 +901,27 @@ export async function startScout(): Promise<void> {
       /* Up close MapLibre's globe can leave a strip of the canvas unpainted
          along the bottom edge (it measured 30 px by 970 under the tab bar at
          z12 with the sidebar's padding), and the haze's navy showed through
-         as a black bar. While the globe fills the view the haze takes the
-         land colour instead, so a gap reads as ground. Not while the night
+         as a black bar. While no space shows the haze takes the land colour
+         instead, so a gap reads as ground. Not while the night
          dims the ground: that look is the navy showing through on purpose. */
       const hazeBox = haze instanceof HTMLElement ? haze : null;
-      const check = () => {
+      const shows = () => {
         const box = m.getContainer();
-        const fills = globeFillsView(m.getZoom(), box.clientWidth, box.clientHeight);
-        spaceView.setVisible(!fills);
+        return spaceShows(m.getZoom(), box.clientWidth, box.clientHeight, (x, y) =>
+          m.transform.isPointOnMapSurface(new maplibregl.Point(x, y)));
+      };
+      let showing = true;
+      const check = () => {
+        showing = shows();
+        spaceView.setVisible(showing);
         if (!hazeBox) return;
-        const ground = fills && m.getLayer('background') ? m.getPaintProperty('background', 'background-color') : null;
+        const ground = !showing && m.getLayer('background') ? m.getPaintProperty('background', 'background-color') : null;
         const opacity = ground ? m.getPaintProperty('background', 'background-opacity') : null;
         hazeBox.style.backgroundColor = typeof ground === 'string' && (opacity == null || opacity === 1) ? ground : '';
       };
-      m.on('zoomend', check);
+      // While it moves, not once it stops: zooming out would show land colour
+      // round the globe until the fingers lift.
+      m.on('move', () => { if (shows() !== showing) check(); });
       m.on('resize', check);
       m.on('styledata', check);
       check();

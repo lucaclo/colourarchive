@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { starsFor, bandDistance, seeded, globeFillsView } from './space';
+import { starsFor, bandDistance, seeded, spaceShows } from './space';
 
 describe('the galaxy round the globe', () => {
   it('is the same sky every time', () => {
@@ -25,11 +25,18 @@ describe('the galaxy round the globe', () => {
 });
 
 describe('when the space can be seen', () => {
-  it('shows round a small globe and hides once the globe fills the view', () => {
-    assert.equal(globeFillsView(1.5, 1366, 1024), false);
-    assert.equal(globeFillsView(6, 1366, 1024), true);
-    // A bigger screen needs a closer zoom before the globe covers it.
-    assert.equal(globeFillsView(3.6, 1366, 1024), true);
-    assert.equal(globeFillsView(3.6, 2732, 2048), false);
+  const disc = (cx: number, cy: number, r: number) => (x: number, y: number) => Math.hypot(x - cx, y - cy) <= r;
+
+  it('shows round a small globe and hides once the globe covers every corner', () => {
+    assert.equal(spaceShows(1.5, 1280, 800, disc(640, 400, 300)), true);
+    assert.equal(spaceShows(5, 1280, 800, disc(640, 400, 800)), false);
+  });
+
+  it('shows when the panel pushes the globe off centre and one side is bare', () => {
+    assert.equal(spaceShows(3.6, 1280, 800, disc(840, 400, 800)), true);
+  });
+
+  it('never shows up close, where a tilted view ends in sky', () => {
+    assert.equal(spaceShows(9, 1280, 800, () => false), false);
   });
 });

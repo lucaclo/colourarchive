@@ -4,10 +4,10 @@
  * Kept to plain data in, plain data out, so the component only draws. The
  * reference is Immich 2.4's palette (jump to a page by name, plus a few
  * actions) and mymind's keyboard search; the archive adds its own nouns:
- * chapters, colours and Scout places.
+ * chapters, albums, colours and Scout places.
  */
 
-export type CommandGroup = 'This page' | 'Go to' | 'Chapters' | 'Places' | 'Search';
+export type CommandGroup = 'This page' | 'Go to' | 'Chapters' | 'Albums' | 'Places' | 'Search';
 
 export interface Command {
   id: string;
@@ -23,12 +23,14 @@ export interface Command {
   swatch?: string;
 }
 
+/** Small letters without their accents, so "malaga" finds Málaga. */
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
 /** 0 = no match. Higher is better. */
 export function scoreCommand(command: Command, query: string): number {
-  const q = query.trim().toLowerCase();
+  const q = fold(query.trim());
   if (!q) return 1;
-  const title = command.title.toLowerCase();
-  const words = [title, ...(command.keywords ?? []).map((k) => k.toLowerCase())];
+  const words = [command.title, ...(command.keywords ?? [])].map(fold);
   let best = 0;
   for (const w of words) {
     if (w === q) best = Math.max(best, 100);
@@ -48,7 +50,7 @@ function isSubsequence(needle: string, hay: string): boolean {
   return i === needle.length;
 }
 
-const GROUP_ORDER: CommandGroup[] = ['This page', 'Go to', 'Chapters', 'Places', 'Search'];
+const GROUP_ORDER: CommandGroup[] = ['This page', 'Go to', 'Chapters', 'Albums', 'Places', 'Search'];
 
 /**
  * The commands that match, best first, at most `limit`. An empty query lists

@@ -1,17 +1,24 @@
 # Progress
 
 ## Now
-- `main` at 47f0516: #187 (Match and Archive fixes) merged, released as Mac app v0.2.19
-  (2 Dec, downloaded on the Mac, "Ready": goes in at a quiet moment or Update now).
-  A release comes only from a merge to `main`; work left uncommitted in a worktree
-  never reaches the app.
-- #188 merged (2 Dec): the Book's duplicate flag and survey removed.
-- `moving-photos`: Moving photos from the `motion-photos` worktree, on current `main`. PR
-  on Luca's word to ship; merging releases the next Mac app.
+- `main` at 3f8c426: #187 (Match and Archive fixes), #188 (Book's duplicate flag removed) and
+  #189 (moving photos) merged. Newest Mac app v0.2.22 (2 Dec). A release comes only from a
+  merge to `main`; work left uncommitted in a worktree never reaches the app.
 - CI `smoke` fails in the same 15 Scout tests on `main` as on #163 (not required,
   network-dependent); worth a look.
 
 ## Next
+- Albums, Round 16 and two feedback fixes merged from `albums-main` (3 Dec, Luca's word). The
+  `albums` and `albums-main` worktrees can go.
+- Still open from Round 16: Save on a real iPhone (#192), and after a week, whether the cover's
+  photo of the day stays (#202).
+- Space on a focused photo in the Archive opens it and also starts the slideshow (older than
+  Round 16): the key reaches the page's own shortcut too.
+- Releases are still ad hoc signed (v0.2.22, `codesign -d -r-` says `cdhash`): #167's two
+  repository secrets were never added, so the iCloud inbox is still refused.
+- Other worktrees hold uncommitted work nobody has shipped: `agent-af87a027e2ca8c6a0`
+  (fix/upload-and-raw), `book-fixes`, `kept-light`, `similar-phone`, `frame-notes`. Check
+  them before building #116, #117, #173, #175 or #179.
 - Notes in words: PR #186 (`camera-words-try`). To use it: merge, the new app release,
   then "Notes in Words…" in the app menu and paste the Gemini key. Not run live: the
   Electron menu, key window and Keychain hand-off (would touch the real profile). #179
@@ -48,6 +55,18 @@
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
 
+- 2026-12-03 · albums-main · Round 16, all 13 issues (#190–#202): search by facts, Select, Save,
+  "Not in an album", albums from a search, a colour, Add & remove and ⌘K, suggested names, Sort,
+  Undo, album slideshow and colour strip, the cover's photo of the day. Unit 2511, check, lint, plain,
+  published and app builds; `albums.e2e` 15/15 and `round16.e2e` 17/17, three runs and on the app's server;
+  a11y 24/24 states; private name in no published file; title at 444 ms with the cover photo, 440 without.
+  Merged on Luca's word. Open: a real iPhone's share sheet, the cover's week.
+- 2026-12-03 · albums-main · "Where do I find the album feature": built 1 Dec, but left
+  uncommitted in the `albums` worktree. Moved onto current `main`; album pages now play moving
+  photos; on phones More sits beside the title and five photo tools share one row. Both feedback
+  notes fixed: stars, not cream, round Scout's globe; no slit above the folded page title. Unit
+  2478, check, lint, build, a11y 15/15 pages, albums e2e 15/15 three runs, Scout 10/10, private name in no
+  build. Not committed. Also Round 16 research (4,139 reviews from 13 photo apps).
 - 2026-12-02 · moving-photos · "Why can't I add the mp4": Moving photos lived only in the
   uncommitted `motion-photos` worktree. Moved onto `main` (code clean, docs merged), checked:
   unit 2454, check, lint (no new warnings), build; motion e2e 6/6 three runs on a copy of
@@ -61,6 +80,17 @@ One line per session, newest first: date · branch · what changed · what's ope
   v0.2.18 is the newest release and nothing had merged since. The #108/#119/#121 fixes
   (written 23 Nov, never committed, on a base 14 commits behind) moved onto current
   `main`, checked (unit, check, lint, build) and opened as a PR.
+- 2026-12-01 · albums · Albums (plan `replica/albums/plan.md`): store and op API
+  (`src/lib/albums.ts`, `/api/albums`), `/album/<slug>` with viewer, edit (drag and
+  Alt+arrows reorder, cover, remove, rename, delete) and picker; brand menu, cover row on
+  the Archive's cover, lightbox Album tool; phone brand row. Public albums only on the
+  published site and in any prerendered build (checked with a plain and a static build:
+  private names in 0 files). Reviewed and fixed: private names in a plain build, a stale
+  tab on a reused slug (409 "Changed elsewhere"), removed photos keep their slot, id caps,
+  hand-edit guard, save queue with resync, drag hysteresis. Unit 2321, e2e 15/15 on a
+  throwaway. Not committed. Open: album pages don't play moving photos
+  yet (a short follow-up once both branches are on `main`); `public/img` is a local
+  symlink, put `public/img/.gitkeep` back before committing.
 - 2026-12-01 · motion-photos · Moving photos (cinemagraphs): drop a clip on Add & remove,
   set loop and still, brush where it moves; ffmpeg renders a seamless masked loop at
   960/1920 over the still, which is ingested as a normal photo (`src/lib/motion/`,

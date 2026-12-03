@@ -1,7 +1,7 @@
 ---
 /**
  * ⌘K / Ctrl+K anywhere: one field, a short list, Enter to go. Pages,
- * chapters, Scout places you kept or visited, a hex code as a colour search,
+ * chapters, albums, Scout places you kept or visited, a hex code as a colour search,
  * and any words as a search of the archive. `/` focuses the archive's own
  * search field where there is one, and opens this where there isn't.
  *
@@ -10,6 +10,7 @@
  * The reference is Immich 2.4's palette and mymind's keyboard search
  * (round 4 in replica/competitors.md).
  */
+import { readAlbums, resolveAlbums } from '../lib/albums';
 import { readManifest } from '../lib/manifest';
 import { oklchToHex } from '../lib/colour-search';
 import type { Command } from '../lib/command-palette';
@@ -36,11 +37,25 @@ const chapters: Command[] = manifest.chapters.map((c) => ({
   keywords: ['chapter'],
   swatch: oklchToHex(c.oklch),
 }));
+// Albums (#201). This is on every page, and a build writes pages to files: private
+// albums only where the page is drawn when asked for, as on the album pages.
+const onRequest = !STATIC && (import.meta.env.DEV || !Astro.isPrerendered);
+const albums: Command[] = resolveAlbums((await readAlbums()).albums.filter((a) => a.public || onRequest), manifest).map((a) => ({
+  id: `album:${a.slug}`,
+  title: a.name,
+  group: 'Albums',
+  href: `/album/${encodeURIComponent(a.slug)}`,
+  keywords: ['album'],
+  swatch: a.cover ? oklchToHex(a.cover.oklch) : undefined,
+}));
+// Opens the brand menu's name field on the Archive (lib/ui/albums-menu.ts).
+if (!STATIC) albums.push({ id: 'album+', title: 'New album', group: 'Albums', href: '/#new-album', keywords: ['create'] });
 const commands = [
   ...pages
     .filter((p) => !(STATIC && p.server && !REMOTE))
     .map(({ server, ...c }) => (STATIC && server ? { ...c, href: `${REMOTE}${c.href}` } : c)),
   ...chapters,
+  ...albums,
 ];
 ---
 
@@ -120,7 +135,8 @@ const commands = [
   const root = document.getElementById('cmdk') as HTMLElement;
   const input = document.getElementById('cmdk-input') as HTMLInputElement;
   const list = document.getElementById('cmdk-list') as HTMLUListElement;
-  const base: Command[] = JSON.parse(document.getElementById('cmdk-data')?.textContent || '[]');
+  /** Read on every open: the Archive writes new albums into it (lib/ui/albums-live.ts). */
+  const listed = (): Command[] => JSON.parse(document.getElementById('cmdk-data')?.textContent || '[]');
 
   /** Kept spots first, then recent places, without repeats. Read on every
    *  open, since Scout writes them while you use it. */
@@ -180,7 +196,7 @@ const commands = [
     );
   }
 
-  let all: Command[] = base;
+  let all: Command[] = [];
   let shown: Command[] = [];
   let active = 0;
   let returnFocus: HTMLElement | null = null;
@@ -225,7 +241,7 @@ const commands = [
     if (!root.hidden) return;
     returnFocus = document.activeElement as HTMLElement | null;
     // The page you're on isn't somewhere to go.
-    const away = base.filter((c) => c.group !== 'Go to' || new URL(c.href!, location.href).pathname !== location.pathname);
+    const away = listed().filter((c) => c.group !== 'Go to' || new URL(c.href!, location.href).pathname !== location.pathname);
     all = [...here(), ...away, ...places()];
     input.value = '';
     active = 0;

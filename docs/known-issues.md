@@ -133,6 +133,8 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   Not a code fault; CI's build runs on the repo fixture.
 
 ## Type and alignment
+- `.page-head` heights are fractions of a px and `offsetHeight` rounds, so anything stuck
+  to its edge needs a px of overlap. Check at 2×: read the top rows of a screenshot.
 - `[data-seg]` prepends a `.seg-thumb` span (`lib/ui/segments.ts`), so `:first-child`
   on its items never matches. Use `:first-of-type`. Scout's Sun tile sat 10 px in.
 - In `inspiration.astro` the "Last of the tracked capitals" block comes after the
@@ -207,7 +209,29 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   `-pix_fmt gray` give different values for the same frame.
 - In zsh, `$K:end_frame` inside a filter string is read as a `:e` modifier. Write `${K}`.
 
+## Albums
+- A prerendered dynamic route in dev keeps getStaticPaths' first answer until a source file
+  changes, so an album made after that answered 404. `albumsOnRequestInDev` in
+  `astro.config.mjs` renders `src/pages/album/*` on request in dev (the Mac app does the
+  same through renderOnRequest). Astro then warns "getStaticPaths() ignored"; harmless.
+- `Astro.isPrerendered` is true in dev as well as in a build (false only on the Mac app's
+  server). Private albums show when `!STATIC && (import.meta.env.DEV || !Astro.isPrerendered)`.
+  A plain `npm run build` prerenders, so it must list public albums only too.
+- The brand menu, cover row, "Not in an album" and ⌘K follow album changes without a reload
+  only through the event `lib/ui/album-api.ts` sends (`albums-live.ts` hears it). Change an
+  album any other way and they stay as rendered.
+- A deleted album's slug is taken for two minutes (Undo). A test that makes the same name
+  again gets `name-2`: clear `deleted` in the throwaway's `.archive/albums.json` first.
+- `Buffer.slice()` is a view, not a copy: blanking a photo's GPS in one changed the original
+  bytes too. Copy with `new Uint8Array(part)`.
+- Check privacy after any change to the home page or album pages: a `PUBLIC_STATIC=true`
+  build of a throwaway with one private album, then `grep -rl '<private name>' dist` finds
+  nothing.
+
 ## MapLibre / WebGL
+- To know whether the globe covers a point of the screen, ask
+  `map.transform.isPointOnMapSurface(point)`. A radius worked out from the zoom ignores
+  perspective, tilt and the panel's padding: it said "covered" at z3.3 with all four corners bare.
 - Add sources and layers on `style.load`, not `load`.
 - `setPaintProperty` on a missing layer fires `error` instead of throwing: check
   `getLayer` first.

@@ -1,0 +1,23 @@
+---
+// The Album menu (replica/albums/plan.md): a checkbox per album, then "New
+// album", which becomes a name field in place. The lightbox opens it for the
+// photo on screen; Select (#191) for the photos picked. lib/ui/album-menu.ts
+// fills and runs it; the styles are global (.lb-chapters, .lbc-*, .lba-*).
+interface Props {
+  id: string;
+  /** Prefix for the ids inside, so a page can hold two. */
+  prefix: string;
+  class?: string;
+}
+const { id, prefix, class: extra } = Astro.props;
+---
+
+<div class:list={['lb-chapters lb-albums', extra]} id={id} hidden>
+  <p class="lbc-head" id={`${prefix}-head`}>Album</p>
+  <div class="lba-menu" id={`${prefix}-menu`} role="menu" aria-labelledby={`${prefix}-head`} tabindex="-1">
+    <div class="lba-sep" id={`${prefix}-sep`} role="separator" hidden></div>
+    <button type="button" class="lbc-opt lba-new" id={`${prefix}-new`} role="menuitem" tabindex="-1"><span class="lbc-name">New album</span></button>
+  </div>
+  <input class="field lba-field" id={`${prefix}-field`} type="text" maxlength="60" placeholder="Album name" aria-label="Album name" autocomplete="off" spellcheck="false" enterkeyhint="done" hidden />
+  <template id={`${prefix}-item`}><button type="button" class="lbc-opt" role="menuitemcheckbox" aria-checked="false" tabindex="-1"><span class="lbc-sw" aria-hidden="true"></span><span class="lbc-name"></span></button></template>
+</div>

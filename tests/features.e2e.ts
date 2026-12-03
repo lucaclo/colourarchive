@@ -425,7 +425,7 @@ test('F07 the share page refuses other sites and private addresses', async () =>
 
 // ══ Round 2 (replica/round-2/test-plan.md) ═══════════════════════════════
 
-const trayItems = (page: Page) => page.getByRole('list', { name: 'Closest by colour' }).getByRole('listitem');
+const trayItems = (page: Page) => page.getByRole('group', { name: 'Closest by colour' }).getByRole('button');
 const rankedOk = (page: Page, hexes: string[]) => page.evaluate(`(async () => {
   const m = await import('/src/lib/colour-search.ts');
   const q = ${JSON.stringify(hexes)}.map((h) => m.hexToOklch(h));
@@ -449,7 +449,7 @@ test('R2-F01-H1 a picked colour shows a ranked tray at the top, closest first', 
   assert.ok(n > 0, 'the tray has photos');
   assert.equal(n, Math.min(40, r.expected));
   assert.equal(r.sorted, true);
-  const box = await o.page.getByRole('list', { name: 'Closest by colour' }).boundingBox();
+  const box = await o.page.getByRole('group', { name: 'Closest by colour' }).boundingBox();
   assert.ok(box && box.y < 200, `tray at y=${box?.y}, visible without a scroll`);
   assert.match((await items.first().getAttribute('aria-label')) ?? '', /\d+% of the frame/);
   await done(o);

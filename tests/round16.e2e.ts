@@ -1,0 +1,439 @@
+/**
+ * Round 16 (#190–#202): search by date, camera and film; Select; Save; "Not in an
+ * album"; albums from a search or a colour, from Add & remove and from ⌘K; their
+ * names, order, Undo, slideshow and colours; the cover's photo of the day. Needs
+ * the throwaway server; see tests/r13.ts. Cleans up after itself.
+ *
+ *   E2E_ORIGIN=http://localhost:4440 E2E_DATA=<throwaway data dir> \
+ *     node --import tsx --test tests/round16.e2e.ts
+ */
+import { test, before, after, afterEach, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import sharp from 'sharp';
+import { request, type APIRequestContext, type Browser, type Page } from 'playwright';
+import { launch, open, ORIGIN, type Opened } from './r13';
+
+type View = { slug: string; name: string; photos: string[]; cover: string | null; public: boolean; created: string };
+type Photo = { id: string; medium: string; captured?: string; camera?: string; chapter: string };
+
+let browser: Browser;
+let api: APIRequestContext;
+let opened: Opened | null = null;
+let photos: Photo[] = [];
+
+const albums = async (): Promise<View[]> => (await (await api.get('/api/albums')).json()).albums;
+async function post(body: unknown): Promise<View> {
+  const res = await api.post('/api/albums', { data: Buffer.from(JSON.stringify(body)), headers: { 'content-type': 'application/json' } });
+  return (await res.json()).album;
+}
+const clear = async () => { for (const a of await albums()) await post({ op: 'delete', slug: a.slug, created: a.created }); };
+const ids = (from: number, to: number) => photos.slice(from, to).map((p) => p.id);
+
+async function page(path: string, size: 'desk' | 'phone' = 'desk'): Promise<Page> {
+  await opened?.ctx.close();
+  opened = await open(browser, size, path);
+  opened.page.setDefaultTimeout(8000);
+  return opened.page;
+}
+const shown = (p: Page) => p.locator('.archive .frame:visible').count();
+const inAlbum = (p: Page) => p.locator('#album-collage .frame').evaluateAll((fs) => fs.map((f) => (f as HTMLElement).dataset.id!));
+/** The top bar slides away on the way down the page; its buttons still work. */
+const press = (p: Page, id: string) => p.locator(id).evaluate((b) => (b as HTMLElement).click());
+async function until(what: () => Promise<boolean>, said: string) {
+  for (let i = 0; i < 40; i++) {
+    if (await what()) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.fail(said);
+}
+
+before(async () => {
+  browser = await launch();
+  api = await request.newContext({ baseURL: ORIGIN, ignoreHTTPSErrors: true, extraHTTPHeaders: { Origin: ORIGIN } });
+  const p = await page('/');
+  photos = await p.locator('.archive .frame').evaluateAll((fs) => fs.map((f) => ({ ...(f as HTMLElement).dataset })) as unknown as Photo[]);
+  assert.ok(photos.length > 40);
+});
+beforeEach(clear);
+afterEach(async () => {
+  assert.deepEqual(opened?.problems ?? [], []);
+});
+after(async () => {
+  await clear();
+  await opened?.ctx.close();
+  await api?.dispose();
+  await browser?.close();
+});
+
+// ── #190 ────────────────────────────────────────────────────────────────────
+
+test('#190 film, a year and a camera narrow the archive exactly, and survive a reload', async () => {
+  const digital = photos.filter((p) => p.medium === 'digital');
+  const want = {
+    film: photos.filter((p) => p.medium === 'film').length,
+    2025: digital.filter((p) => p.captured?.startsWith('2025')).length,
+    Sony: digital.filter((p) => /sony/i.test(p.camera ?? '')).length,
+    'Sony 2025': digital.filter((p) => /sony/i.test(p.camera ?? '') && p.captured?.startsWith('2025')).length,
+    'Ricoh 1999': 0,
+  };
+  const p = await page('/');
+  await p.click('#genre-btn');
+  for (const [q, n] of Object.entries(want)) {
+    await p.fill('#search-input', q);
+    await until(async () => (await shown(p)) === n, `${q}: ${await shown(p)} shown, not ${n}`);
+    assert.equal(await p.locator('#search-box.busy').count(), 0, 'nothing waits on the Mac');
+  }
+  await p.fill('#search-input', 'film');
+  await p.waitForFunction(() => new URL(location.href).searchParams.get('q') === 'film');
+  await p.reload({ waitUntil: 'load' });
+  await until(async () => (await shown(p)) === want.film, 'the same after a reload');
+});
+
+test('#190 words left over go to the picture search, within the facts', async () => {
+  const p = await page('/');
+  await p.route('**/api/search?**', (r) => {
+    assert.equal(new URL(r.request().url()).searchParams.get('q'), 'boat');
+    return r.fulfill({ json: { ok: true, ready: true, matches: photos.slice(0, 30).map(({ id }) => ({ id })) } });
+  });
+  await p.click('#genre-btn');
+  await p.fill('#search-input', 'boat on film');
+  const n = photos.slice(0, 30).filter((x) => x.medium === 'film').length;
+  await until(async () => (await shown(p)) === n, 'the matches that are film');
+  // The picture search broke: the facts still answer, and the tray says so.
+  await p.unroute('**/api/search?**');
+  await p.route('**/api/search?**', (r) => r.fulfill({ json: { ok: false } }));
+  await p.fill('#search-input', 'boat film');
+  await p.getByText('Couldn’t search for “boat” just now.').waitFor();
+  await until(async () => (await shown(p)) === photos.filter((x) => x.medium === 'film').length, 'all the film');
+});
+
+// ── #191, #196 ──────────────────────────────────────────────────────────────
+
+test('#191 Select: three photos into an album; Shift picks a run; Escape leaves', async () => {
+  const coast = await post({ op: 'create', name: 'Coast', photos: ids(40, 41) });
+  const p = await page('/');
+  await p.click('#select-btn');
+  const f = p.locator('.archive .frame');
+  const run = photos.slice(0, 3).map((x) => x.id);
+  await f.nth(0).click();
+  assert.equal(await p.locator('#lightbox').isVisible(), false, 'a click picks it');
+  await p.locator(`.frame[data-id="${run[2]}"]`).click({ modifiers: ['Shift'] });
+  assert.equal(await p.textContent('#select-count'), '3 selected');
+  await p.click('#select-add');
+  await p.locator(`#sel-menu [data-slug="${coast.slug}"]`).click();
+  await until(async () => (await albums())[0].photos.length === 4, 'saved');
+  assert.deepEqual((await albums())[0].photos, [...ids(40, 41), ...run]);
+  await p.keyboard.press('Escape');
+  await p.locator('#select-bar').waitFor({ state: 'hidden' });
+  assert.equal(await p.evaluate(() => document.activeElement?.id), 'select-btn');
+  // The brand menu's count follows without a reload.
+  await until(async () => /4/.test((await p.locator('.bm-album').first().textContent()) ?? ''), 'the menu’s count');
+  await f.nth(0).click();
+  await p.locator('#lightbox').waitFor({ state: 'visible' });
+});
+
+test('#196 a new album’s name is made from its photos: Return keeps it, typing replaces it', async () => {
+  const p = await page('/');
+  const red = photos.filter((x) => x.chapter === photos[0].chapter).slice(0, 2);
+  for (const typed of ['', 'Mine']) {
+    await p.locator(`.frame[data-id="${red[0].id}"]`).click();
+    await press(p, '#lb-album');
+    await p.click('#lba-new');
+    const offered = await p.inputValue('#lba-field');
+    assert.ok(offered, 'a name is offered');
+    if (typed) await p.keyboard.type(typed);
+    await p.keyboard.press('Enter');
+    await until(async () => (await albums()).some((a) => a.name === (typed || offered)), typed || offered);
+    for (let i = 0; i < 4 && await p.locator('#lightbox').isVisible(); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(400); }
+  }
+});
+
+// ── #192 ────────────────────────────────────────────────────────────────────
+
+test('#192 Save: one photo as a JPEG, three and an album as a numbered zip, no place in any', async () => {
+  const names = (zip: string) => JSON.parse(execFileSync('python3', ['-c', 'import zipfile,sys,json;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print(json.dumps(z.namelist()))', zip], { encoding: 'utf8' })) as string[];
+  const save = async (p: Page, id: string) => {
+    const [d] = await Promise.all([p.waitForEvent('download', { timeout: 30_000 }), press(p, id)]);
+    return { name: d.suggestedFilename(), file: await d.path() };
+  };
+  const p = await page('/');
+  await p.locator('.archive .frame').nth(0).click();
+  await p.waitForTimeout(500);
+  const one = await save(p, '#lb-save');
+  assert.match(one.name, /\.jpg$/);
+  const meta = await sharp(fs.readFileSync(one.file)).metadata();
+  assert.equal(meta.format, 'jpeg');
+  assert.ok(meta.width! > 2000, `full size: ${meta.width}`);
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(500);
+  await press(p, '#select-btn');
+  for (const i of [0, 1, 2]) await p.locator('.archive .frame').nth(i).click();
+  const three = await save(p, '#select-save');
+  assert.equal(three.name, 'Photos.zip');
+  assert.deepEqual(names(three.file).map((n) => n.slice(0, 3)), ['01 ', '02 ', '03 ']);
+  await p.locator('#select-bar').waitFor({ state: 'hidden' });
+
+  const album = await post({ op: 'create', name: 'Coast', photos: ids(3, 5) });
+  const q = await page(`/album/${album.slug}`);
+  const all = await save(q, '#album-save');
+  assert.equal(all.name, 'Coast.zip');
+  assert.equal(names(all.file).length, 2);
+});
+
+test('#192 on an iPhone Save opens the share sheet, or waits as Share when the tap is too old', async () => {
+  const p = await page('/', 'phone');
+  await p.evaluate(() => {
+    const w = window as unknown as { shared: number[]; late: boolean };
+    w.shared = [];
+    w.late = true;
+    navigator.canShare = () => true;
+    navigator.share = async (d) => {
+      if (w.late) { w.late = false; throw new DOMException('late', 'NotAllowedError'); }
+      w.shared.push(d!.files!.length);
+    };
+  });
+  await press(p, '#select-btn');
+  for (const i of [0, 1, 2]) await p.locator('.archive .frame').nth(i).tap();
+  await p.tap('#select-save');
+  await until(async () => (await p.textContent('#select-save')) === 'Share', 'the button says Share');
+  await p.tap('#select-save');
+  await until(async () => (await p.evaluate(() => (window as unknown as { shared: number[] }).shared.join())) === '3', 'three photos shared');
+});
+
+test('#192 a failure says Couldn’t save', async () => {
+  const p = await page('/');
+  await p.route('**/api/save', (r) => r.abort());
+  await p.locator('.archive .frame').nth(0).click();
+  await p.waitForTimeout(500);
+  await press(p, '#lb-save');
+  await p.getByText('Couldn’t save', { exact: true }).waitFor();
+});
+
+// ── #193, #194 ──────────────────────────────────────────────────────────────
+
+test('#193 Not in an album: its count, its photos, and one fewer once it’s in one', async () => {
+  const coast = await post({ op: 'create', name: 'Coast', photos: ids(0, 5) });
+  const p = await page('/');
+  await p.click('#brand');
+  const row = p.locator('#bm-loose');
+  assert.equal(await row.locator('.bm-count').textContent(), String(photos.length - 5));
+  await row.click();
+  await until(async () => (await shown(p)) === photos.length - 5, 'only those');
+  await p.reload({ waitUntil: 'load' });
+  await until(async () => (await shown(p)) === photos.length - 5, 'after a reload too');
+  await post({ op: 'add', slug: coast.slug, created: coast.created, ids: ids(5, 6) });
+  await p.reload({ waitUntil: 'load' });
+  await until(async () => (await shown(p)) === photos.length - 6, 'one fewer');
+});
+
+test('#194 New album from a colour and from words, with the same photos in the same order', async () => {
+  let p = await page('/');
+  await p.locator('.cf-sug').nth(1).evaluate((b) => (b as HTMLElement).click());
+  await p.locator('#cf-tray-album').waitFor();
+  const want = (await p.getAttribute('#cf-tray-album', 'data-ids'))!.split(' ');
+  await p.click('#cf-tray-album');
+  const name = await p.inputValue('#cf-tray-name');
+  assert.ok(photos.some((x) => x.chapter === name), `the colour’s chapter: ${name}`);
+  await p.keyboard.press('Enter');
+  await p.waitForURL('**/album/**');
+  assert.deepEqual(await inAlbum(p), want);
+
+  p = await page('/?q=film');
+  await p.locator('#cf-tray-album').waitFor();
+  await p.click('#cf-tray-album');
+  assert.equal(await p.inputValue('#cf-tray-name'), 'film');
+  await p.keyboard.press('Enter');
+  await p.waitForURL('**/album/film');
+  assert.equal((await inAlbum(p)).length, photos.filter((x) => x.medium === 'film').length);
+
+  p = await page('/?q=Ricoh+1999');
+  await p.getByText('Nothing matches “Ricoh 1999”.').first().waitFor();
+  assert.equal(await p.locator('#cf-tray-album').isVisible(), false, 'nothing to make one of');
+});
+
+// ── #195 ────────────────────────────────────────────────────────────────────
+
+test('#195 Add & remove: selected photos into an album, and into a new one', async () => {
+  const coast = await post({ op: 'create', name: 'Coast', photos: ids(0, 1) });
+  const p = await page('/upload');
+  const cell = p.locator('#grid .cell > img');
+  for (const i of [0, 1, 2]) await cell.nth(i).click({ position: { x: 20, y: 60 } });
+  await p.selectOption('#bulk-album', coast.slug);
+  await until(async () => (await albums())[0].photos.length === 3, 'the one already there left alone');
+  await until(async () => (await p.inputValue('#bulk-album')) === '', 'back to Album…');
+  await p.selectOption('#bulk-album', '+');
+  await p.getByRole('textbox', { name: 'Album name' }).fill('Inn');
+  await p.keyboard.press('Enter');
+  await until(async () => (await albums()).some((a) => a.name === 'Inn' && a.photos.length === 3), 'a new album');
+  assert.ok((await p.locator('#bulk-album').textContent())!.includes('Inn'), 'and it’s in the list');
+});
+
+test('#195 a new arrival goes into a new album from its own row', async () => {
+  const p = await page('/upload');
+  const color = `#${Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0')}`;
+  const buffer = await sharp({ create: { width: 900, height: 600, channels: 3, background: color } }).jpeg().toBuffer();
+  await p.setInputFiles('#file', { name: `e2e-${Date.now()}.jpg`, mimeType: 'image/jpeg', buffer });
+  const row = p.locator('.results [data-album-select]');
+  await row.waitFor({ timeout: 60_000 });
+  const id = (await row.getAttribute('data-album-for'))!;
+  try {
+    await row.selectOption('+');
+    await p.getByRole('textbox', { name: 'Album name' }).fill('Arrivals');
+    await p.keyboard.press('Enter');
+    await until(async () => (await albums()).some((a) => a.name === 'Arrivals' && a.photos.join() === id), 'in the new album');
+  } finally {
+    await api.post('/api/remove', { data: Buffer.from(JSON.stringify({ id })), headers: { 'content-type': 'application/json' } });
+  }
+});
+
+// ── The album page: #197–#200 ───────────────────────────────────────────────
+
+test('#197 Sort by colour; Undo brings the order by hand back; dragging still works', async () => {
+  const hand = [30, 2, 17, 9, 25].map((i) => photos[i].id);
+  const a = await post({ op: 'create', name: 'Coast', photos: hand });
+  const p = await page(`/album/${a.slug}`);
+  assert.equal(await p.locator('#album-sort').isVisible(), false);
+  await p.click('#album-edit');
+  await p.click('#album-sort');
+  await p.getByRole('menuitem', { name: 'Colour' }).click();
+  const sorted = [2, 9, 17, 25, 30].map((i) => photos[i].id);
+  assert.deepEqual(await inAlbum(p), sorted);
+  await until(async () => (await albums())[0].photos.join() === sorted.join(), 'saved');
+  await p.reload({ waitUntil: 'load' });
+  assert.deepEqual(await inAlbum(p), sorted);
+
+  await post({ op: 'order', slug: a.slug, created: a.created, ids: hand });
+  await p.reload({ waitUntil: 'load' });
+  await p.waitForTimeout(600);
+  await p.click('#album-edit');
+  await p.click('#album-sort');
+  await p.getByRole('menuitem', { name: 'Date' }).click();
+  await p.getByText('Sorted', { exact: true }).waitFor();
+  await p.getByRole('button', { name: 'Undo' }).click();
+  assert.deepEqual(await inAlbum(p), hand);
+  await until(async () => (await albums())[0].photos.join() === hand.join(), 'saved');
+
+  await p.locator('#album-collage .frame').first().focus();
+  await p.keyboard.press('Alt+ArrowRight');
+  assert.deepEqual((await inAlbum(p)).slice(0, 2), [hand[1], hand[0]]);
+  await until(async () => (await albums())[0].photos[0] === hand[1], 'saved');
+});
+
+test('#198 a deleted album comes back as it was, beside one made since under its name', async () => {
+  const a = await post({ op: 'create', name: 'Coast', photos: ids(0, 4) });
+  await post({ op: 'cover', slug: a.slug, created: a.created, id: photos[2].id });
+  await post({ op: 'public', slug: a.slug, created: a.created, value: true });
+  const [was] = await albums();
+  const del = async (p: Page) => {
+    await p.click('#album-edit');
+    await p.click('#album-delete');
+    await p.waitForURL(`${ORIGIN}/`);
+    await p.getByText('Album deleted').waitFor();
+    assert.equal(await p.evaluate(() => document.activeElement?.textContent), 'Undo');
+    assert.deepEqual(await albums(), []);
+  };
+  let p = await page(`/album/${a.slug}`);
+  await del(p);
+  await p.keyboard.press('Enter');
+  await until(async () => (await albums()).length === 1, 'back');
+  assert.deepEqual((await albums())[0], was);
+  assert.equal(await p.evaluate(() => document.activeElement?.id), 'brand');
+
+  // Another made under the same name meanwhile keeps to itself.
+  p = await page(`/album/${a.slug}`);
+  await del(p);
+  const other = await post({ op: 'create', name: 'Coast' });
+  assert.notEqual(other.slug, a.slug);
+  await p.getByRole('button', { name: 'Undo' }).click();
+  await until(async () => (await albums()).length === 2, 'both');
+  const now = await albums();
+  assert.deepEqual(now.find((x) => x.slug === a.slug), was);
+  assert.equal(now.find((x) => x.slug === other.slug)?.photos.length, 0);
+
+  // Left alone, it goes for good and the focus moves to the Archive's title.
+  p = await page(`/album/${a.slug}`);
+  await p.click('#album-edit');
+  await p.click('#album-delete');
+  await p.waitForURL(`${ORIGIN}/`);
+  await p.getByText('Album deleted').waitFor();
+  await p.waitForTimeout(6300);
+  assert.equal(await p.locator('.undo-bar').isVisible(), false);
+  assert.equal(await p.evaluate(() => document.activeElement?.id), 'brand');
+  assert.deepEqual((await albums()).map((x) => x.slug), [other.slug]);
+});
+
+test('#199 an album’s slideshow: pause, a move by hand, Escape, and the last photo', async () => {
+  const a = await post({ op: 'create', name: 'Coast', photos: ids(0, 3) });
+  const p = await page(`/album/${a.slug}`);
+  const at = () => p.textContent('.lb-count');
+  const playing = () => p.locator('#lightbox.playing').count();
+  await p.locator('#album-collage .frame').first().click();
+  await p.getByRole('button', { name: 'Play slideshow' }).click();
+  assert.equal(await playing(), 1);
+  await p.getByRole('button', { name: 'Pause slideshow' }).click();
+  assert.equal(await playing(), 0);
+  await p.keyboard.press('p');
+  assert.equal(await playing(), 1);
+  await p.keyboard.press('ArrowRight');
+  assert.deepEqual([await at(), await playing()], ['2 / 3', 0], 'a move by hand stops it');
+  await p.keyboard.press('ArrowLeft');
+  await p.keyboard.press('p');
+  await p.keyboard.press('Escape');
+  assert.deepEqual([await playing(), await p.locator('#lightbox').isVisible()], [0, true], 'Escape stops it first');
+  await p.keyboard.press('p');
+  await p.waitForTimeout(4400);
+  assert.deepEqual([await at(), await playing()], ['2 / 3', 1]);
+  await p.waitForTimeout(4000);
+  assert.deepEqual([await at(), await playing()], ['3 / 3', 0], 'it stops at the last');
+  await p.keyboard.press('Escape');
+  await p.locator('#lightbox').waitFor({ state: 'hidden' });
+});
+
+test('#200 the strip has a part for each colour, and follows a removed photo', async () => {
+  const other = photos.findIndex((x) => x.chapter !== photos[0].chapter);
+  const a = await post({ op: 'create', name: 'Coast', photos: [photos[0].id, photos[1].id, photos[other].id] });
+  const p = await page(`/album/${a.slug}`);
+  const parts = () => p.locator('#album-strip > span').evaluateAll((s) => s.map((x) => (x as HTMLElement).style.flexGrow));
+  assert.deepEqual(await parts(), ['2', '1']);
+  await p.click('#album-edit');
+  for (let left = 3; left; left--) {
+    await p.locator('#album-collage .frame').last().getByRole('button', { name: 'Remove' }).click();
+    if (left === 3) assert.deepEqual(await parts(), ['2']);
+  }
+  assert.equal(await p.locator('#album-strip').isVisible(), false, 'none for an empty album');
+});
+
+// ── #201, #202 ──────────────────────────────────────────────────────────────
+
+test('#201 ⌘K opens an album from another page by part of its name, and New album', async () => {
+  await post({ op: 'create', name: 'Málaga', photos: ids(0, 2) });
+  const p = await page('/upload');
+  await p.keyboard.press('Meta+k');
+  await p.keyboard.type('mala');
+  await p.keyboard.press('Enter');
+  await p.waitForURL('**/album/malaga');
+  for (const from of ['/', '/scout']) {
+    const q = await page(from);
+    await q.keyboard.press('Meta+k');
+    await q.keyboard.type('new album');
+    await q.keyboard.press('Enter');
+    await q.locator('#bm-field').waitFor();
+    await until(async () => (await q.evaluate(() => document.activeElement?.id)) === 'bm-field', `from ${from}`);
+  }
+});
+
+test('#202 the cover has a photo, another tomorrow, and a tap opens it', async () => {
+  const p = await page('/');
+  const today = () => p.locator('#cover-photo .photo').evaluate((i) => (i as HTMLImageElement).src.split('/').pop()!.split('-')[0]);
+  const id = await today();
+  assert.ok(photos.some((x) => x.id === id));
+  await p.locator('#cover-photo').click({ position: { x: 200, y: 500 } });
+  await p.locator('#lightbox').waitFor({ state: 'visible' });
+  assert.equal(await p.getAttribute('#lb-img', 'data-id'), id);
+  await p.clock.setFixedTime(new Date(Date.now() + 86_400_000));
+  await p.goto(`${ORIGIN}/`);
+  await p.waitForTimeout(800);
+  assert.notEqual(await today(), id);
+});

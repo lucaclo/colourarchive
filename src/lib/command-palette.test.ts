@@ -87,3 +87,12 @@ test('page actions come first when nothing is typed, and are found by their keyw
   assert.ok(rankCommands(all, '').some((c) => c.id === 'upload'), 'every page still listed');
   assert.equal(rankCommands(all, 'pdf')[0].id, 'here:print');
 });
+
+test('an album is found by part of its name, accents or not', () => {
+  const albums: Command[] = [
+    { id: 'album:malaga', title: 'Málaga, été 2025', group: 'Albums', href: '/album/malaga' },
+    { id: 'album:coast', title: 'Coast', group: 'Albums', href: '/album/coast' },
+  ];
+  for (const q of ['malaga', 'MÁLA', 'ete', '2025', 'lag']) assert.equal(rankCommands(albums, q)[0]?.id, 'album:malaga', q);
+  assert.equal(rankCommands(albums, 'côast')[0]?.id, 'album:coast');
+});

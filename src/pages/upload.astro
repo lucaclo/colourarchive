@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import { readAlbums } from '../lib/albums';
 import { readManifest, readOverrides } from '../lib/manifest';
 import { oklchCss, baseKeyOf } from '../lib/color';
 import { GENRE_LABEL } from '../lib/types';
@@ -25,6 +26,7 @@ const allPhotos = manifest.chapters.flatMap((c) =>
   }),
 );
 const choices = chapterChoices(overrides.chapters);
+const { albums } = await readAlbums();
 // Issue #137: what the iCloud inbox last brought in (said in Newest order),
 // and anything it had to leave there (a quiet corner note).
 const inbox = await readInboxLog();
@@ -152,6 +154,12 @@ const accent = manifest.chapters[0]
             <option value="" selected disabled>Chapter…</option>
             <option value="auto">Automatic</option>
             {choices.map((c) => <option value={c.key}>{c.name}</option>)}
+          </select>
+          {/* #195: adds, never moves (lib/ui/album-select.ts). */}
+          <select class="bulk-genre" id="bulk-album" aria-label="Add selected to an album" data-album-select>
+            <option value="" selected disabled>Album…</option>
+            {albums.map((a) => <option value={a.slug} data-created={a.created}>{a.name}</option>)}
+            <option value="+">New album</option>
           </select>
           <button type="button" class="bulk-btn bulk-remove" id="bulk-remove">Remove</button>
           <button type="button" class="bulk-btn bulk-clear" id="bulk-clear">Clear</button>
@@ -356,6 +364,11 @@ const accent = manifest.chapters[0]
       background: var(--glass-bg-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
       border-color: var(--glass-edge); box-shadow: var(--glass-shadow);
     }
+    /* The count and Clear on the first line, the choices under them. */
+    .bulk-bar { justify-content: flex-start; }
+    .bulk-bar .bulk-actions { display: contents; }
+    .bulk-bar .bulk-count { order: -2; flex: 1 0 calc(100% - 7rem); }
+    .bulk-bar .bulk-clear { order: -1; }
     /* The last row can still scroll clear of it. */
     .ingest:has(.bulk-bar:not([hidden])) { padding-bottom: calc(var(--tabbar-space) + 9rem); }
     /* Removed · Undo takes the same spot; the bar steps up over it. */
@@ -373,6 +386,11 @@ const accent = manifest.chapters[0]
     min-height: 2.25rem; padding: 0 0.95rem; transition: border-color 140ms, background 140ms;
   }
   .bulk-btn:hover, .bulk-genre:hover { background: var(--fill-hover); }
+  /* "New album", where its list stood (lib/ui/album-select.ts). */
+  :global(.ingest input.album-new) { flex: 0 1 9rem; width: 9rem; min-height: 2.25rem; padding: 0 0.95rem; border-radius: var(--r-pill); }
+  /* It is wider than the list, so on a tablet it takes the count's room too. */
+  @media (min-width: 641px) and (max-width: 900px) { :global(.bulk-bar:has(.album-new) #bulk-count) { display: none; } }
+  @media (max-width: 640px) { :global(.bulk-bar input.album-new) { width: 7.2rem; flex: none; } }
 
   :global(.cell.selected) { box-shadow: 0 0 0 2px var(--accent-mix) inset; cursor: pointer; }
   :global(.cell) { cursor: pointer; }
@@ -577,14 +595,14 @@ const accent = manifest.chapters[0]
     flex-basis: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 0.7rem;
     font-size: var(--t-footnote); color: var(--muted);
   }
-  :global(.results .row-chapter), :global(.results .edge-move) {
+  :global(.results .row-chapter), :global(.results .row-album), :global(.results .edge-move) {
     appearance: none; cursor: pointer; border: 1px solid var(--separator); border-radius: 999px;
     background: var(--fill); color: var(--fg); font-family: var(--font-ui);
     font-size: var(--t-footnote); min-height: 2rem; padding: 0 0.8rem;
   }
   :global(.results .edge-move) { border-color: color-mix(in oklab, #f0b54a 60%, transparent); }
-  :global(.results .edge-move:hover), :global(.results .row-chapter:hover) { background: var(--fill-hover); }
-  @media (pointer: coarse) { :global(.results .row-chapter) { font-size: 16px; } }
+  :global(.results .edge-move:hover), :global(.results .row-chapter:hover), :global(.results .row-album:hover) { background: var(--fill-hover); }
+  @media (pointer: coarse) { :global(.results .row-chapter), :global(.results .row-album) { font-size: 16px; } }
 
   .foot { margin-top: 3rem; }
 </style>
@@ -895,6 +913,17 @@ const accent = manifest.chapters[0]
       place.append(b);
     }
     place.append(chapterSelect('row-chapter', r.id, base, base, r.filename));
+    // The bar's Album…, for this photo.
+    const album = document.getElementById('bulk-album')?.cloneNode(true);
+    if (album) {
+      album.removeAttribute('id');
+      album.className = 'row-album';
+      album.hidden = album.disabled = false;
+      album.value = '';
+      album.dataset.albumFor = r.id;
+      album.setAttribute('aria-label', `Album for ${r.filename}`);
+      place.append(album);
+    }
     return place;
   }
 
@@ -1580,4 +1609,7 @@ const accent = manifest.chapters[0]
   // The moving-photo maker: the inline script above hands it each clip
   // through window.motionMaker.
   import '../lib/ui/motion-maker';
+  import { startAlbumSelect } from '../lib/ui/album-select';
+
+  startAlbumSelect();
 </script>
