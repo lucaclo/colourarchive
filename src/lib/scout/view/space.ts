@@ -142,14 +142,19 @@ function paintStars(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.globalCompositeOperation = 'source-over';
 }
 
+/** From here in, whatever shows past the ground is sky over a place, not space round a planet. */
+const GROUND_ZOOM = 7;
+
 /**
- * Whether the globe covers the whole view, so none of the space round it can
- * be seen. MapLibre's globe is a sphere whose circumference is the world's
- * width at this zoom (512 × 2^zoom px), so its diameter is that over π; it
- * covers a centred view once that reaches the view's diagonal.
+ * Whether any of the space round the globe can be seen: a corner of the view
+ * misses the globe. The globe's outline is convex, so with all four corners on
+ * it nothing in between can miss. `onGlobe` is the map's own answer for a
+ * point, which counts the panel's padding, the tilt and the perspective; a
+ * size worked out from the zoom counted none of them.
  */
-export function globeFillsView(zoom: number, width: number, height: number): boolean {
-  return (512 * 2 ** zoom) / Math.PI >= Math.hypot(width, height) * 1.05;
+export function spaceShows(zoom: number, width: number, height: number, onGlobe: (x: number, y: number) => boolean): boolean {
+  if (zoom >= GROUND_ZOOM) return false;
+  return !(onGlobe(0, 0) && onGlobe(width, 0) && onGlobe(0, height) && onGlobe(width, height));
 }
 
 export interface SpaceView {

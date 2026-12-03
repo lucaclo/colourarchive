@@ -22,13 +22,14 @@ export interface InstallEnv {
   standalone: boolean;
 }
 
+/** An iPad asks for the desktop site by default and reports itself as a Mac; touch points are the tell. */
+const isIPad = (ua: string, maxTouchPoints: number) => /iPad/.test(ua) || (/Macintosh/.test(ua) && maxTouchPoints > 0);
+export const isIOS = (ua: string, maxTouchPoints: number) => isIPad(ua, maxTouchPoints) || /iPhone|iPod/.test(ua);
+
 export function installPath({ ua, maxTouchPoints, standalone }: InstallEnv): InstallPath {
   if (standalone) return 'installed';
-  // iPadOS asks for the desktop site by default and reports itself as a Mac;
-  // touch points are the tell.
-  const iPad = /iPad/.test(ua) || (/Macintosh/.test(ua) && maxTouchPoints > 0);
-  const iOS = iPad || /iPhone|iPod/.test(ua);
-  if (iOS) {
+  const iPad = isIPad(ua, maxTouchPoints);
+  if (isIOS(ua, maxTouchPoints)) {
     if (/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua)) return 'ios-other';
     return iPad ? 'ipad' : 'iphone';
   }

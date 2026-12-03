@@ -1659,13 +1659,12 @@ body.has-tabbar .offline-pill { bottom: calc(var(--tabbar-space) + 0.25rem); }
 @media (max-width: 640px) {
   :root { --gap: 50svh; --edge: 1.1rem; --gutter: 2px; }
 
-  /* Top bar on a phone: the tab bar already says where you are, so the title
-     goes, and the controls keep their size — the capsules wrap, they never
-     shrink their type. Overview and Insights become icons and share the
+  /* Top bar on a phone: the controls keep their size — the capsules wrap,
+     they never shrink their type. Overview and Insights become icons and share the
      second row with search, which takes whatever width they leave — two rows,
-     not three with a lone pair of buttons stranded on the middle one. */
+     not three with a lone pair of buttons stranded on the middle one. The
+     title is back since it opens the albums (see "The brand menu" below). */
   .topbar { padding-left: 0.6rem; padding-right: 0.6rem; gap: var(--sp-2); }
-  .topbar .brand { display: none; }
   .topbar-right { margin-left: 0; order: 4; }
   .tb-button .tb-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .tb-button { padding: 0; width: var(--hit); justify-content: center; }
@@ -1728,7 +1727,13 @@ body.has-tabbar .offline-pill { bottom: calc(var(--tabbar-space) + 0.25rem); }
   .lb-tools .lb-extra { display: none; }
   .lb-tools .lb-more:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; }
   .lb-tools.more-open .lb-extra:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; order: 2; }
+  /* Same roll, Notes, Share, Album and Chapter on one row, down to 375px. */
+  .lb-tools.more-open .lb-extra.lb-text { padding: 0 0.5rem; margin: 0 -0.1rem; }
   .lb-tools.more-open .lb-break { display: block; order: 1; flex-basis: 100%; height: 0; }
+  /* A sixth makes two rows of three (index.astro counts them). */
+  .lb-tools.more-open.two-rows::after { content: ''; order: 3; flex-basis: 100%; height: 0; }
+  .lb-tools.more-open.two-rows .lb-extra.upper:not([hidden]) { order: 4; }
+  .lb-tools.more-open.two-rows .lb-extra.lb-text { padding: 0 0.85rem; margin: 0; }
   .lb-count { line-height: var(--hit); }
   .lb-stage, .lb-stage img { max-width: 100vw; max-height: 72vh; }
   .lb-caption {
@@ -1737,6 +1742,9 @@ body.has-tabbar .offline-pill { bottom: calc(var(--tabbar-space) + 0.25rem); }
   }
   .lightbox:has(.lb-tools.more-open) .lb-caption {
     bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem + 2 * var(--hit) + 1.1rem);
+  }
+  .lightbox:has(.lb-tools.more-open.two-rows) .lb-caption {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem + 3 * var(--hit) + 3.1rem);
   }
   /* Swipe carries navigation on a phone; the arrows only crowd the photograph. */
   .lb-nav { display: none; }
@@ -1759,7 +1767,7 @@ body.has-tabbar .offline-pill { bottom: calc(var(--tabbar-space) + 0.25rem); }
     transition: bottom var(--dur-med) var(--ease);
   }
   /* When scrolling takes the tab bar away, the strip settles to the foot. */
-  body.has-tabbar:has(.tabbar.away) .spectrum {
+  html:not(.selecting) body.has-tabbar:has(.tabbar.away) .spectrum {
     bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem);
   }
   .spectrum:hover { width: auto; }
@@ -1956,9 +1964,11 @@ body.has-tabbar .offline-pill { bottom: calc(var(--tabbar-space) + 0.25rem); }
 .cf-tray[hidden] { display: none; }
 @keyframes cf-tray-in { from { opacity: 0; transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .cf-tray { animation-name: cf-tray-fade; transition: none; } @keyframes cf-tray-fade { from { opacity: 0; } } }
-.cf-tray-head { flex: 0 0 auto; display: grid; justify-items: center; gap: var(--sp-1); }
+/* What was asked and how many, then what to do with them. */
+.cf-tray-head { flex: 0 0 auto; display: grid; grid-template-columns: auto auto; align-items: center; justify-items: start; gap: var(--sp-1) 0.6rem; }
+.cf-tray-clear[hidden] + .cf-tray-clear { grid-column: 1 / -1; }
 .cf-tray-dots { display: flex; gap: 3px; }
-.cf-tray-dots span { width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 1px var(--glass-edge); }
+.cf-tray-dots span:not(.cf-tray-q) { width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 1px var(--glass-edge); }
 .cf-tray-count { font-family: var(--font-data); font-size: var(--t-caption); color: var(--secondary); }
 .cf-tray-clear {
   appearance: none; border: 0; background: none; cursor: pointer; min-height: 28px; padding: 0;
@@ -2057,6 +2067,7 @@ html[data-night-vision] { color-scheme: dark; }
               border-color var(--dur-fast) var(--ease), translate var(--dur-med) var(--spring-move), box-shadow var(--dur-med) var(--ease);
 }
 .btn svg { width: 16px; height: 16px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.btn[hidden] { display: none; }
 .btn:hover { background: var(--fill-hover); }
 .btn:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: 2px; }
 .btn[disabled], .btn[aria-disabled='true'] { opacity: 0.45; cursor: default; }
@@ -2154,9 +2165,11 @@ html[data-night-vision] { color-scheme: dark; }
   margin-bottom: var(--sp-5);
 }
 .page-head.ph-static { position: relative; top: auto; }
-/* The glass fills only the strip that stays, and only once it is stuck. */
+/* The glass fills only the strip that stays, and only once it is stuck. One px
+   taller than the strip: the header's height is a fraction of a px off the
+   whole number page-head.ts measures, and the page showed through above. */
 .page-head::before {
-  content: ''; position: absolute; z-index: -1; left: 50%; bottom: 0; width: 100vw; height: var(--ph-bar);
+  content: ''; position: absolute; z-index: -1; left: 50%; bottom: 0; width: 100vw; height: calc(var(--ph-bar) + 1px);
   translate: -50% 0;
   background: var(--glass-bg-strong); border-bottom: 1px solid var(--separator);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
@@ -2429,3 +2442,327 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   .mm-size { order: 3; flex: 1 1 100%; }
   .mm-size input { flex: 1 1 auto; width: auto; }
 }
+
+/* ---- Albums -----------------------------------------------------------------
+   The album page's pieces built at runtime (src/lib/ui/album-viewer.ts and
+   album-edit.ts), so they live here rather than in the page's scoped style.
+   The viewer is the Archive lightbox's own classes; only what differs is here. */
+.album-viewer .lb-stage img { cursor: default; }
+.album-viewer .lb-nav[aria-disabled='true'] { opacity: 0.35; cursor: default; }
+
+/* Edit mode: Cover and Remove on each photo, and a photo lifted to drag. */
+.album-tools {
+  position: absolute; z-index: 2; left: 6px; right: 6px; bottom: 6px;
+  display: flex; flex-wrap: wrap; gap: 6px; line-height: 1;
+}
+.album-tool {
+  appearance: none; cursor: pointer; min-height: var(--hit); padding: 0 0.9rem; border-radius: var(--r-pill);
+  font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500; color: var(--fg);
+  background: color-mix(in oklab, #000 58%, transparent); border: 1px solid var(--glass-edge);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.album-tool:hover { background: color-mix(in oklab, #000 72%, transparent); }
+.album-tool[aria-pressed='true'] { background: var(--fg); color: var(--bg); border-color: transparent; }
+.album-tool:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.is-editing .frame { cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.is-editing .frame img.photo { transform: none; }
+.frame.is-dragging { opacity: 0.45; cursor: grabbing; outline: 2px solid var(--fg); outline-offset: -2px; }
+
+/* Add: the archive's photos by chapter, a tap to tick each. */
+.album-picker {
+  position: fixed; inset: 0; z-index: 90; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--bg); padding: 0 var(--page-pad) calc(env(safe-area-inset-bottom, 0px) + var(--sp-7));
+  animation: popIn 260ms var(--spring-move) both;
+}
+.album-picker[hidden] { display: none; }
+.pk-bar {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
+  margin: 0 calc(-1 * var(--page-pad));
+  padding: calc(env(safe-area-inset-top, 0px) + var(--sp-3)) var(--page-pad) var(--sp-3);
+  background: var(--glass-bg-strong); border-bottom: 1px solid var(--separator);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+.pk-add { min-width: 5.5rem; }
+.pk-chapter { max-width: var(--page-max); margin: var(--sp-5) auto 0; }
+.pk-head {
+  margin: 0 0 var(--sp-2); font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 600;
+  letter-spacing: 0; color: var(--secondary);
+}
+.pk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 3px; }
+.pk-item {
+  position: relative; display: block; appearance: none; margin: 0; padding: 0; border: 0; border-radius: 0;
+  aspect-ratio: 1; overflow: hidden; cursor: pointer; background: var(--frame-bg, var(--fill));
+}
+.pk-item img { display: block; width: 100%; height: 100%; object-fit: cover; transition: opacity var(--dur-fast) var(--ease); }
+.pk-item::after {
+  content: ''; position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%;
+  border: 1.5px solid #fff; background: rgb(0 0 0 / 0.28); box-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+}
+.pk-item[aria-checked='true']::after {
+  border-color: var(--fg);
+  background: var(--fg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 12.5 4 4 8-9' fill='none' stroke='%23100f0e' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 15px no-repeat;
+}
+/* Picked: a ring and a paper tick. Already in the album: dimmed, a grey tick. */
+.pk-item[aria-checked='true']:not(:disabled) { box-shadow: inset 0 0 0 3px var(--fg); }
+.pk-item:disabled { cursor: default; }
+.pk-item:disabled::before { content: ''; position: absolute; inset: 0; background: rgb(16 15 14 / 0.6); }
+.pk-item:disabled[aria-checked='true']::after { background-color: var(--muted); border-color: var(--muted); }
+.pk-item:focus-visible { outline: 2px solid var(--fg); outline-offset: -4px; }
+@media (max-width: 640px) {
+  .pk-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
+  .pk-item::after { top: 4px; right: 4px; width: 20px; height: 20px; }
+}
+@media (prefers-reduced-motion: reduce) { .album-picker { animation: none; } }
+
+/* Why a change didn't save: a small note in the corner, the reason one tap away. */
+.album-note {
+  position: fixed; z-index: 95; right: var(--edge); bottom: calc(var(--tabbar-space) + 0.6rem);
+  display: grid; grid-template-columns: auto auto; align-items: center;
+  max-width: min(22rem, calc(100% - 1.8rem)); padding: 0.2rem 0.2rem 0.2rem 0.75rem;
+  background: var(--glass-bg-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-edge); border-radius: var(--r-md); box-shadow: var(--glass-shadow);
+  font-family: var(--font-ui); animation: popIn 260ms var(--spring-move) both;
+}
+.album-note[hidden] { display: none; }
+.album-note-title {
+  appearance: none; border: 0; background: none; cursor: pointer; padding: 0; min-height: var(--hit);
+  font: inherit; font-size: var(--t-footnote); color: var(--fg); text-align: left;
+}
+.album-note-x {
+  appearance: none; border: 0; background: none; cursor: pointer; width: var(--hit); height: var(--hit); border-radius: 50%;
+  font: 400 1rem/1 var(--font-ui); color: var(--secondary);
+}
+.album-note-x:hover, .album-note-title:hover { color: var(--fg); }
+.album-note-why { grid-column: 1 / -1; margin: 0 0.6rem 0.5rem 0; font-size: var(--t-caption); line-height: 1.5; color: var(--secondary); }
+.album-note-why[hidden] { display: none; }
+/* Changed elsewhere: the words, then Reload, then the ×. */
+.album-note.is-conflict { grid-template-columns: auto auto auto; column-gap: 0.4rem; }
+.album-note-text { font-size: var(--t-footnote); color: var(--fg); }
+.album-note-do {
+  appearance: none; cursor: pointer; min-height: var(--hit); padding: 0 0.8rem; border-radius: var(--r-pill);
+  border: 1px solid var(--glass-edge); background: var(--fill); color: var(--fg);
+  font: inherit; font-size: var(--t-footnote); font-weight: 500;
+}
+.album-note-do:hover { background: var(--fill-hover); }
+.album-note-title[hidden], .album-note-text[hidden], .album-note-do[hidden] { display: none; }
+
+/* The brand menu (index.astro, lib/ui/albums-menu.ts): Cover, each album with
+   a square thumb and its count, then New album on the Mac. It drops from the
+   brand in the Genres menu's glass. */
+.brand-wrap { position: relative; display: flex; align-items: center; }
+.topbar .brand[aria-expanded='true'] { color: var(--accent-mix); }
+.brand-pop {
+  position: absolute; top: calc(100% + 0.5rem); left: 0; z-index: 60;
+  width: max-content; min-width: 14rem; max-width: min(20rem, calc(100vw - 2 * var(--edge)));
+  max-height: calc(100svh - 8rem); overflow-y: auto; overscroll-behavior: contain;
+  padding: 0.35rem; border-radius: var(--r-md);
+  background: var(--glass-bg-strong); border: 1px solid var(--glass-edge);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow), 0 24px 48px -12px rgb(0 0 0 / 0.5);
+  transform-origin: top left; transform: scale(0.95); opacity: 0;
+  transition: transform 180ms var(--spring), opacity 140ms var(--ease);
+}
+.brand-pop.show { transform: none; opacity: 1; }
+.brand-pop[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .brand-pop { transition: opacity 100ms linear; transform: none; } }
+.brand-menu { display: flex; flex-direction: column; gap: 1px; outline: none; }
+.bm-item {
+  appearance: none; border: 0; background: transparent; cursor: pointer; text-align: left; text-decoration: none;
+  display: flex; align-items: center; gap: 0.7rem; width: 100%; min-height: 2.5rem; padding: 0 0.8rem;
+  border-radius: var(--r-sm); font-family: var(--font-ui); font-size: var(--t-body); color: var(--fg); white-space: nowrap;
+  transition: background 160ms var(--ease);
+}
+.bm-item:hover { background: var(--fill-hover); }
+.bm-item:focus-visible { background: var(--fill-hover); outline: 2px solid var(--accent-mix); outline-offset: -2px; }
+.bm-album { padding-left: 0.45rem; }
+.bm-thumb {
+  flex: none; width: 1.75rem; height: 1.75rem; border-radius: var(--r-xs); object-fit: cover;
+  background: var(--frame-bg, var(--fill)); border: 1px solid var(--separator);
+}
+.bm-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bm-count { flex: none; font-family: var(--font-data); font-size: var(--t-caption); color: var(--muted); }
+.bm-sep { height: 1px; margin: 0.3rem 0.5rem; background: var(--glass-edge); }
+.bm-item[hidden], .bm-field[hidden] { display: none; }
+.bm-field { margin-top: 1px; }
+@media (hover: none), (pointer: coarse) { .bm-item { min-height: var(--hit); } }
+/* On a phone the brand has the first row of the bar, with More at its far end
+   (beside the filters it fell to a third row at 375px); the filters keep the
+   second. Only the buttons take a tap, not the empty row between them. */
+@media (max-width: 640px) {
+  .topbar .brand-wrap { order: -2; flex: 1 1 calc(100% - var(--hit) - var(--sp-2)); pointer-events: none; }
+  .topbar .tb-more { order: -1; }
+  .topbar .tb-actions { top: calc(env(safe-area-inset-top, 0px) + 0.7rem + var(--hit) + 0.5rem); z-index: 60; }
+  .topbar:not(.hidden) .brand-wrap > * { pointer-events: auto; }
+  .topbar .brand { font-size: 1.15rem; padding-left: 0.3rem; }
+}
+
+/* The cover row (index.astro): one square card per album with a photo, under
+   the spectrum. It wraps in the cover's column on a desk and slides sideways,
+   snapping, on a phone. */
+.cover-albums {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-4) var(--sp-3);
+  width: min(90vw, 34rem); margin: 0.9rem 0 0; animation-delay: 190ms;
+}
+/* Room below for the scroll hint, which sits at the cover's foot: a row that
+   wraps onto a third line would otherwise run into it. */
+@media (min-width: 641px) {
+  .cover-albums { margin-bottom: max(0px, calc(var(--tabbar-space) + 1.5vh + 6rem - 12vh)); }
+}
+.ca-card {
+  flex: 0 0 7.25rem; display: grid; gap: 0.5rem; min-width: 0;
+  color: var(--fg); text-decoration: none; border-radius: var(--r-xs);
+}
+.ca-cover {
+  display: block; aspect-ratio: 1; overflow: hidden; border-radius: var(--r-xs);
+  background: var(--frame-bg, var(--fill));
+}
+.ca-cover img {
+  display: block; width: 100%; height: 100%; object-fit: cover;
+  transition: transform 420ms var(--ease), filter 200ms var(--ease);
+}
+.ca-card:hover .ca-cover img { transform: scale(1.04); filter: brightness(1.06); }
+.ca-card:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: 4px; }
+.ca-label {
+  display: flex; justify-content: center; align-items: baseline; gap: 0.35rem; min-width: 0;
+  font-family: var(--font-ui); font-size: var(--t-footnote); line-height: 1.3;
+}
+.ca-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ca-count { flex: none; font-family: var(--font-data); font-size: var(--t-caption); color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .ca-cover img { transition: none; } .ca-card:hover .ca-cover img { transform: none; } }
+@media (max-width: 640px) {
+  /* Edge to edge; centred while it fits, from the left once it scrolls. */
+  .cover-albums {
+    flex-wrap: nowrap; justify-content: flex-start; width: 100vw; margin-top: 0.4rem;
+    overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory;
+    padding: 0.25rem var(--edge) 0.5rem; scroll-padding-inline: var(--edge); scrollbar-width: none;
+  }
+  .cover-albums::-webkit-scrollbar { display: none; }
+  .cover-albums > :first-child { margin-left: auto; }
+  .cover-albums > :last-child { margin-right: auto; }
+  .ca-card { flex-basis: 6.5rem; scroll-snap-align: start; }
+}
+
+/* Chapter menu in the lightbox (#105), and the Album and Sort menus (Albums). Same clear-glass scrim as the
+   tool buttons it hangs from, since it too sits over the photograph. */
+.lb-chapters {
+  position: fixed; z-index: 82; right: var(--edge);
+  top: calc(var(--edge) + var(--hit) + 0.6rem);
+  width: min(17rem, calc(100vw - 2 * var(--edge)));
+  max-height: calc(100svh - var(--edge) * 2 - var(--hit) - 1rem); overflow-y: auto;
+  padding: 0.5rem; border-radius: var(--r-lg);
+  background: color-mix(in oklab, #000 62%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2);
+  border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+  font-family: var(--font-ui);
+}
+.lb-chapters[hidden] { display: none; }
+/* On a phone the tools sit in a bar at the foot (global.css), so the menu
+   opens up from its button rather than down from the top. */
+@media (max-width: 640px) {
+  .lb-chapters {
+    top: auto;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem + var(--hit) + 0.6rem);
+    max-height: calc(100svh - 2 * var(--edge) - 2 * var(--hit) - 2rem);
+  }
+}
+.lbc-head { margin: 0.2rem 0.55rem 0.4rem; font-size: var(--t-footnote); color: var(--secondary); }
+.lbc-opt {
+  appearance: none; display: flex; align-items: center; gap: 0.65rem; width: 100%;
+  min-height: var(--hit); padding: 0 0.55rem; border: 0; border-radius: var(--r-md, 10px);
+  background: transparent; color: var(--fg); cursor: pointer; text-align: left;
+  font: inherit; font-size: var(--t-body, 0.95rem);
+}
+.lbc-opt:hover, .lbc-opt:focus-visible { background: color-mix(in oklab, #fff 10%, transparent); outline: none; }
+.lbc-opt[aria-checked='true'] { background: color-mix(in oklab, #fff 14%, transparent); }
+.lbc-opt[aria-checked='true'] .lbc-name::after { content: ' ✓'; }
+.lbc-opt:disabled { opacity: 0.5; cursor: progress; }
+.lbc-sw { width: 1rem; height: 1rem; border-radius: 50%; flex: 0 0 auto; border: 1px solid color-mix(in oklab, #fff 22%, transparent); }
+.lbc-auto { background: conic-gradient(oklch(0.68 0.13 28), oklch(0.68 0.13 100), oklch(0.68 0.13 195), oklch(0.68 0.13 305), oklch(0.68 0.13 28)); }
+.lbc-name { flex: 1 1 auto; }
+.lbc-note { font-size: var(--t-caption); color: var(--secondary); }
+.lbc-note.edge { color: #f0b54a; }
+.lbc-status { margin: 0.4rem 0.55rem 0.2rem; font-size: var(--t-footnote); color: var(--secondary); }
+.lbc-status:empty { display: none; }
+.lbc-status button {
+  appearance: none; border: 0; background: none; padding: 0; color: var(--fg); cursor: pointer;
+  font: inherit; text-decoration: underline; text-underline-offset: 3px;
+}
+
+/* The Album menu (components/AlbumMenu.astro): only the separator and the name
+   field are new. */
+.lba-menu { outline: none; }
+.lba-sep { height: 1px; margin: 0.3rem 0.55rem; background: color-mix(in oklab, #fff 14%, transparent); }
+.lba-sep[hidden], .lba-new[hidden], .lba-field[hidden] { display: none; }
+.lb-albums .lbc-sw { background-size: cover; background-position: center; }
+.lba-field { margin-top: 0.25rem; }
+.lbc-opt[aria-disabled='true'] { cursor: default; color: var(--secondary); }
+
+/* Selecting on the Archive (lib/ui/select-photos.ts): Add & remove's tick on each
+   photo, its own element since film photos use ::before and ::after, and a bar in
+   the tab bar's place. */
+html.selecting .tabbar { visibility: hidden; opacity: 0; }
+html.selecting .archive { -webkit-user-select: none; user-select: none; }
+html.selecting .archive .frame { cursor: pointer; }
+.select-mark {
+  position: absolute; right: 8px; bottom: 8px; z-index: 3; display: grid; place-items: center;
+  width: 24px; height: 24px; border-radius: 50%; pointer-events: none;
+  border: 1.5px solid #fff; background: rgb(0 0 0 / 0.3); box-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+  color: transparent; font: 600 13px/1 var(--font-ui);
+}
+.frame[aria-checked='true'] .select-mark { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+.frame[aria-checked='true'] img { filter: brightness(0.66); }
+.archive.overview .select-mark { right: 4px; bottom: 4px; width: 18px; height: 18px; font-size: 10px; }
+.select-bar {
+  position: fixed; z-index: 70; left: 50%; bottom: var(--tabbar-bottom); transform: translateX(-50%);
+  display: flex; align-items: center; gap: var(--sp-2); width: max-content; max-width: calc(100% - 2 * var(--edge));
+  min-height: var(--tabbar-h); padding: 4px 4px 4px 1.1rem; border-radius: var(--r-pill);
+  background: var(--glass-bg-strong); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  animation: selectBarIn 260ms var(--spring-move) both;
+}
+.select-bar[hidden] { display: none; }
+@keyframes selectBarIn { from { opacity: 0; transform: translate(-50%, 60%); } }
+.select-count { margin-right: auto; padding-right: var(--sp-2); font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .select-bar { gap: 2px; padding-left: 0.9rem; }
+  .select-bar .btn { padding: 0 0.8rem; }
+}
+@media (prefers-reduced-motion: reduce) { .select-bar { animation: vtFadeIn 160ms linear both; } }
+/* Its Album menu opens up from the bar, on every screen. */
+.lb-chapters.sel-albums {
+  z-index: 71; top: auto; right: auto; left: 50%; transform: translateX(-50%);
+  bottom: calc(var(--tabbar-bottom) + var(--tabbar-h) + 0.6rem);
+  max-height: calc(100svh - var(--tabbar-space) - 5rem);
+}
+
+/* The tray's "New album": the name field stands between the count and the photos. */
+.cf-tray-name { flex: 0 1 15rem; min-width: 8rem; }
+.cf-tray-name[hidden] { display: none; }
+
+/* Save (lib/ui/save-photos.ts): busy while the Mac makes the files, then "Share"
+   on a phone if the tap has gone cold. */
+.btn[aria-busy='true'], .lb-tool[aria-busy='true'] { cursor: progress; animation: searchBusy 900ms ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .btn[aria-busy='true'], .lb-tool[aria-busy='true'] { animation: none; opacity: 0.5; } }
+.btn.is-ready svg { display: none; }
+
+/* The cover's photograph, a different one each day (lib/ui/cover-photo.ts), under
+   a scrim that keeps the words on it at 4.5:1 over pure white. The quieter greys
+   would need a darker one, so on a photo every word is the same colour. */
+.cover > .cover-photo {
+  position: absolute; inset: 0; z-index: 0; margin: 0; padding: 0; border: 0; overflow: hidden; background: none; cursor: pointer; animation: none;
+}
+.cover > .cover-photo[hidden] { display: none; }
+.cover-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cover-photo .photo { opacity: 0; transition: opacity var(--fade) var(--ease); }
+.cover-photo .photo.on { opacity: 1; }
+.cover-photo::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.6) 80%, var(--bg));
+}
+.cover-photo:focus-visible { outline: none; }
+.cover-photo:focus-visible::after { outline: 2px solid var(--fg); outline-offset: -8px; }
+.cover:has(> .cover-photo:not([hidden])) { --secondary: var(--fg); --muted: var(--fg); }
+.cover:has(> .cover-photo:not([hidden]))::after { display: none; }
+@media (prefers-reduced-motion: reduce) { .cover-photo .photo { transition: none; } }

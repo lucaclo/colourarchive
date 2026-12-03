@@ -14,6 +14,9 @@ import { shadowHeadroom } from '../lib/match/shadow-headroom';
 import { encodePalette, oklchToHex, searchPalette } from '../lib/colour-search';
 import ColourFilter from '../components/ColourFilter.astro';
 import { inferRolls, frameCaption, type Roll } from '../lib/rolls';
+import { readAlbums, resolveAlbums } from '../lib/albums';
+import { notInAlbum } from '../lib/album-sets';
+import AlbumMenu from '../components/AlbumMenu.astro';
 
 // Prerenderable: `astro build` bakes a static snapshot of the archive (from the
 // current manifest) into dist/client — hostable read-only anywhere — while the
@@ -40,6 +43,25 @@ const hasPhotos = manifest.count > 0;
 // Moving a photo between chapters (issue #105) writes to the Mac's overrides
 // file, so the choices only exist where there is a server to write them.
 const chapterMoveChoices = STATIC ? [] : chapterChoices((await readOverrides()).chapters);
+
+// Albums (replica/albums/plan.md): the brand menu lists them all, newest first,
+// empty ones too; the cover row only those with a photo. Private albums only
+// on a page rendered when asked for (dev, the Mac app): anything rendered ahead
+// of time lists public ones alone, since a dist can be dropped onto a host.
+// Astro.isPrerendered is the route's flag, true in dev too, so dev is named on
+// its own. With no public albums the published brand stays a plain way back
+// to the top.
+const onRequest = !STATIC && (import.meta.env.DEV || !Astro.isPrerendered);
+const everyAlbum = (await readAlbums()).albums;
+const albums = resolveAlbums(everyAlbum.filter((a) => a.public || onRequest), manifest);
+// "Not in an album" (#193) counts private albums too, so it exists only where
+// they are known: a page rendered when asked for.
+const rankOf = new Map(manifest.chapters.flatMap((c) => c.photos).map((p, i) => [p.id, i] as const));
+const loose = new Set(onRequest && everyAlbum.length ? notInAlbum([...rankOf.keys()], everyAlbum) : []);
+const coverAlbums = albums.filter((a) => a.cover);
+const brandMenu = !STATIC || albums.length > 0;
+/** The width a square crop needs from a photo: the side, times the long edge's share. */
+const squareSizes = (p: { width: number; height: number }, side: number) => `${Math.ceil(side * Math.max(1, p.width / p.height))}px`;
 
 const mediumCounts = { film: 0, digital: 0 };
 for (const ch of manifest.chapters) for (const p of ch.photos) mediumCounts[p.medium]++;
@@ -218,7 +240,40 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     </div>
   )}
   <header class="topbar" id="topbar">
-    <button type="button" class="brand" id="to-top" aria-label="Back to the cover">{SITE_TITLE}</button>
+    {/* The brand opens the albums (lib/ui/albums-menu.ts). Cover is #to-top,
+        which the script below scrolls back to the top, as the brand did. */}
+    <div class="brand-wrap">
+      {brandMenu ? (
+        <>
+          <button type="button" class="brand" id="brand" aria-haspopup="menu" aria-expanded="false" aria-controls="brand-menu">{SITE_TITLE}</button>
+          <div class="brand-pop" id="brand-pop" hidden>
+            <div class="brand-menu" id="brand-menu" role="menu" aria-labelledby="brand" tabindex="-1">
+              <button type="button" class="bm-item" id="to-top" role="menuitem" tabindex="-1">Cover</button>
+              {albums.map((a) => (
+                <a class="bm-item bm-album" role="menuitem" tabindex="-1" href={`/album/${a.slug}`}>
+                  {a.cover
+                    ? <img class="bm-thumb" src={a.cover.derivatives[0]?.avif} alt="" width="28" height="28" loading="lazy" decoding="async" style={`--frame-bg:${oklchCss(a.cover.oklch)}`} />
+                    : <span class="bm-thumb" aria-hidden="true" />}
+                  <span class="bm-name">{a.name}</span>
+                  <span class="bm-count">{a.count}</span>
+                </a>
+              ))}
+              {onRequest && (
+                <button type="button" class="bm-item" id="bm-loose" role="menuitem" tabindex="-1" hidden={loose.size === 0}>
+                  <span class="bm-name">Not in an album</span>
+                  <span class="bm-count">{loose.size}</span>
+                </button>
+              )}
+              {!STATIC && <div class="bm-sep" role="separator" />}
+              {!STATIC && <button type="button" class="bm-item bm-new" id="bm-new" role="menuitem" tabindex="-1">New album</button>}
+            </div>
+            {!STATIC && <input class="field bm-field" id="bm-field" type="text" maxlength="60" placeholder="Album name" aria-label="Album name" autocomplete="off" spellcheck="false" enterkeyhint="done" hidden />}
+          </div>
+        </>
+      ) : (
+        <button type="button" class="brand" id="to-top" aria-label="Back to the cover">{SITE_TITLE}</button>
+      )}
+    </div>
     {/* The archive's own tools — what to show, and finding a photograph.
         Where to go next is the tab bar's job (components/TabBar.astro), so
         none of the other pages are linked from here any more. */}
@@ -238,19 +293,17 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
               {/* Search lives in this menu, so the button says so: without the
                   glass the field was findable only through ⌘K, and a phone
                   has no ⌘K. */}
-              {!STATIC && <svg class="genre-glass" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>}
+              <svg class="genre-glass" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
               <span id="genre-current">Genres</span>
               <svg class="genre-caret" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <div class="genre-menu" id="genre-menu" hidden>
-              {!STATIC && (
-                <div class="genre-search">
-                  <div class="search-box" id="search-box">
-                    <svg class="search-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-                    <input type="search" id="search-input" data-cmdk="Search by description" data-cmdk-always data-cmdk-keywords="find, text" placeholder="Search the archive" aria-label="Search the archive by description" autocomplete="off" />
-                  </div>
+              <div class="genre-search">
+                <div class="search-box" id="search-box">
+                  <svg class="search-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                  <input type="search" id="search-input" data-cmdk="Search the archive" data-cmdk-always data-cmdk-keywords="find, text, date, camera" placeholder="Search the archive" aria-label="Search the archive" autocomplete="off" />
                 </div>
-              )}
+              </div>
               <ul class="genre-list" role="listbox" aria-label="Genre">
                 <li role="option" data-genre="all" aria-selected="true" tabindex="-1">All genres</li>
                 {presentGenres.map((g) => (
@@ -281,11 +334,11 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     )}
     {/* Search lives in the Genres menu; it only gets its own capsule when
         there's no menu to hold it (an archive with a single genre). */}
-    {!STATIC && hasPhotos && !showGenreDrop && (
+    {hasPhotos && !showGenreDrop && (
       <div class="tb-group tb-search">
         <div class="search-box" id="search-box">
           <svg class="search-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-          <input type="search" id="search-input" data-cmdk="Search by description" data-cmdk-keywords="find, text" placeholder="Search the archive" aria-label="Search the archive by description" autocomplete="off" />
+          <input type="search" id="search-input" data-cmdk="Search the archive" data-cmdk-keywords="find, text, date, camera" placeholder="Search the archive" aria-label="Search the archive" autocomplete="off" />
         </div>
       </div>
     )}
@@ -300,6 +353,13 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
         <button type="button" class="tb-button" id="overview-btn" data-cmdk="Overview" data-cmdk-keywords="grid, zoom out" aria-pressed="false" aria-label="Overview" title="Overview, or pinch out">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
           <span class="tb-label">Overview</span>
+        </button>
+      )}
+      {/* Pick several photos, to put in an album at once (lib/ui/select-photos.ts). */}
+      {hasPhotos && !STATIC && (
+        <button type="button" class="tb-button" id="select-btn" data-cmdk="Select" data-cmdk-keywords="choose, several, album" aria-pressed="false" aria-label="Select" title="Select">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.4 12.3 2.5 2.5 4.8-5.3"/></svg>
+          <span class="tb-label">Select</span>
         </button>
       )}
       <a class="tb-button tb-get" id="get-app" href="/get" aria-label="Get the app" title="Get the app">
@@ -318,9 +378,12 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
         <div class="cf-tray-head">
           <span class="cf-tray-dots" aria-hidden="true"></span>
           <span class="cf-tray-count" aria-live="polite"></span>
-          <button type="button" class="cf-tray-clear" hidden>Clear</button>
+          <button type="button" class="cf-tray-clear" id="cf-tray-clear" hidden>Clear</button>
+          {/* The results, kept as an album (lib/ui/album-tray.ts). */}
+          {!STATIC && <button type="button" class="cf-tray-clear" id="cf-tray-album" hidden>New album</button>}
         </div>
-        <div class="cf-tray-list" role="list" aria-label="Closest by colour"></div>
+        {!STATIC && <input class="field cf-tray-name" id="cf-tray-name" type="text" maxlength="60" placeholder="Album name" aria-label="Album name" autocomplete="off" spellcheck="false" enterkeyhint="done" hidden />}
+        <div class="cf-tray-list" role="group" aria-label="Closest by colour"></div>
       </div>
     )}
   </header>
@@ -343,7 +406,29 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
         ))}
       </nav>
     )}
+    {coverAlbums.length > 0 && (
+      <nav class="cover-albums" aria-label="Albums">
+        {coverAlbums.map((a) => (
+          <a class="ca-card" href={`/album/${a.slug}`}>
+            <span class="ca-cover" style={`--frame-bg:${oklchCss(a.cover!.oklch)}`}>
+              <img
+                srcset={a.cover!.derivatives.map((d) => `${d.avif} ${d.width}w`).join(', ')}
+                sizes={`(max-width: 640px) ${squareSizes(a.cover!, 104)}, ${squareSizes(a.cover!, 116)}`}
+                src={a.cover!.derivatives[0]?.avif}
+                width={a.cover!.width}
+                height={a.cover!.height}
+                decoding="async"
+                alt=""
+              />
+            </span>
+            <span class="ca-label"><span class="ca-name">{a.name}</span> <span class="ca-count">{a.count}</span></span>
+          </a>
+        ))}
+      </nav>
+    )}
     {hasPhotos && <span class="scroll-hint" aria-hidden="true">↓</span>}
+    {/* Today's photograph, behind all of it (lib/ui/cover-photo.ts). */}
+    {hasPhotos && <button type="button" class="cover-photo" id="cover-photo" hidden><img class="ph" alt="" /><img class="photo" alt="" decoding="async" /></button>}
     {/* A new archive's first screen. It used to say "Nothing here yet" below
         a full-height cover, where nobody starting out would scroll to find
         it; the first thing to do belongs where the eye already is. */}
@@ -448,6 +533,9 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
                       aria-label={name}
                       style={`--frame-bg:${oklchCss(p.oklch)};aspect-ratio:${p.width}/${p.height}`}
                       data-id={p.id}
+                      data-rank={rankOf.get(p.id)}
+                      data-loose={loose.has(p.id) ? '' : undefined}
+                      data-added={p.addedAt}
                       data-chapter={ch.name}
                       data-key={ch.key}
                       data-roll={roll ? String(roll.number) : undefined}
@@ -538,6 +626,12 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
           {!STATIC && <button class="lb-tool lb-text lb-extra" id="lb-notes-btn" type="button" data-cmdk="Notes" data-cmdk-keywords="intent, words, critique" aria-pressed="false" aria-controls="lb-notes" hidden>Notes</button>}
           {/* Share to Scout's hotspots: the place goes out with the next publish. */}
           {!STATIC && <button class="lb-tool lb-text lb-extra" id="lb-share" data-cmdk="Share to Scout" data-cmdk-keywords="hotspot, publish, place, map" aria-pressed="false" title="Show this photo on the published Scout’s photo hotspots, at its place, credited to Colour Archive">Share</button>}
+          {/* Albums: a menu like Chapter's (lib/ui/album-lightbox.ts). */}
+          {!STATIC && (
+            <button class="lb-tool lb-text lb-extra" id="lb-album" type="button" data-cmdk="Add to album" data-cmdk-keywords="album" aria-haspopup="menu" aria-expanded="false" aria-controls="lba-menu">Album</button>
+          )}
+          {/* The full-size JPEG, without its location (lib/ui/save-photos.ts). */}
+          {!STATIC && <button class="lb-tool lb-text lb-extra" id="lb-save" type="button" data-cmdk="Save photo" data-cmdk-keywords="download, jpeg, share">Save</button>}
           {!STATIC && (
             <button class="lb-tool lb-text lb-extra" id="lb-chapter" data-cmdk="Move to another chapter" data-cmdk-keywords="chapter" aria-label="Move to another chapter" title="Move to another chapter" aria-haspopup="menu" aria-expanded="false">Chapter</button>
           )}
@@ -578,6 +672,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
             </div>
           </section>
         )}
+        {!STATIC && <AlbumMenu id="lb-albums" prefix="lba" />}
         {!STATIC && (
           <p class="lb-note" id="lb-note" role="status" aria-live="polite" hidden>
             <span id="lb-note-text"></span>
@@ -748,6 +843,19 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       </div>
     ) : null
   }
+  {/* Selecting: this takes the tab bar's place, and the Album menu opens above
+      it for every photo picked (lib/ui/select-photos.ts). */}
+  {hasPhotos && !STATIC && (
+    <section aria-label="Selected photos">
+      <div class="select-bar" id="select-bar" role="toolbar" aria-label="Select" hidden>
+        <span class="select-count" id="select-count" role="status">0 selected</span>
+        <button type="button" class="btn btn-primary" id="select-add" aria-haspopup="menu" aria-expanded="false" aria-controls="sel-menu" disabled>Add to album</button>
+        <button type="button" class="btn btn-ghost" id="select-save" disabled>Save</button>
+        <button type="button" class="btn btn-ghost" id="select-cancel">Cancel</button>
+      </div>
+      <AlbumMenu id="sel-albums" prefix="sel" class="sel-albums" />
+    </section>
+  )}
 </Layout>
 
 <style>
@@ -827,52 +935,6 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
      wheel, touch, keys — is untouched. */
   :global(html) { scrollbar-width: none; }
   :global(html::-webkit-scrollbar) { display: none; }
-
-  /* Chapter menu in the lightbox — issue #105. Same clear-glass scrim as the
-     tool buttons it hangs from, since it too sits over the photograph. */
-  .lb-chapters {
-    position: fixed; z-index: 82; right: var(--edge);
-    top: calc(var(--edge) + var(--hit) + 0.6rem);
-    width: min(17rem, calc(100vw - 2 * var(--edge)));
-    max-height: calc(100svh - var(--edge) * 2 - var(--hit) - 1rem); overflow-y: auto;
-    padding: 0.5rem; border-radius: var(--r-lg);
-    background: color-mix(in oklab, #000 62%, transparent);
-    -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2);
-    border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
-    font-family: var(--font-ui);
-  }
-  .lb-chapters[hidden] { display: none; }
-  /* On a phone the tools sit in a bar at the foot (global.css), so the menu
-     opens up from its button rather than down from the top. */
-  @media (max-width: 640px) {
-    .lb-chapters {
-      top: auto;
-      bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem + var(--hit) + 0.6rem);
-      max-height: calc(100svh - 2 * var(--edge) - 2 * var(--hit) - 2rem);
-    }
-  }
-  .lbc-head { margin: 0.2rem 0.55rem 0.4rem; font-size: var(--t-footnote); color: var(--secondary); }
-  .lbc-opt {
-    appearance: none; display: flex; align-items: center; gap: 0.65rem; width: 100%;
-    min-height: var(--hit); padding: 0 0.55rem; border: 0; border-radius: var(--r-md, 10px);
-    background: transparent; color: var(--fg); cursor: pointer; text-align: left;
-    font: inherit; font-size: var(--t-body, 0.95rem);
-  }
-  .lbc-opt:hover, .lbc-opt:focus-visible { background: color-mix(in oklab, #fff 10%, transparent); outline: none; }
-  .lbc-opt[aria-checked='true'] { background: color-mix(in oklab, #fff 14%, transparent); }
-  .lbc-opt[aria-checked='true'] .lbc-name::after { content: ' ✓'; }
-  .lbc-opt:disabled { opacity: 0.5; cursor: progress; }
-  .lbc-sw { width: 1rem; height: 1rem; border-radius: 50%; flex: 0 0 auto; border: 1px solid color-mix(in oklab, #fff 22%, transparent); }
-  .lbc-auto { background: conic-gradient(oklch(0.68 0.13 28), oklch(0.68 0.13 100), oklch(0.68 0.13 195), oklch(0.68 0.13 305), oklch(0.68 0.13 28)); }
-  .lbc-name { flex: 1 1 auto; }
-  .lbc-note { font-size: var(--t-caption); color: var(--secondary); }
-  .lbc-note.edge { color: #f0b54a; }
-  .lbc-status { margin: 0.4rem 0.55rem 0.2rem; font-size: var(--t-footnote); color: var(--secondary); }
-  .lbc-status:empty { display: none; }
-  .lbc-status button {
-    appearance: none; border: 0; background: none; padding: 0; color: var(--fg); cursor: pointer;
-    font: inherit; text-decoration: underline; text-underline-offset: 3px;
-  }
 
   /* The lightbox's quiet note, as a failure: title only, the reason one tap
      away, a close (Scout's map note, in the lightbox's own pill). */
@@ -1230,12 +1292,14 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   let genre = 'all';   // street / portrait / landscape / architecture / all
   let searchIds = null; // Set of matching ids from /api/search, or null when no query is active
   let colourIds = null; // Set from the colour filter (components/ColourFilter.astro), or null
+  let loose = false;    // only the photos in no album (#193)
   let colourLabel = '';
   const frameShown = (f) =>
     (view === 'all' || f.dataset.medium === view) &&
     (genre === 'all' || f.dataset.genre === genre) &&
     (searchIds === null || searchIds.has(f.dataset.id)) &&
-    (colourIds === null || colourIds.has(f.dataset.id));
+    (colourIds === null || colourIds.has(f.dataset.id)) &&
+    (!loose || f.dataset.loose !== undefined);
 
   // Split an ordered list of item heights into <=k CONTIGUOUS groups with the
   // most equal total heights (classic linear partition; binary search on the
@@ -1795,6 +1859,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   // Stepping to the next / previous photo: it arrives from the side it lives
   // on, a short way, as a page turns. dir 0 (the slideshow) is a slow dissolve.
   function enterStep(dir) {
+    if (!dir && reduceMotion.matches) return;
     const kf = reduceMotion.matches || !dir
       ? [{ opacity: 0 }, { opacity: 1 }]
       : [{ opacity: 0, transform: `translateX(${dir * 28}px)` }, { opacity: 1, transform: 'none' }];
@@ -2014,7 +2079,11 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   }
   const markToolsEnd = () => {
     if (!lbMoreBtn) return;
-    const none = !lbExtras.some((el) => !el.hidden);
+    const shown = lbExtras.filter((el) => !el.hidden);
+    const none = !shown.length;
+    // Five fit in a row down to 375px; six are two rows of three, not five and one.
+    lbTools?.classList.toggle('two-rows', shown.length > 5);
+    shown.forEach((el, i) => el.classList.toggle('upper', shown.length > 5 && i < shown.length / 2));
     // Only on a change: setting `hidden` again would wake the observer below.
     if (lbMoreBtn.hidden !== none) lbMoreBtn.hidden = none;
     if (none && lbTools?.classList.contains('more-open')) setLbMore(false);
@@ -2760,6 +2829,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     if (genre !== 'all') p.set('genre', genre); else p.delete('genre');
     const q = searchInput?.value.trim();
     if (q) p.set('q', q); else p.delete('q');
+    if (loose) p.set('albums', 'none'); else p.delete('albums');
     const qs = p.toString();
     return location.pathname + (qs ? `?${qs}` : '');
   }
@@ -3007,7 +3077,10 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     wakeChapter(ci);
     scrollToY(gap.offsetTop);
   };
-  document.getElementById('to-top')?.addEventListener('click', () => scrollToY(0));
+  document.getElementById('to-top')?.addEventListener('click', () => {
+    if (loose) applyLoose(false);
+    scrollToY(0);
+  });
   document.getElementById('spectrum')?.addEventListener('click', (e) => {
     const seg = e.target.closest('[data-jump]'); if (seg) jumpTo(seg.dataset.jump);
   });
@@ -3045,6 +3118,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     const q = searchInput?.value.trim();
     if (q) parts.push(`"${q}"`);
     if (colourLabel) parts.push(colourLabel === 'tone' ? 'that tone' : colourLabel);
+    if (loose) parts.push(looseRow.querySelector('.bm-name').textContent);
     archiveEmptyText.textContent = parts.length
       ? `Nothing matches ${parts.join(' · ')}.`
       : 'Nothing here yet.';
@@ -3052,6 +3126,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   archiveEmptyClear?.addEventListener('click', () => relayout(() => {
     applyView('all');
     applyGenre('all', 'All genres');
+    if (loose) applyLoose(false);
     if (searchInput) { searchInput.value = ''; runSearch(''); }
     window.dispatchEvent(new Event('colourfilter:reset'));
   }));
@@ -3073,17 +3148,30 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   const trayList = tray?.querySelector('.cf-tray-list');
   const trayCount = tray?.querySelector('.cf-tray-count');
   const trayDots = tray?.querySelector('.cf-tray-dots');
-  const trayClear = tray?.querySelector('.cf-tray-clear');
+  const trayClear = document.getElementById('cf-tray-clear');
   const TRAY_MAX = 40;
   const frameById = new Map();
   const trayFrame = (id) => {
     if (!frameById.size) for (const f of document.querySelectorAll('.archive .frame')) frameById.set(f.dataset.id, f);
     return frameById.get(id);
   };
+  // What "New album" makes an album of (lib/ui/album-tray.ts): every result the
+  // count counts, in the tray's order, and what to name it after.
+  const trayAlbum = document.getElementById('cf-tray-album');
+  function trayAlbumOf(hits, from) {
+    if (!trayAlbum) return;
+    const ids = hits.map((h) => h.id).join(' ');
+    if (trayAlbum.dataset.ids !== ids) trayAlbum.dispatchEvent(new Event('reset'));
+    trayAlbum.dataset.ids = ids;
+    trayAlbum.dataset.q = from.q || '';
+    trayAlbum.dataset.colours = from.colours || '';
+    trayAlbum.hidden = hits.length === 0;
+  }
   function renderTray(ranked, colours) {
     if (!tray) return;
     const on = Array.isArray(ranked);
     tray.hidden = !on;
+    trayAlbumOf(on ? ranked : [], on ? { colours: colours.join(' ') } : {});
     if (!on) { trayList.replaceChildren(); return; }
     trayDots.replaceChildren(...colours.map((hex) => {
       const d = document.createElement('span');
@@ -3100,7 +3188,6 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'cf-tray-item';
-      b.setAttribute('role', 'listitem');
       const covered = hit.parts.reduce((a, p) => a + p.covered, 0);
       b.setAttribute('aria-label', `${frameName(f)}, ${Math.round(Math.min(1, covered) * 100)}% of the frame`);
       const img = document.createElement('img');
@@ -3162,6 +3249,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   function renderTextTray({ q, matches, state }) {
     if (!tray) return;
     tray.hidden = false;
+    trayAlbumOf(matches, { q });
     const glass = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     glass.setAttribute('viewBox', '0 0 16 16');
     glass.setAttribute('class', 'cf-tray-glass');
@@ -3186,6 +3274,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       none.textContent =
         state === 'failed' ? `Couldn’t search for “${q}” just now.`
         : state === 'reading' ? 'Search is still reading the archive.'
+        : state === 'none' ? `Nothing matches “${q}”.`
         : `Nothing in the archive looks like “${q}”.`;
       trayList.replaceChildren(none);
       return;
@@ -3197,7 +3286,6 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'cf-tray-item';
-      b.setAttribute('role', 'listitem');
       b.setAttribute('aria-label', frameName(f));
       const img = document.createElement('img');
       img.src = (f.dataset.set || '').split(',')[0].trim().split(' ')[0] || f.dataset.full;
@@ -3283,6 +3371,36 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     if (b && b.dataset.view !== view) relayout(() => applyView(b.dataset.view));
   });
 
+  // ---- Photos in no album (#193) -------------------------------------------
+  // The brand menu's row, on the Mac only. Which photos those are follows every
+  // change to an album (lib/ui/albums-live.ts, through `albums:loose`).
+  const looseRow = document.getElementById('bm-loose');
+  function applyLoose(on) {
+    loose = on;
+    if (on) looseRow.setAttribute('aria-current', 'true'); else looseRow.removeAttribute('aria-current');
+    layoutAll();
+    refreshEmpties();
+    writeFilters();
+  }
+  looseRow?.addEventListener('click', () => {
+    // From the cover the photos are a screen below: go to them.
+    const fromCover = archiveEl.getBoundingClientRect().top > innerHeight * 0.4;
+    relayout(() => { if (!loose) applyLoose(true); });
+    if (fromCover) scrollToY(archiveEl.offsetTop);
+  });
+  addEventListener('albums:loose', () => {
+    if (!loose) return;
+    // An open photo keeps its place among the others until it closes.
+    if (lbOpen()) looseStale = true;
+    else relayout(() => { layoutAll(); refreshEmpties(); });
+  });
+  let looseStale = false;
+  new MutationObserver(() => {
+    if (!looseStale || !lb.hidden) return;
+    looseStale = false;
+    relayout(() => { layoutAll(); refreshEmpties(); });
+  }).observe(lb, { attributes: true, attributeFilter: ['hidden'] });
+
   // ---- Genre dropdown ---------------------------------------------------
   const genreDrop = document.getElementById('genre-drop');
   const genreBtn = document.getElementById('genre-btn');
@@ -3349,11 +3467,12 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   });
 
   // ======================================================================
-  //  Free-text search (/api/search) — CLIP text embedding vs each photo's
-  //  stored image embedding, both computed by the same model already used
-  //  for genre. Debounced so typing doesn't fire a model call per keystroke;
-  //  a request token guards against a slow earlier response landing after a
-  //  faster later one and clobbering it.
+  //  Search. What is known for certain narrows the archive exactly: a month,
+  //  a camera, film (lib/search-facts.ts, #190). The words left over go to
+  //  /api/search, which compares them with what each photo looks like.
+  //  Debounced so typing doesn't fire a model call per keystroke; a request
+  //  token guards against a slow earlier response landing after a faster
+  //  later one and clobbering it.
   // ======================================================================
   const searchInput = document.getElementById('search-input');
   let searchTimer = 0;
@@ -3367,16 +3486,38 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     layoutAll();      // repack visible frames into tight columns
     refreshEmpties();
   }
+  // window.searchFacts comes from a module, and ?q= is run as the page loads,
+  // before it. Should it never come, every word goes to the picture search.
+  const factsReady = window.searchFacts ? null : Promise.race([
+    new Promise((done) => addEventListener('searchfacts', done, { once: true })),
+    new Promise((done) => setTimeout(done, 4000)),
+  ]);
+  const readFacts = (q) => window.searchFacts?.(q) ?? { ids: null, rest: q };
   async function runSearch(q) {
     const token = ++searchToken;
     writeFilters();
     // A query hides inside the closed menu, so its button carries a dot.
     genreDrop?.classList.toggle('searching', Boolean(q));
     if (!q) { searchBusy(false); textTray = null; paintTray(); applySearchIds(null); return; }
+    if (!window.searchFacts) {
+      await factsReady;
+      if (token !== searchToken) return;
+    }
+    const { ids: known, rest } = readFacts(q);
+    const within = known && new Set(known);
+    // Facts alone, or the published site, which has no picture search: at once.
+    if (!rest || STATIC_SITE) {
+      searchBusy(false);
+      const found = rest ? [] : known;
+      textTray = { q: rest || q, matches: found.map((id) => ({ id })), state: 'none' };
+      paintTray();
+      relayout(() => applySearchIds(within ?? new Set()));
+      return;
+    }
     searchBusy(true);
     let data;
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+      const res = await fetch(`/api/search?q=${encodeURIComponent(rest)}`);
       data = await res.json();
     } catch (err) {
       // Offline, or the Mac didn't answer with a reading at all.
@@ -3391,13 +3532,15 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     // never reads as one that found nothing.
     if (!data.ok || !data.ready) {
       if (data.ok === false && data.error) console.warn('[search]', data.error);
-      textTray = { q, matches: [], state: data.ok ? 'reading' : 'failed' };
+      // The facts still hold.
+      textTray = { q: rest, matches: [], state: data.ok ? 'reading' : 'failed' };
       paintTray();
-      relayout(() => applySearchIds(null));
+      relayout(() => applySearchIds(within));
       return;
     }
-    const ids = new Set(data.matches.map((m) => m.id));
-    textTray = { q, matches: data.matches };
+    const matches = within ? data.matches.filter((m) => within.has(m.id)) : data.matches;
+    const ids = new Set(matches.map((m) => m.id));
+    textTray = { q, matches };
     paintTray();
     relayout(() => applySearchIds(ids));
   }
@@ -3406,7 +3549,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   searchInput?.addEventListener('input', (e) => {
     clearTimeout(searchTimer);
     const q = e.target.value.trim();
-    searchBusy(Boolean(q));
+    searchBusy(Boolean(q) && !STATIC_SITE && Boolean(readFacts(q).rest));
     searchTimer = setTimeout(() => {
       if (q) runSearch(q);
       else relayout(() => runSearch(''));
@@ -3459,6 +3602,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     const g = params.get('genre');
     const gItem = g && g !== 'all' ? genreMenu?.querySelector(`[data-genre="${CSS.escape(g)}"]`) : null;
     if (gItem) applyGenre(g, gItem.dataset.label || gItem.textContent.trim());
+    if (looseRow && !looseRow.hidden && params.get('albums') === 'none') applyLoose(true);
     goToChapterFromHash();
   })();
 
@@ -3547,4 +3691,33 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
 <script>
   // Moving photos loop over their stills, in the chapters and in the viewer.
   import '../lib/ui/motion-play';
+  // What a search knows for certain (#190). The inline script above waits for it.
+  import { readFacts } from '../lib/search-facts';
+  Object.assign(window, {
+    searchFacts: (q: string) => readFacts(q, [...document.querySelectorAll<HTMLElement>('.archive .frame')].map(({ dataset: d }) => ({
+      id: d.id ?? '', medium: d.medium, captured: d.captured, camera: d.camera, lens: d.lens, genre: d.genre, chapter: d.chapter,
+    }))),
+  });
+  dispatchEvent(new Event('searchfacts'));
+  // Albums (replica/albums/plan.md): the brand menu, and the lightbox's Album
+  // tool on the Mac. Both find nothing to start on where they aren't rendered.
+  import { startCoverPhoto } from '../lib/ui/cover-photo';
+  import { startBrandMenu } from '../lib/ui/albums-menu';
+  import { startLightboxAlbums } from '../lib/ui/album-lightbox';
+  startCoverPhoto();
+  startBrandMenu();
+  startLightboxAlbums();
+  // The rest is the Mac's alone, so the published page never loads it.
+  if (document.getElementById('select-btn')) {
+    void import('../lib/ui/albums-live').then((m) => m.startAlbumsLive());
+    void import('../lib/ui/album-undelete').then((m) => m.offerUndelete());
+    void import('../lib/ui/select-photos').then((m) => m.startSelect());
+    void import('../lib/ui/album-tray').then((m) => m.startTrayAlbum());
+    void import('../lib/ui/save-photos').then(({ startSave }) => {
+      const btn = document.getElementById('lb-save') as HTMLButtonElement;
+      const photo = document.getElementById('lb-img') as HTMLImageElement;
+      const save = startSave({ btn, photos: () => (photo.dataset.id ? [photo.dataset.id] : []) });
+      new MutationObserver(save.reset).observe(photo, { attributeFilter: ['data-id'] });
+    });
+  }
 </script>

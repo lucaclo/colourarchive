@@ -28,9 +28,26 @@ const press = (fn: () => void) => async (page: Page) => {
   await page.waitForTimeout(1200);
 };
 
+/** The first album with photos in it; its steps are left out when there's none. */
+const ALBUM = 'album';
 const STEPS: Step[] = [
   { name: 'Archive', path: '/' },
   { name: 'Archive · lightbox', path: '/', expect: '#lightbox', open: press(() => (document.querySelector('.frame') as HTMLElement)?.click()) },
+  { name: 'Archive · albums', path: '/', expect: '#brand-menu', open: press(() => document.getElementById('brand')?.click()) },
+  { name: 'Archive · selecting', path: '/', expect: '#select-bar', open: press(() => { document.getElementById('select-btn')?.click(); (document.querySelector('.frame') as HTMLElement)?.click(); }) },
+  {
+    name: 'Archive · add to album', path: '/', expect: '#sel-menu',
+    open: press(() => {
+      document.getElementById('select-btn')?.click();
+      (document.querySelector('.frame') as HTMLElement)?.click();
+      document.getElementById('select-add')?.click();
+    }),
+  },
+  { name: 'Archive · found by fact', path: '/?q=film', expect: '#cf-tray' },
+  { name: 'Archive · ⌘K', path: '/', expect: '#cmdk', open: async (page) => { await page.keyboard.press('Meta+k'); await page.waitForTimeout(800); } },
+  { name: 'Album', path: ALBUM },
+  { name: 'Album · viewer', path: ALBUM, expect: '#lightbox', open: press(() => (document.querySelector('.album-collage .frame') as HTMLElement)?.click()) },
+  { name: 'Album · sort', path: ALBUM, expect: '#album-sort-menu', open: press(() => { document.getElementById('album-edit')?.click(); document.getElementById('album-sort')?.click(); }) },
   { name: 'Inspiration', path: '/inspiration' },
   {
     name: 'Inspiration · picture', path: '/inspiration', expect: '#lb',
@@ -49,6 +66,7 @@ const STEPS: Step[] = [
   { name: 'Book · view', path: '/book/view' },
   { name: 'Magazine', path: '/book/zine' },
   { name: 'Add & remove', path: '/upload' },
+  { name: 'Add & remove · selected', path: '/upload', expect: '#bulk-album', open: press(() => (document.querySelector('#grid .cell > img') as HTMLElement)?.click()) },
   { name: 'Get the app', path: '/get' },
   { name: 'Not found', path: '/no-such-page' },
 ];
@@ -62,7 +80,14 @@ await context.route(`${ORIGIN}/**`, (route) =>
 type Finding = { step: string; id: string; impact: string; help: string; nodes: { target: string; html: string }[] };
 const findings: Finding[] = [];
 
+const { albums = [] } = await (await context.request.get(`${ORIGIN}/api/albums`)).json().catch(() => ({})) as { albums?: { slug: string; photos: string[] }[] };
+const album = albums.find((a) => a.photos.length > 1);
+
 for (const step of STEPS) {
+  if (step.path === ALBUM) {
+    if (!album) { console.log(`- ${step.name.padEnd(26)} no album to check`); continue; }
+    step.path = `/album/${album.slug}`;
+  }
   const page = await context.newPage();
   try {
     await page.goto(ORIGIN + step.path, { waitUntil: 'load', timeout: 60_000 });

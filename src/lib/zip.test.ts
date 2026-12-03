@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { crc32, zipFiles } from './zip';
+import { crc32, zipFiles, zipParts } from './zip';
 
 test('crc32 matches the standard check value', () => {
   assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
@@ -29,4 +29,12 @@ test('a standard reader reads it back, and duplicate names get a number', () => 
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('made in pieces, it is the same zip', async () => {
+  const files = [{ name: 'a.jpg', data: 'one' }, { name: 'a.jpg', data: 'two' }];
+  const now = new Date(2026, 11, 3);
+  const parts: Uint8Array[] = [];
+  for await (const p of zipParts(files.map((f) => ({ name: f.name, data: async () => new TextEncoder().encode(f.data) })), now)) parts.push(p);
+  assert.deepEqual(Buffer.concat(parts), Buffer.from(zipFiles(files, now)));
 });

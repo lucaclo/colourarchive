@@ -102,6 +102,23 @@ function renderOnRequest() {
   };
 }
 
+// Album pages are prerendered for the published copy (public albums only), but
+// in dev Astro keeps getStaticPaths' first answer until a source file changes,
+// so an album made after that answered 404. Dev renders them on request, as
+// the Mac app does.
+function albumsOnRequestInDev() {
+  let dev = false;
+  return {
+    name: 'colour-archive:albums-on-request-in-dev',
+    hooks: {
+      'astro:config:setup': ({ command }) => { dev = command === 'dev'; },
+      'astro:route:setup': ({ route }) => {
+        if (dev && route.component.startsWith('src/pages/album/')) route.prerender = false;
+      },
+    },
+  };
+}
+
 // Local-first app: server output so the upload endpoint can run the pipeline
 // on this machine. Originals never leave disk; sharp runs locally = zero
 // network round-trip = zero quality/colour risk.
@@ -136,7 +153,7 @@ export default defineConfig({
   adapter: node({ mode: 'standalone' }),
   // Stamps the build with what it contains, and refuses to finish if a
   // photograph it lists has no file behind it. See src/lib/publish.ts.
-  integrations: [publishStamp({ builtAt: BUILT_AT }), background(), ...(DESKTOP ? [renderOnRequest()] : [])],
+  integrations: [publishStamp({ builtAt: BUILT_AT }), background(), albumsOnRequestInDev(), ...(DESKTOP ? [renderOnRequest()] : [])],
   // host: true binds all interfaces so a phone on the same Wi-Fi can reach it
   // at https://<your-mac-ip>:4321 (home network only).
   server: { port: 4321, host: true },

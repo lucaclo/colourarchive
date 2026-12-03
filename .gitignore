@@ -29,6 +29,8 @@ photos.shared.json
 photos.places-dismissed.json
 photos.sky-readings.json
 photos.rolls.json
+# Albums: their names and photos stay private (src/lib/albums.ts)
+albums.json
 # Photographers you follow, and their cached public work — private
 photographers.json
 instagram.json

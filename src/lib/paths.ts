@@ -102,6 +102,9 @@ export const NOTES_WORDS_PATH = kept('notes-words.json');
 // pictures. `npm run feedback` lists them. Git-ignored: the pictures show the
 // archive and places.
 export const FEEDBACK_DIR = kept('feedback');
+// Hand-picked albums (lib/albums.ts): names and photo ids. Private until an
+// album is switched to Public, so git-ignored.
+export const ALBUMS_PATH = kept('albums.json');
 export const NOTES_PATH = kept('src', 'data', 'notes.json');
 // Scout's curated list of named photographers to look for near a spot — see
 // `scout/sources/notable.ts`'s header. Hand-edited, like NOTES_PATH, so it is
