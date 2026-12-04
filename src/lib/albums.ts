@@ -24,7 +24,7 @@
  * A deleted album is kept in the file a couple of minutes, for Undo (#198), and
  * its slug with it, so one made under the same name meanwhile gets another.
  */
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { NAME_MAX } from './album-sets';
@@ -37,7 +37,7 @@ export interface Album {
   name: string;
   /** Photo ids in the order set, removed photos' ids included. */
   photos: string[];
-  /** The chosen cover; absent means the first photo. */
+  /** The chosen cover; absent means one at random. */
   cover?: string;
   public: boolean;
   created: string;
@@ -384,7 +384,7 @@ export interface ResolvedAlbum extends Omit<Album, 'photos' | 'cover'> {
   /** The album's photos that are in the archive, in the album's order. */
   photos: Photo[];
   count: number;
-  /** The chosen cover if it is still in the album and the archive, else the first photo. */
+  /** The chosen cover if it is still in the album and the archive, else one of its photos at random. */
   cover: Photo | null;
 }
 
@@ -392,7 +392,13 @@ export function photosById(manifest: Manifest): Map<string, Photo> {
   return new Map(manifest.chapters.flatMap((c) => c.photos.map((p) => [p.id, p] as const)));
 }
 
-export function resolveAlbum(album: Album, byId: Map<string, Photo>): ResolvedAlbum {
+/** A photo at random, another each day, and the same one everywhere the album's cover shows. */
+function randomCover(slug: string, photos: Photo[], now: Date): Photo | null {
+  const roll = (p: Photo) => createHash('md5').update(`${now.toDateString()} ${slug} ${p.id}`).digest('hex');
+  return photos.length ? photos.reduce((a, b) => (roll(b) < roll(a) ? b : a)) : null;
+}
+
+export function resolveAlbum(album: Album, byId: Map<string, Photo>, now = new Date()): ResolvedAlbum {
   const photos = album.photos.map((id) => byId.get(id)).filter((p): p is Photo => Boolean(p));
   const chosen = album.cover ? photos.find((p) => p.id === album.cover) : undefined;
   return {
@@ -403,7 +409,7 @@ export function resolveAlbum(album: Album, byId: Map<string, Photo>): ResolvedAl
     updated: album.updated,
     photos,
     count: photos.length,
-    cover: chosen ?? photos[0] ?? null,
+    cover: chosen ?? randomCover(album.slug, photos, now),
   };
 }
 
@@ -420,7 +426,5 @@ export interface AlbumView extends Omit<Album, 'photos' | 'cover'> {
   cover: string | null;
 }
 
-export function albumView(album: Album, byId: Map<string, Photo>): AlbumView {
-  const r = resolveAlbum(album, byId);
-  return { ...r, photos: r.photos.map((p) => p.id), cover: r.cover?.id ?? null };
-}
+export const viewOf = (r: ResolvedAlbum): AlbumView => ({ ...r, photos: r.photos.map((p) => p.id), cover: r.cover?.id ?? null });
+export const albumView = (album: Album, byId: Map<string, Photo>): AlbumView => viewOf(resolveAlbum(album, byId));

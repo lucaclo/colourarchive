@@ -1,4 +1,4 @@
-// Save (#192): in the photo viewer, the Select bar and on an album's page. The Mac
+// Save (#192): in the photo viewer, the Select bar and an open album. The Mac
 // gives full-size JPEGs with no location in them (api/save). On the Mac they
 // download, several as one zip; an iPhone or iPad opens the share sheet with them,
 // for Photos, Messages or AirDrop.

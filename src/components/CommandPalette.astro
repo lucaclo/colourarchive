@@ -38,7 +38,7 @@ const chapters: Command[] = manifest.chapters.map((c) => ({
   swatch: oklchToHex(c.oklch),
 }));
 // Albums (#201). This is on every page, and a build writes pages to files: private
-// albums only where the page is drawn when asked for, as on the album pages.
+// albums only where the page is drawn when asked for, as on the Archive.
 const onRequest = !STATIC && (import.meta.env.DEV || !Astro.isPrerendered);
 const albums: Command[] = resolveAlbums((await readAlbums()).albums.filter((a) => a.public || onRequest), manifest).map((a) => ({
   id: `album:${a.slug}`,
@@ -273,7 +273,12 @@ const commands = [
     if (url.pathname === location.pathname && url.search === location.search && url.hash) {
       location.hash = url.hash;
     } else {
-      location.href = url.href;
+      // As a link, so the Archive can open an album where it stands (lib/ui/album-open.ts).
+      const a = document.createElement('a');
+      a.href = url.href;
+      document.body.append(a);
+      a.click();
+      a.remove();
     }
   }
 

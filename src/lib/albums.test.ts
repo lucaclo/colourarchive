@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {
-  applyAlbumOp, changeAlbums, cleanName, makeSlug, readAlbums, resolveAlbums, albumView, photosById, slugBase,
+  applyAlbumOp, changeAlbums, cleanName, makeSlug, readAlbums, resolveAlbum, resolveAlbums, albumView, photosById, slugBase,
   IDS_MAX, type Album,
 } from './albums.ts';
 import type { Manifest, Photo } from './types.ts';
@@ -242,7 +242,7 @@ describe('reading against the archive', () => {
     assert.deepEqual(back.photos.map((p) => p.id), ['a', 'gone', 'b', 'c'], 'restored, it is back in its place');
   });
 
-  it('falls back to the first photo when the cover is gone or never chosen, and to none when empty', () => {
+  it('takes a photo at random when the cover is gone or never chosen, and none when empty', () => {
     const albums = run(
       { op: 'create', name: 'Empty' },
       { op: 'create', name: 'Plain', photos: ['x', 'b', 'a'] },
@@ -254,14 +254,21 @@ describe('reading against the archive', () => {
     assert.equal(plain.cover?.id, 'b');
     assert.equal(empty.cover, null);
     assert.equal(empty.count, 0);
+
+    const photos = [...'abcdefgh'];
+    const [album] = run({ op: 'create', name: 'A', photos });
+    const byId = photosById(manifest(photos));
+    const on = (day: number) => resolveAlbum(album, byId, new Date(2026, 0, day)).cover?.id;
+    assert.equal(on(1), on(1), 'the same one all day');
+    assert.ok(new Set(Array.from({ length: 30 }, (_, i) => on(i + 1))).size > 4, 'another on another day');
   });
 
   it('the API view carries ids, the count and the cover in use', () => {
-    const albums = run({ op: 'create', name: 'A', photos: ['a', 'gone', 'b'] });
+    const albums = run({ op: 'create', name: 'A', photos: ['a', 'gone', 'b'] }, { op: 'cover', slug: 'a', id: 'b' });
     const view = albumView(albums[0], photosById(manifest(['a', 'b'])));
     assert.deepEqual(view, {
       slug: 'a', name: 'A', public: false, created: T0.toISOString(), updated: T0.toISOString(),
-      photos: ['a', 'b'], count: 2, cover: 'a',
+      photos: ['a', 'b'], count: 2, cover: 'b',
     });
   });
 });

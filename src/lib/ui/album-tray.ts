@@ -5,6 +5,7 @@
 
 import { colourAlbumName } from '../album-sets';
 import { albumFailed, postAlbums } from './album-api';
+import { openAlbum } from './album-open';
 
 export function startTrayAlbum() {
   const btn = document.getElementById('cf-tray-album') as HTMLButtonElement | null;
@@ -43,7 +44,8 @@ export function startTrayAlbum() {
     try {
       const { album } = await postAlbums({ op: 'create', name, photos: (btn.dataset.ids ?? '').split(' ').filter(Boolean) });
       if (!album) throw new Error('no album in the reply');
-      location.href = `/album/${encodeURIComponent(album.slug)}`;
+      shut(false);
+      openAlbum(album);
     } catch (err) {
       console.warn('[albums] not created', err);
       field.readOnly = false;

@@ -41,7 +41,7 @@ export function startSelect() {
   function pick(f: HTMLElement, range: boolean) {
     if (range && anchor) {
       // Everything on screen between the last one picked and this one.
-      const shown = frames.filter((x) => x.offsetParent !== null || x === anchor);
+      const shown = [...archive!.querySelectorAll<HTMLElement>('.frame')].filter((x) => x.offsetParent !== null || x === anchor);
       const [a, b] = [shown.indexOf(anchor), shown.indexOf(f)].sort((x, y) => x - y);
       for (const x of shown.slice(a, b + 1)) set(x, true);
     } else {

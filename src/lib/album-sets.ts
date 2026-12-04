@@ -1,8 +1,8 @@
 /**
- * What albums work out from their photos (#193, #194, #196, #197, #200): a name
- * for a new one, its order by colour or date, the share of each colour, and the
- * photos in no album yet. Plain data in and out, with nothing from Node, so the
- * pages and the server use the same code. The albums themselves: lib/albums.ts.
+ * What albums work out from their photos (#193, #194, #196, #197): a name
+ * for a new one, its order by colour or date, and the photos in no album yet. Plain
+ * data in and out, with nothing from Node, so the pages and the server use the same
+ * code. The albums themselves: lib/albums.ts.
  */
 import { hexToOklch } from './colour-search';
 import { GENRE_LABEL, type Genre } from './types';
@@ -89,15 +89,6 @@ export function sortAlbum<T extends SortablePhoto>(photos: readonly T[], by: 'co
     ...photos.filter(dated).sort((a, b) => (a.captured! < b.captured! ? -1 : a.captured! > b.captured! ? 1 : 0)),
     ...photos.filter((p) => !dated(p)),
   ];
-}
-
-// --- Its colours --------------------------------------------------------------
-
-/** How many photos each colour chapter has in an album, in the Archive's order of chapters. */
-export function colourShares(chapters: readonly number[]): { chapter: number; count: number }[] {
-  const counts = new Map<number, number>();
-  for (const c of chapters) counts.set(c, (counts.get(c) ?? 0) + 1);
-  return [...counts].map(([chapter, count]) => ({ chapter, count })).sort((a, b) => a.chapter - b.chapter);
 }
 
 // --- What's left --------------------------------------------------------------

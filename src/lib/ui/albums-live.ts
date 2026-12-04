@@ -1,9 +1,11 @@
-// The Archive keeps up with its albums. The brand menu, the cover row, "Not in
-// an album" and ⌘K are drawn on the server; after a change made on this page
+// The Archive keeps up with its albums. The brand menu, "Not in an
+// album" and ⌘K are drawn on the server; after a change made on this page
 // (Select, the lightbox's Album menu, the results tray) the page is asked for
 // again and those parts are taken from it, so there is one place that draws them.
 
+import type { AlbumView } from '../albums';
 import { CHANGED } from './album-api';
+import { openedAlbum, redrawAlbum } from './album-open';
 
 export function startAlbumsLive() {
   let ticket = 0;
@@ -23,11 +25,11 @@ export function startAlbumsLive() {
       cover.after(...fresh.querySelectorAll('#brand-menu .bm-album'));
     }
 
-    const row = fresh.querySelector('.cover-albums');
-    const old = document.querySelector('.cover-albums');
-    if (row && old) old.replaceChildren(...row.childNodes);
-    else if (row) document.getElementById('cover-spectrum')?.after(row);
-    else old?.remove();
+    // The open album, if the photo viewer or Select put photos in it or took one out.
+    const open = openedAlbum();
+    const item = open && menu?.querySelector<HTMLElement>(`.bm-album[data-slug="${CSS.escape(open.slug)}"]`);
+    const album: AlbumView | null = item ? JSON.parse(item.dataset.album!) : null;
+    if (album?.created === open?.created && album && album.photos.join() !== open?.photos.join()) redrawAlbum(album);
 
     const data = document.getElementById('cmdk-data');
     const freshData = fresh.getElementById('cmdk-data');

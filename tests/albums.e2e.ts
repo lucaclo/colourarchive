@@ -1,7 +1,7 @@
 /**
- * Albums (replica/albums/plan.md). The album page: create, the empty state, the
- * picker, reorder, cover, rename, Public, the viewer, remove and delete. The
- * home page: the brand menu and New album, the cover row, the lightbox's Album
+ * Albums (replica/albums/plan.md), which open on the Archive itself. An album:
+ * create, the empty state, the picker, reorder, cover, rename, Public, the viewer,
+ * remove and delete. The home page: the brand menu and New album, the lightbox's Album
  * menu, and the brand on a phone. And a page left open on an album deleted and
  * made again under the same name. Needs the throwaway server; see tests/r13.ts.
  * Cleans up its own albums.
@@ -18,8 +18,8 @@ import { DATA, launch, open, inViewport, ORIGIN, type Opened } from './r13';
 
 const NAME = 'E2E album';
 const RENAMED = 'E2E renamed';
-const MENU = 'E2E menu';          // two photos: in the menu and the cover row
-const EMPTY = 'E2E empty';        // in the menu, never in the cover row
+const MENU = 'E2E menu';          // two photos
+const EMPTY = 'E2E empty';        // none
 const MADE = 'E2E new';           // made from the brand menu
 const FROM_PHOTO = 'E2E from photo'; // made from the lightbox
 const STALE = 'E2E stale';        // deleted and made again under a page left open
@@ -55,15 +55,27 @@ async function page(urlPath = `/album/${slug}`, size: 'desk' | 'phone' = 'desk')
   return opened.page;
 }
 const saved = (p: Page) => p.waitForResponse((r) => r.url().endsWith('/api/albums') && r.request().method() === 'POST');
-const frameIds = (p: Page) => p.locator('#album-collage .frame').evaluateAll((fs) => fs.map((f) => (f as HTMLElement).dataset.id));
+const frameIds = (p: Page) => p.locator('#album-collage .mcol > .frame').evaluateAll((fs) => fs.map((f) => (f as HTMLElement).dataset.id));
 async function reload(p: Page) {
   await p.reload({ waitUntil: 'load' });
   await p.waitForTimeout(800);
 }
 async function edit(p: Page) {
   await p.click('#album-edit');
-  await p.waitForSelector('#album.is-editing');
+  await p.waitForSelector('#album-bar:not([hidden])');
 }
+/** A change is shown once the server has it, as the photos glide to their places. */
+async function until(what: () => Promise<boolean>, said: string) {
+  for (let i = 0; i < 40; i++) {
+    if (await what()) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.fail(said);
+}
+const order = (p: Page, want: (string | undefined)[], said = 'the order') => until(async () => (await frameIds(p)).join() === want.join(), said);
+/** The photo behind the album's title. */
+const backdrop = async (p: Page) => ((await p.locator('#cover-photo .photo').getAttribute('src')) ?? '').split('/').pop()!.split('-')[0];
+const titleIs = (p: Page, name: string) => until(async () => (await p.locator('#cover-title').textContent()) === name, `the title ${name}`);
 function noProblems() {
   assert.deepEqual(opened?.problems ?? [], []);
 }
@@ -91,26 +103,27 @@ test('1. an album made through the API opens at /album/<slug>', async () => {
   slug = made.data.album!.slug;
   assert.equal(slug, 'e2e-album');
   const p = await page();
-  assert.equal(await p.locator('h1#album-title').textContent(), NAME);
-  assert.equal(await p.locator('#album-count').textContent(), '0');
+  assert.equal(await p.locator('h1#cover-title').textContent(), NAME);
+  assert.equal(await p.locator('.cover-kicker').textContent(), '0 photographs');
   assert.equal(await p.title(), `${NAME} — Colour Archive`);
+  for (const gone of ['.chapter-gap', '#cover-spectrum', '#spectrum']) {
+    assert.equal(await p.locator(`${gone}:visible`).count(), 0, `no ${gone} in an album`);
+  }
   assert.equal((await p.request.get(`${ORIGIN}/album/no-such-album`)).status(), 404, 'an unknown slug is 404');
   noProblems();
 });
 
-test('2. an empty album says No photos, with Add', async () => {
+test('2. an empty album has Add, and no photo behind its name', async () => {
   const p = await page();
-  await p.waitForSelector('#album-empty:not([hidden])');
-  assert.equal((await p.locator('#album-empty p').textContent())?.trim(), 'No photos');
-  assert.ok(await p.locator('#album-empty [data-album-add]').isVisible());
-  assert.equal(await p.locator('#album-collage .frame').count(), 0);
-  assert.equal(await p.locator('#album-cover').count(), 0);
+  assert.ok(await p.locator('#album-add').isVisible());
+  assert.equal(await p.locator('.archive .frame:visible').count(), 0);
+  for (const gone of ['#cover-photo', '#album-cover', '#album-save', '#archive-empty']) assert.ok(await p.locator(gone).isHidden(), gone);
   noProblems();
 });
 
 test('3. Add 3 photos through the picker', async () => {
   const p = await page();
-  await p.click('#album-empty [data-album-add]');
+  await p.click('#album-add');
   const picker = p.getByRole('dialog', { name: 'Add' });
   await picker.waitFor();
   assert.equal(await p.locator('#pk-add').isDisabled(), true, 'Add is disabled at 0');
@@ -127,19 +140,15 @@ test('3. Add 3 photos through the picker', async () => {
   await items.nth(0).click();
   assert.equal((await p.locator('#pk-add').textContent())?.trim(), 'Add 2');
   await items.nth(0).click();
-  const loaded = p.waitForEvent('load');
   const post3 = saved(p);
   await p.click('#pk-add');
   assert.equal((await post3).status(), 200);
-  await loaded;
-  await p.waitForTimeout(800);
-  assert.deepEqual(await frameIds(p), picked);
-  assert.equal(await p.locator('#album-count').textContent(), '3');
-  assert.ok(await p.locator('#album-empty').isHidden());
+  await order(p, picked);
+  assert.equal(await p.locator('.cover-kicker').textContent(), '3 photographs');
   assert.deepEqual((await mine())?.photos, picked);
 
   // Back in the picker, they show ticked and can't be changed.
-  await p.click('.album-actions [data-album-add]');
+  await p.click('#album-add');
   await picker.waitFor();
   for (const id of picked) {
     const b = p.locator(`.pk-item[data-id="${id}"]`);
@@ -156,11 +165,11 @@ test('4. Alt+arrows reorder, and the order holds after a reload', async () => {
   const [a, b, c] = await frameIds(p);
   await edit(p);
   await p.locator(`.frame[data-id="${a}"]`).focus();
-  for (const [key, want] of [['Alt+ArrowRight', [b, a, c]], ['Alt+ArrowRight', [b, c, a]], ['Alt+ArrowLeft', [b, a, c]]] as const) {
+  for (const [key, want] of [['Alt+ArrowRight', [b, a, c]], ['Alt+ArrowRight', [b, c, a]], ['Alt+ArrowLeft', [b, a, c]]] as [string, typeof a[]][]) {
     const s = saved(p);
     await p.keyboard.press(key);
     assert.equal((await s).status(), 200);
-    assert.deepEqual(await frameIds(p), want, key);
+    await order(p, want, key);
     assert.equal(await p.evaluate(() => (document.activeElement as HTMLElement)?.dataset.id), a, 'the moved photo keeps focus');
   }
   await reload(p);
@@ -169,20 +178,23 @@ test('4. Alt+arrows reorder, and the order holds after a reload', async () => {
   noProblems();
 });
 
-test('5. Cover sets the album’s cover', async () => {
+test('5. Cover picks the photo behind the title; until then it is one of the album’s', async () => {
   const p = await page();
   const ids = await frameIds(p);
-  assert.equal(await p.locator('#album-cover').getAttribute('data-id'), ids[0], 'the first photo until one is chosen');
-  await edit(p);
-  const last = p.locator(`.frame[data-id="${ids[2]}"]`);
+  const first = await backdrop(p);
+  assert.ok(ids.includes(first), 'one of its photos');
+  const other = ids.find((id) => id !== first)!;
+  await p.click('#album-cover');
+  const sheet = p.getByRole('dialog', { name: 'Cover' });
+  assert.equal(await sheet.getByRole('radio').count(), 3, 'the album’s own photos');
   const s = saved(p);
-  await last.getByRole('button', { name: 'Cover' }).click();
+  await sheet.locator(`[data-id="${other}"]`).click();
   assert.equal((await s).status(), 200);
-  assert.equal(await last.getByRole('button', { name: 'Cover' }).getAttribute('aria-pressed'), 'true');
-  assert.equal(await p.locator('#album-cover').getAttribute('data-id'), ids[2]);
+  await sheet.waitFor({ state: 'hidden' });
+  await until(async () => (await backdrop(p)) === other, 'behind the title');
   await reload(p);
-  assert.equal(await p.locator('#album-cover').getAttribute('data-id'), ids[2]);
-  assert.equal((await mine())?.cover, ids[2]);
+  assert.equal(await backdrop(p), other);
+  assert.equal((await mine())?.cover, other);
   noProblems();
 });
 
@@ -193,14 +205,14 @@ test('6. the title renames in place; Escape puts it back', async () => {
   await field.fill('Not this');
   await field.press('Escape');
   assert.equal(await field.inputValue(), NAME);
-  assert.equal(await p.locator('h1#album-title').textContent(), NAME);
+  assert.equal(await p.locator('h1#cover-title').textContent(), NAME);
   await field.fill(RENAMED);
   const s = saved(p);
   await field.press('Enter');
   assert.equal((await s).status(), 200);
-  assert.equal(await p.locator('h1#album-title').textContent(), RENAMED);
+  await titleIs(p, RENAMED);
   await reload(p);
-  assert.equal(await p.locator('h1#album-title').textContent(), RENAMED);
+  assert.equal(await p.locator('h1#cover-title').textContent(), RENAMED);
   assert.equal(await p.title(), `${RENAMED} — Colour Archive`);
   assert.equal((await mine())?.slug, slug, 'the slug stays');
   noProblems();
@@ -225,7 +237,8 @@ test('8. the viewer steps 1 → 2 → 3 with the arrows, and Escape closes it', 
   await p.locator('#album-collage .frame').first().click();
   const viewer = p.getByRole('dialog', { name: 'Photograph' });
   await viewer.waitFor();
-  const count = viewer.locator('.lb-count');
+  await p.waitForSelector('#lightbox.show');
+  const count = viewer.locator('#lb-count');
   const img = viewer.locator('.lb-stage img');
   assert.equal(await count.textContent(), '1 / 3');
   assert.equal(await img.getAttribute('src'), fulls[0]);
@@ -237,6 +250,7 @@ test('8. the viewer steps 1 → 2 → 3 with the arrows, and Escape closes it', 
   assert.equal(await img.getAttribute('src'), fulls[2]);
   await p.keyboard.press('ArrowRight');
   assert.equal(await count.textContent(), '3 / 3', 'the last photo is the end');
+  assert.ok(await p.locator('#lb-chapter').isHidden(), 'no chapter to move it to');
   await p.keyboard.press('Escape');
   await viewer.waitFor({ state: 'hidden' });
   noProblems();
@@ -249,8 +263,8 @@ test('9. Remove takes a photo out of the album', async () => {
   const s = saved(p);
   await p.locator(`.frame[data-id="${b}"]`).getByRole('button', { name: 'Remove' }).click();
   assert.equal((await s).status(), 200);
-  assert.deepEqual(await frameIds(p), [a, c]);
-  assert.equal(await p.locator('#album-count').textContent(), '2');
+  await order(p, [a, c]);
+  assert.equal(await p.locator('.cover-kicker').textContent(), '2 photographs');
   await reload(p);
   assert.deepEqual(await frameIds(p), [a, c]);
   assert.deepEqual((await mine())?.photos, [a, c]);
@@ -291,18 +305,18 @@ test('11. the brand menu lists the albums with their counts; New album makes one
   await menu.waitFor();
   assert.equal(await brand.getAttribute('aria-expanded'), 'true');
   const items = (await menu.getByRole('menuitem').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
-  assert.equal(items[0], 'Cover');
+  assert.equal(items[0], 'All photos');
   assert.equal(items.at(-1), 'New album');
   assert.ok(items.includes(`${MENU} 2`), `the album and its count: ${items.join(' | ')}`);
   assert.ok(items.includes(`${EMPTY} 0`), 'empty albums are listed too');
   assert.ok(items.indexOf(`${EMPTY} 0`) < items.indexOf(`${MENU} 2`), 'newest first');
   assert.equal(await menu.getByRole('menuitem', { name: `${MENU} 2`, exact: true }).getAttribute('href'), `/album/${menuSlug}`);
 
-  // The keys: focus starts on Cover, arrows move, End reaches New album,
+  // The keys: focus starts on All photos, arrows move, End reaches New album,
   // Escape closes the menu and hands focus back to the brand.
-  assert.equal(await focusedText(p), 'Cover');
+  assert.equal(await focusedText(p), 'All photos');
   await p.keyboard.press('ArrowDown');
-  assert.notEqual(await focusedText(p), 'Cover');
+  assert.notEqual(await focusedText(p), 'All photos');
   await p.keyboard.press('End');
   assert.equal(await focusedText(p), 'New album');
   await p.keyboard.press('Escape');
@@ -325,7 +339,7 @@ test('11. the brand menu lists the albums with their counts; New album makes one
   await p.keyboard.press('Escape');
   await field.waitFor({ state: 'hidden' });
   assert.equal(await focusedText(p), 'New album');
-  // Enter makes the album and opens its page.
+  // Enter makes the album and opens it.
   await p.keyboard.press('Enter');
   await field.waitFor();
   await field.fill(MADE);
@@ -334,26 +348,41 @@ test('11. the brand menu lists the albums with their counts; New album makes one
   await field.press('Enter');
   assert.equal((await s).status(), 200);
   await there;
-  assert.equal(await p.locator('h1#album-title').textContent(), MADE);
+  await titleIs(p, MADE);
   assert.ok((await albums()).some((a) => a.slug === 'e2e-new' && a.name === MADE));
   noProblems();
 });
 
-test('12. the cover row shows an album with photos, not an empty one, and links to it', async () => {
+test('12. an album opens in place from the menu; Back or the Archive tab leaves it, with every photo still in its chapter', async () => {
   const p = await page('/');
-  const row = p.getByRole('navigation', { name: 'Albums' });
-  await row.waitFor();
-  const card = row.getByRole('link', { name: `${MENU} 2`, exact: true });
-  assert.ok(await card.isVisible());
-  assert.equal(await card.getAttribute('href'), `/album/${menuSlug}`);
-  assert.equal(await row.getByRole('link', { name: EMPTY }).count(), 0, 'no empty album');
-  assert.equal(await row.getByRole('link', { name: MADE }).count(), 0, 'no empty album');
-  const img = card.locator('img');
-  assert.match((await img.getAttribute('srcset')) ?? '', / 640w/);
-  assert.equal(await img.evaluate((i) => getComputedStyle(i).objectFit), 'cover');
-  await card.click();
-  await p.waitForURL(`${ORIGIN}/album/${menuSlug}`);
-  assert.equal(await p.locator('h1#album-title').textContent(), MENU);
+  const chapters = () => p.locator('.archive .frame:visible').evaluateAll((fs) => fs.map((f) => {
+    const { id, chapter } = (f as HTMLElement).dataset;
+    return `${f.closest('.collage')?.id === 'album-collage' ? 'album' : chapter} ${id}`;
+  }).sort().join());
+  const before = await chapters();
+  assert.ok(!before.includes('album'));
+  await p.evaluate(() => { (window as unknown as { same: boolean }).same = true; });
+  assert.equal(await p.locator('.cover a[href^="/album/"]').count(), 0, 'no albums on the home page');
+  const album = async () => {
+    await p.locator('#brand').click();
+    await p.getByRole('menuitem', { name: `${MENU} 2`, exact: true }).click();
+    await titleIs(p, MENU);
+    await until(async () => (await p.locator('.archive .frame:visible').count()) === 2, '2 photos');
+  };
+  const home = async () => {
+    await titleIs(p, 'Colour Archive');
+    await until(async () => (await chapters()) === before, 'every photo is back where it was');
+  };
+  await album();
+  assert.equal(new URL(p.url()).pathname, `/album/${menuSlug}`);
+  await p.goBack();
+  await home();
+  await album();
+  await p.locator('#tabbar a[href="/"]').click();
+  await home();
+  assert.ok(await p.evaluate(() => (window as unknown as { same: boolean }).same), 'the page never reloaded');
+  await reload(p);
+  await home();
   noProblems();
 });
 

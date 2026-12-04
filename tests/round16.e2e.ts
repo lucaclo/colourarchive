@@ -1,7 +1,7 @@
 /**
  * Round 16 (#190–#202): search by date, camera and film; Select; Save; "Not in an
  * album"; albums from a search or a colour, from Add & remove and from ⌘K; their
- * names, order, Undo, slideshow and colours; the cover's photo of the day. Needs
+ * names, order, Undo and slideshow; the home page's cover. Needs
  * the throwaway server; see tests/r13.ts. Cleans up after itself.
  *
  *   E2E_ORIGIN=http://localhost:4440 E2E_DATA=<throwaway data dir> \
@@ -38,7 +38,8 @@ async function page(path: string, size: 'desk' | 'phone' = 'desk'): Promise<Page
   return opened.page;
 }
 const shown = (p: Page) => p.locator('.archive .frame:visible').count();
-const inAlbum = (p: Page) => p.locator('#album-collage .frame').evaluateAll((fs) => fs.map((f) => (f as HTMLElement).dataset.id!));
+const inAlbum = (p: Page) => p.locator('#album-collage .mcol > .frame').evaluateAll((fs) => fs.map((f) => (f as HTMLElement).dataset.id!));
+const shows = (p: Page, want: string[]) => until(async () => (await inAlbum(p)).join() === want.join(), 'the album’s photos, in order');
 /** The top bar slides away on the way down the page; its buttons still work. */
 const press = (p: Page, id: string) => p.locator(id).evaluate((b) => (b as HTMLElement).click());
 async function until(what: () => Promise<boolean>, said: string) {
@@ -238,7 +239,7 @@ test('#194 New album from a colour and from words, with the same photos in the s
   assert.ok(photos.some((x) => x.chapter === name), `the colour’s chapter: ${name}`);
   await p.keyboard.press('Enter');
   await p.waitForURL('**/album/**');
-  assert.deepEqual(await inAlbum(p), want);
+  await shows(p, want);
 
   p = await page('/?q=film');
   await p.locator('#cf-tray-album').waitFor();
@@ -246,7 +247,7 @@ test('#194 New album from a colour and from words, with the same photos in the s
   assert.equal(await p.inputValue('#cf-tray-name'), 'film');
   await p.keyboard.press('Enter');
   await p.waitForURL('**/album/film');
-  assert.equal((await inAlbum(p)).length, photos.filter((x) => x.medium === 'film').length);
+  await until(async () => (await inAlbum(p)).length === photos.filter((x) => x.medium === 'film').length, 'the film photos');
 
   p = await page('/?q=Ricoh+1999');
   await p.getByText('Nothing matches “Ricoh 1999”.').first().waitFor();
@@ -288,7 +289,7 @@ test('#195 a new arrival goes into a new album from its own row', async () => {
   }
 });
 
-// ── The album page: #197–#200 ───────────────────────────────────────────────
+// ── An open album: #197–#199 ───────────────────────────────────────────────
 
 test('#197 Sort by colour; Undo brings the order by hand back; dragging still works', async () => {
   const hand = [30, 2, 17, 9, 25].map((i) => photos[i].id);
@@ -296,29 +297,38 @@ test('#197 Sort by colour; Undo brings the order by hand back; dragging still wo
   const p = await page(`/album/${a.slug}`);
   assert.equal(await p.locator('#album-sort').isVisible(), false);
   await p.click('#album-edit');
-  await p.click('#album-sort');
+  await press(p, '#album-sort');
   await p.getByRole('menuitem', { name: 'Colour' }).click();
   const sorted = [2, 9, 17, 25, 30].map((i) => photos[i].id);
-  assert.deepEqual(await inAlbum(p), sorted);
+  await shows(p, sorted);
   await until(async () => (await albums())[0].photos.join() === sorted.join(), 'saved');
   await p.reload({ waitUntil: 'load' });
-  assert.deepEqual(await inAlbum(p), sorted);
+  await shows(p, sorted);
 
   await post({ op: 'order', slug: a.slug, created: a.created, ids: hand });
   await p.reload({ waitUntil: 'load' });
   await p.waitForTimeout(600);
   await p.click('#album-edit');
-  await p.click('#album-sort');
+  await press(p, '#album-sort');
   await p.getByRole('menuitem', { name: 'Date' }).click();
   await p.getByText('Sorted', { exact: true }).waitFor();
   await p.getByRole('button', { name: 'Undo' }).click();
-  assert.deepEqual(await inAlbum(p), hand);
+  await shows(p, hand);
   await until(async () => (await albums())[0].photos.join() === hand.join(), 'saved');
 
   await p.locator('#album-collage .frame').first().focus();
   await p.keyboard.press('Alt+ArrowRight');
-  assert.deepEqual((await inAlbum(p)).slice(0, 2), [hand[1], hand[0]]);
+  await shows(p, [hand[1], hand[0], ...hand.slice(2)]);
   await until(async () => (await albums())[0].photos[0] === hand[1], 'saved');
+
+  await p.locator('#album-collage').evaluate((el) => el.scrollIntoView());
+  await p.waitForTimeout(400);
+  const [from, to] = await Promise.all(['first', 'last'].map((c) => p.locator(`#album-collage .mcol:${c}-child > .frame`).first().boundingBox()));
+  await p.mouse.move(from!.x + 100, from!.y + 60);
+  await p.mouse.down();
+  await p.mouse.move(to!.x + 100, to!.y + 60, { steps: 12 });
+  await p.mouse.up();
+  await until(async () => (await albums())[0].photos.indexOf(hand[1]) > 0, 'dragged by the mouse');
 });
 
 test('#198 a deleted album comes back as it was, beside one made since under its name', async () => {
@@ -367,7 +377,7 @@ test('#198 a deleted album comes back as it was, beside one made since under its
 test('#199 an album’s slideshow: pause, a move by hand, Escape, and the last photo', async () => {
   const a = await post({ op: 'create', name: 'Coast', photos: ids(0, 3) });
   const p = await page(`/album/${a.slug}`);
-  const at = () => p.textContent('.lb-count');
+  const at = () => p.textContent('#lb-count');
   const playing = () => p.locator('#lightbox.playing').count();
   await p.locator('#album-collage .frame').first().click();
   await p.getByRole('button', { name: 'Play slideshow' }).click();
@@ -391,20 +401,6 @@ test('#199 an album’s slideshow: pause, a move by hand, Escape, and the last p
   await p.locator('#lightbox').waitFor({ state: 'hidden' });
 });
 
-test('#200 the strip has a part for each colour, and follows a removed photo', async () => {
-  const other = photos.findIndex((x) => x.chapter !== photos[0].chapter);
-  const a = await post({ op: 'create', name: 'Coast', photos: [photos[0].id, photos[1].id, photos[other].id] });
-  const p = await page(`/album/${a.slug}`);
-  const parts = () => p.locator('#album-strip > span').evaluateAll((s) => s.map((x) => (x as HTMLElement).style.flexGrow));
-  assert.deepEqual(await parts(), ['2', '1']);
-  await p.click('#album-edit');
-  for (let left = 3; left; left--) {
-    await p.locator('#album-collage .frame').last().getByRole('button', { name: 'Remove' }).click();
-    if (left === 3) assert.deepEqual(await parts(), ['2']);
-  }
-  assert.equal(await p.locator('#album-strip').isVisible(), false, 'none for an empty album');
-});
-
 // ── #201, #202 ──────────────────────────────────────────────────────────────
 
 test('#201 ⌘K opens an album from another page by part of its name, and New album', async () => {
@@ -424,16 +420,32 @@ test('#201 ⌘K opens an album from another page by part of its name, and New al
   }
 });
 
-test('#202 the cover has a photo, another tomorrow, and a tap opens it', async () => {
+test('#202 the home page’s cover is black until a photo is picked; a tap opens it; None takes it away', async () => {
+  const none = () => api.post('/api/cover', { data: { id: null } });
+  await none();
   const p = await page('/');
-  const today = () => p.locator('#cover-photo .photo').evaluate((i) => (i as HTMLImageElement).src.split('/').pop()!.split('-')[0]);
-  const id = await today();
-  assert.ok(photos.some((x) => x.id === id));
-  await p.locator('#cover-photo').click({ position: { x: 200, y: 500 } });
-  await p.locator('#lightbox').waitFor({ state: 'visible' });
-  assert.equal(await p.getAttribute('#lb-img', 'data-id'), id);
-  await p.clock.setFixedTime(new Date(Date.now() + 86_400_000));
-  await p.goto(`${ORIGIN}/`);
-  await p.waitForTimeout(800);
-  assert.notEqual(await today(), id);
+  const cover = p.locator('#cover-photo');
+  const pick = async (n: number) => {
+    await p.click('#album-cover');
+    await p.getByRole('dialog', { name: 'Cover' }).getByRole('radio').nth(n).click();
+  };
+  assert.ok(await cover.isHidden());
+  try {
+    await pick(5); // None is the first
+    await cover.waitFor({ state: 'visible' });
+    await p.reload({ waitUntil: 'load' });
+    await cover.waitFor({ state: 'visible' });
+    await cover.click({ position: { x: 200, y: 500 } });
+    await p.locator('#lightbox').waitFor({ state: 'visible' });
+    assert.equal(await p.getAttribute('#lb-img', 'data-id'), photos[4].id);
+    await p.keyboard.press('Escape');
+    await p.locator('#lightbox').waitFor({ state: 'hidden' });
+    await pick(0);
+    await cover.waitFor({ state: 'hidden' });
+    await p.reload({ waitUntil: 'load' });
+    await p.waitForTimeout(500);
+    assert.ok(await cover.isHidden(), 'black again after a reload');
+  } finally {
+    await none();
+  }
 });

@@ -1,12 +1,13 @@
 // The brand menu (replica/albums/plan.md): the top-left "Colour Archive"
-// opens a menu of Cover, each album, and on the Mac "New album", which turns
-// into a name field in place; Enter makes the album and opens its page.
-// index.astro renders the list. Cover is #to-top, so the page's own script
+// opens a menu of All photos, each album, and on the Mac "New album", which turns
+// into a name field in place; Enter makes the album and opens it (album-open.ts).
+// index.astro renders the list. All photos is #to-top, so the page's own script
 // still scrolls it back to the top; this module only opens, closes and steers
 // the menu. Without the menu (the published copy with no public albums) the
 // brand is a plain #to-top button again and none of this runs.
 
 import { postAlbums, reasonOf, showSaveNote } from './album-api';
+import { openAlbum } from './album-open';
 
 export function startBrandMenu() {
   const btn = document.getElementById('brand') as HTMLButtonElement | null;
@@ -69,7 +70,8 @@ export function startBrandMenu() {
     try {
       const { album } = await postAlbums({ op: 'create', name });
       if (!album) throw new Error('no album in the reply');
-      location.href = `/album/${encodeURIComponent(album.slug)}`;
+      close(true);
+      openAlbum(album);
     } catch (err) {
       console.warn('[albums] not created', err);
       field.readOnly = false;
@@ -89,8 +91,8 @@ export function startBrandMenu() {
     const item = (e.target as Element).closest<HTMLElement>('[role="menuitem"]');
     if (!item) return;
     if (item === newItem) { startNew(); return; }
-    // Cover scrolls to the top (index.astro's #to-top); an album link opens its page.
-    close(item.tagName !== 'A');
+    // All photos scrolls to the top (index.astro's #to-top); an album opens in place.
+    close(true);
   });
   document.addEventListener('click', (e) => {
     if (openNow && !wrap.contains(e.target as Node)) close(false);
