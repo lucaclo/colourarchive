@@ -1,33 +1,41 @@
-// The cover's photograph, a different one each day (#202, lib/photo-of-day.ts). The
-// day is read here, in the browser, so the published site changes by itself. Its
-// blur is already in the page and shows at once; the photo follows after the title.
+// The photograph behind the cover's title: an open album's cover (album-open.ts), or
+// the one picked for the home page (lib/home-cover.ts), if any. A photo's blur is
+// already in the page and shows at once; the photo follows.
 
-import { photoOfDay } from '../photo-of-day';
+const frames = () => [...document.querySelectorAll<HTMLElement>('.archive .frame')];
+let shown: HTMLElement | undefined;
 
-export function startCoverPhoto() {
+export function showCover(id: string | null) {
   const box = document.getElementById('cover-photo');
   if (!box) return;
-  const frames = new Map([...document.querySelectorAll<HTMLElement>('.archive .frame')].map((f) => [f.dataset.id ?? '', f]));
-  const id = photoOfDay([...frames].map(([id, f]) => ({ id, added: new Date(f.dataset.added || 0) })), new Date());
-  const frame = id === null ? undefined : frames.get(id);
+  const frame = frames().find((f) => f.dataset.id === id);
   const blur = frame?.querySelector<HTMLImageElement>('img.ph')?.src;
+  if (frame && frame === shown) return;
+  shown = frame;
+  box.hidden = !frame || !blur;
   if (!frame || !blur) return;
 
   const [ph, photo] = box.querySelectorAll('img');
   ph.src = blur;
+  photo.classList.remove('on');
   box.setAttribute('aria-label', frame.getAttribute('aria-label') ?? '');
-  box.hidden = false;
-  // The viewer opens from the photo's own place in the archive.
-  box.addEventListener('click', () => {
-    if (!document.documentElement.classList.contains('selecting')) frame.click();
-  });
-
   requestAnimationFrame(() => setTimeout(() => {
+    if (frame !== shown) return;
     // It fills the cover, so a wide photo on a tall screen is drawn wider than the screen.
     const ratio = Number(frame.dataset.ratio) || 1;
     photo.sizes = `${Math.ceil(Math.max(box.clientWidth, box.clientHeight / ratio))}px`;
     photo.srcset = frame.dataset.set ?? '';
     photo.src = frame.dataset.full ?? '';
-    photo.decode().then(() => photo.classList.add('on'), () => {}); // the blur stays
+    photo.decode().then(() => { if (frame === shown) photo.classList.add('on'); }, () => {}); // the blur stays
   }));
+}
+
+/** The home page's, as the page has it. */
+export const homeCover = () => document.getElementById('cover-photo')?.dataset.home || null;
+
+export function startCoverPhoto() {
+  // The viewer opens from the photo's own place in the archive.
+  document.getElementById('cover-photo')?.addEventListener('click', () => {
+    if (!document.documentElement.classList.contains('selecting')) shown?.click();
+  });
 }

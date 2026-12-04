@@ -217,13 +217,19 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
 - `Astro.isPrerendered` is true in dev as well as in a build (false only on the Mac app's
   server). Private albums show when `!STATIC && (import.meta.env.DEV || !Astro.isPrerendered)`.
   A plain `npm run build` prerenders, so it must list public albums only too.
-- The brand menu, cover row, "Not in an album" and ⌘K follow album changes without a reload
+- The brand menu, "Not in an album" and ⌘K follow album changes without a reload
   only through the event `lib/ui/album-api.ts` sends (`albums-live.ts` hears it). Change an
   album any other way and they stay as rendered.
 - A deleted album's slug is taken for two minutes (Undo). A test that makes the same name
   again gets `name-2`: clear `deleted` in the throwaway's `.archive/albums.json` first.
 - `Buffer.slice()` is a view, not a copy: blanking a photo's GPS in one changed the original
   bytes too. Copy with `new Uint8Array(part)`.
+- Elements moved out of a parsed document (`albums-live.ts`) can't be found in it afterwards:
+  look in the page. Nothing fails; the open album just doesn't redraw.
+- A browser's own image drag cancels a pointer drag: prevent `dragstart`. Synthetic pointer
+  events don't show it; test with `page.mouse`.
+- On a phone the cover's chapter strip takes taps for 44px below its line. Put anything new
+  under it lower than that, or `npm run a11y` reports target-size.
 - Check privacy after any change to the home page or album pages: a `PUBLIC_STATIC=true`
   build of a throwaway with one private album, then `grep -rl '<private name>' dist` finds
   nothing.

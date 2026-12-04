@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { colourAlbumName, colourShares, notInAlbum, sortAlbum, suggestAlbumName, NAME_MAX } from './album-sets';
+import { colourAlbumName, notInAlbum, sortAlbum, suggestAlbumName, NAME_MAX } from './album-sets';
 
 const aug = { genre: 'landscape', chapter: 'Green', medium: 'digital', captured: '2026-08-16T10:00:00.000Z' };
 
@@ -66,13 +66,6 @@ test('sort by date: oldest first, film and undated after, in the order they had'
 test('sort by date: equal dates keep their order', () => {
   const t = '2026-08-16T10:00:00Z';
   assert.equal(ids(sortAlbum([p('c', 2, t), p('a', 1, t), p('b', 3, t)], 'date')), 'cab');
-});
-
-test('the share of each colour, in the order of the chapters', () => {
-  assert.deepEqual(colourShares([2, 2, 2]), [{ chapter: 2, count: 3 }]);
-  assert.deepEqual(colourShares([5, 0, 5, 3, 0, 0]), [{ chapter: 0, count: 3 }, { chapter: 3, count: 1 }, { chapter: 5, count: 2 }]);
-  assert.deepEqual(colourShares([5, 0, 5]), [{ chapter: 0, count: 1 }, { chapter: 5, count: 2 }], 'after a photo is removed');
-  assert.deepEqual(colourShares([]), []);
 });
 
 test('not in an album: a private one counts, and a photo in two is counted once', () => {

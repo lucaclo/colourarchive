@@ -4,6 +4,13 @@ Settled calls, newest first within each section. Don't re-open one without a rea
 from this session; if you do, say which line and why. Add new ones with the date.
 
 ## Product
+- 2026-12-04 · An album opens in place on the Archive (Luca's feedback): its name takes
+  "Colour Archive"'s place, its photos the chapters', with no chapters in it. Replaces the
+  album's own page; `/album/<slug>` still works as a link. Its cover is the one picked, else
+  one of its photos at random, another each day. Albums never take a photo off the Archive.
+- 2026-12-04 · The home page has no album covers: albums open from the "Colour Archive" menu and
+  ⌘K. Cover picks the photo behind its title; until then it is black. Replaces the photo of the
+  day (#202). The colour strip of #200 went with the album page.
 - 2026-12-03 · Search answers facts first (#190): month, year, camera, lens, film or digital,
   genre and chapter narrow the archive exactly; only words left over go to the picture
   search. A film photo never matches a date or a camera, since its file only knows the
@@ -12,13 +19,9 @@ from this session; if you do, say which line and why. Add new ones with the date
   (#198). Replaces the "Delete?" second press. Its address is kept for two minutes.
 - 2026-12-03 · Save (#192) gives the full-size photo as a JPEG without its place, several as
   a numbered zip; on iPhone and iPad the share sheet. Mac only, like "Not in an album" (#193).
-- 2026-12-03 · The cover shows one of your photographs, another each day (#202), on a week's
-  trial from when it ships. If it isn't wanted after that, it comes out.
 - 2026-12-01 · Albums are hand-picked: you name one and choose its photos (a photo can be in
   several); colour chapters are unchanged. The top-left "Colour Archive" opens a menu:
-  Cover, your albums, New album. The Archive's cover shows a row of album covers under
-  the spectrum (albums with photos only). Each album has its own page `/album/<slug>`
-  (cover, photos in your order, a viewer; Mac: Public, Add picker, Edit). The lightbox's
+  All photos, your albums, New album. The lightbox's
   "Album" tool ticks the open photo into albums. `albums.json` in the data folder,
   git-ignored. Private until switched to Public; the published site has public albums
   only, and with none the brand is the plain scroll-to-top. Plan: `replica/albums/plan.md`.

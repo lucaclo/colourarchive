@@ -1,6 +1,6 @@
 // What the album controls share (replica/albums/plan.md): reading and saving
 // through /api/albums, and the quiet corner note that says a save failed.
-// Used by the album page (album-edit.ts) and the brand menu (albums-menu.ts).
+// Used by an open album (album-edit.ts) and the brand menu (albums-menu.ts).
 
 import type { AlbumView } from '../albums';
 
@@ -27,7 +27,7 @@ export async function postAlbums(body: Record<string, unknown>): Promise<Reply> 
   if (res.status === 409) throw new Conflict(typeof data.error === 'string' ? data.error : 'Changed elsewhere');
   if ((res.status === 400 || res.status === 404) && typeof data.error === 'string') throw new Refused(data.error);
   if (!res.ok || !data.ok) throw new Error(`HTTP ${res.status}`);
-  // The Archive's menu, cover row and "Not in an album" follow (albums-live.ts).
+  // The Archive's menu and "Not in an album" follow (albums-live.ts).
   window.dispatchEvent(new Event(CHANGED));
   return data;
 }
@@ -98,7 +98,7 @@ export function showSaveNote(reason: string, title = 'Couldn’t save') {
   else n.title.removeAttribute('aria-expanded');
   n.el.hidden = false;
 }
-/** A change made away from an album's own page didn't save. */
+/** A change made away from the album itself didn't save. */
 export function albumFailed(err: unknown) {
   if (err instanceof Conflict) showConflictNote();
   else showSaveNote(reasonOf(err), 'Couldn’t save album');

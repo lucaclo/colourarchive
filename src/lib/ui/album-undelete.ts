@@ -1,32 +1,16 @@
 // "Album deleted · Undo" (#198). Delete album takes one press and goes back to the
-// Archive, where Undo puts the album back whole: the server keeps it a couple of
-// minutes (lib/albums.ts).
+// whole Archive, where Undo puts the album back as it was: the server keeps it a couple
+// of minutes (lib/albums.ts).
 
 import { albumFailed, postAlbums } from './album-api';
 import { showUndoBar } from './undo-bar';
 
-const KEY = 'album-deleted';
-
-/** The album just deleted, for the Archive to offer back. */
-export function rememberDeleted(slug: string, created: string) {
-  try { sessionStorage.setItem(KEY, JSON.stringify({ slug, created })); } catch { /* no Undo, then */ }
-}
-
-export function offerUndelete() {
-  let gone: { slug: string; created: string };
-  try {
-    const raw = sessionStorage.getItem(KEY);
-    if (!raw) return;
-    sessionStorage.removeItem(KEY);
-    gone = JSON.parse(raw);
-  } catch {
-    return;
-  }
+export function offerUndelete({ slug, created }: { slug: string; created: string }) {
   const undo = showUndoBar({
     text: 'Album deleted',
     undo() {
       // The brand menu and the cover's row follow by themselves (albums-live.ts).
-      postAlbums({ op: 'restore', ...gone }).catch((err) => {
+      postAlbums({ op: 'restore', slug, created }).catch((err) => {
         console.warn('[albums] not put back', err);
         albumFailed(err);
       });

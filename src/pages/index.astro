@@ -14,7 +14,8 @@ import { shadowHeadroom } from '../lib/match/shadow-headroom';
 import { encodePalette, oklchToHex, searchPalette } from '../lib/colour-search';
 import ColourFilter from '../components/ColourFilter.astro';
 import { inferRolls, frameCaption, type Roll } from '../lib/rolls';
-import { readAlbums, resolveAlbums } from '../lib/albums';
+import { readAlbums, resolveAlbums, viewOf } from '../lib/albums';
+import { readHomeCover } from '../lib/home-cover';
 import { notInAlbum } from '../lib/album-sets';
 import AlbumMenu from '../components/AlbumMenu.astro';
 
@@ -23,6 +24,11 @@ import AlbumMenu from '../components/AlbumMenu.astro';
 // upload page + API stay server-only for local ingest. `astro dev` still renders
 // live, so newly-added photos show without a rebuild.
 export const prerender = true;
+
+interface Props {
+  /** The album this page opens on, by slug: /album/<slug> draws the Archive with it open. */
+  album?: string;
+}
 
 const SITE_TITLE = 'Colour Archive';
 // Every film frame was shot on this camera; its scanner EXIF is meaningless, so
@@ -45,7 +51,7 @@ const hasPhotos = manifest.count > 0;
 const chapterMoveChoices = STATIC ? [] : chapterChoices((await readOverrides()).chapters);
 
 // Albums (replica/albums/plan.md): the brand menu lists them all, newest first,
-// empty ones too; the cover row only those with a photo. Private albums only
+// empty ones too. Private albums only
 // on a page rendered when asked for (dev, the Mac app): anything rendered ahead
 // of time lists public ones alone, since a dist can be dropped onto a host.
 // Astro.isPrerendered is the route's flag, true in dev too, so dev is named on
@@ -58,10 +64,10 @@ const albums = resolveAlbums(everyAlbum.filter((a) => a.public || onRequest), ma
 // they are known: a page rendered when asked for.
 const rankOf = new Map(manifest.chapters.flatMap((c) => c.photos).map((p, i) => [p.id, i] as const));
 const loose = new Set(onRequest && everyAlbum.length ? notInAlbum([...rankOf.keys()], everyAlbum) : []);
-const coverAlbums = albums.filter((a) => a.cover);
-const brandMenu = !STATIC || albums.length > 0;
-/** The width a square crop needs from a photo: the side, times the long edge's share. */
-const squareSizes = (p: { width: number; height: number }, side: number) => `${Math.ceil(side * Math.max(1, p.width / p.height))}px`;
+const brandMenu = hasPhotos && (!STATIC || albums.length > 0);
+const opened = albums.find((a) => a.slug === Astro.props.album);
+const photographs = (n: number) => `${n} photograph${n === 1 ? '' : 's'}`;
+const everything = `${photographs(manifest.count)} · ${manifest.chapters.length} chapter${manifest.chapters.length === 1 ? '' : 's'}`;
 
 const mediumCounts = { film: 0, digital: 0 };
 for (const ch of manifest.chapters) for (const p of ch.photos) mediumCounts[p.medium]++;
@@ -70,18 +76,7 @@ const showMediumToggle = hasPhotos && mediumCounts.film > 0 && mediumCounts.digi
 // Genre dropdown: only offer genres that actually appear, and only when there
 // are at least two to choose between (else there's nothing to filter).
 const genreCounts: Record<string, number> = { street: 0, portrait: 0, landscape: 0, architecture: 0 };
-// Per-medium breakdown too — Film + Portrait can be zero even when Portrait
-// itself isn't, and picking that combination blind used to land on a
-// silently empty archive. The dropdown greys out (never hides — the count
-// itself is useful) whichever genre is empty for the medium already active.
-const genreCountsByMedium = {
-  film: { street: 0, portrait: 0, landscape: 0, architecture: 0 },
-  digital: { street: 0, portrait: 0, landscape: 0, architecture: 0 },
-};
-for (const ch of manifest.chapters) for (const p of ch.photos) if (p.genre) {
-  genreCounts[p.genre]++;
-  genreCountsByMedium[p.medium][p.genre]++;
-}
+for (const ch of manifest.chapters) for (const p of ch.photos) if (p.genre) genreCounts[p.genre]++;
 const presentGenres = GENRES.filter((g) => genreCounts[g] > 0);
 const showGenreDrop = hasPhotos && presentGenres.length >= 2;
 
@@ -220,7 +215,9 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
 }
 ---
 
-<Layout title={SITE_TITLE} accent={initialAccent} tab="archive">
+<Layout title={opened ? `${opened.name} — ${SITE_TITLE}` : SITE_TITLE} accent={initialAccent} tab="archive">
+  {/* Before anything is drawn, so the chapters never show (lib/ui/album-open.ts). */}
+  {opened && <script is:inline>document.documentElement.classList.add('in-album');</script>}
   {/* A persistent 3px reading-progress rail across the very top edge — the
       archive's real chapter colours, dim until you've scrolled into or past
       them. Independent of the side/foot spectrum scrubber (that one jumps to
@@ -240,17 +237,18 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     </div>
   )}
   <header class="topbar" id="topbar">
-    {/* The brand opens the albums (lib/ui/albums-menu.ts). Cover is #to-top,
-        which the script below scrolls back to the top, as the brand did. */}
+    {/* The brand opens the albums (lib/ui/albums-menu.ts). "All photos" is #to-top,
+        which the script below scrolls back to the top, as the brand did. Each
+        album's row carries the album, which album-open.ts opens in place. */}
     <div class="brand-wrap">
       {brandMenu ? (
         <>
           <button type="button" class="brand" id="brand" aria-haspopup="menu" aria-expanded="false" aria-controls="brand-menu">{SITE_TITLE}</button>
           <div class="brand-pop" id="brand-pop" hidden>
             <div class="brand-menu" id="brand-menu" role="menu" aria-labelledby="brand" tabindex="-1">
-              <button type="button" class="bm-item" id="to-top" role="menuitem" tabindex="-1">Cover</button>
+              <button type="button" class="bm-item" id="to-top" role="menuitem" tabindex="-1">All photos</button>
               {albums.map((a) => (
-                <a class="bm-item bm-album" role="menuitem" tabindex="-1" href={`/album/${a.slug}`}>
+                <a class="bm-item bm-album" role="menuitem" tabindex="-1" href={`/album/${a.slug}`} data-slug={a.slug} data-album={JSON.stringify(viewOf(a))}>
                   {a.cover
                     ? <img class="bm-thumb" src={a.cover.derivatives[0]?.avif} alt="" width="28" height="28" loading="lazy" decoding="async" style={`--frame-bg:${oklchCss(a.cover.oklch)}`} />
                     : <span class="bm-thumb" aria-hidden="true" />}
@@ -311,9 +309,6 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
                     role="option"
                     data-genre={g}
                     data-label={GENRE_LABEL[g]}
-                    data-count-all={genreCounts[g]}
-                    data-count-film={genreCountsByMedium.film[g]}
-                    data-count-digital={genreCountsByMedium.digital[g]}
                     aria-selected="false"
                     tabindex="-1"
                   >
@@ -389,10 +384,9 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   </header>
 
   <section class="cover" aria-labelledby="cover-title">
-    <p class="cover-kicker">
-      {hasPhotos ? `${manifest.count} photograph${manifest.count === 1 ? '' : 's'} · ${manifest.chapters.length} chapter${manifest.chapters.length === 1 ? '' : 's'}` : 'In colour'}
-    </p>
-    <h1 id="cover-title">{SITE_TITLE}</h1>
+    <p class="cover-kicker" data-count={hasPhotos ? everything : 'In colour'}>{opened ? photographs(opened.count) : hasPhotos ? everything : 'In colour'}</p>
+    <h1 id="cover-title">{opened?.name ?? SITE_TITLE}</h1>
+    {hasPhotos && !STATIC && <input class="album-name" id="album-name" type="text" maxlength="60" aria-label="Album name" autocomplete="off" spellcheck="false" enterkeyhint="done" hidden />}
     {hasPhotos && (
       <nav class="cover-spectrum" id="cover-spectrum" aria-label="Chapters">
         {manifest.chapters.map((ch, ci) => (
@@ -406,29 +400,19 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
         ))}
       </nav>
     )}
-    {coverAlbums.length > 0 && (
-      <nav class="cover-albums" aria-label="Albums">
-        {coverAlbums.map((a) => (
-          <a class="ca-card" href={`/album/${a.slug}`}>
-            <span class="ca-cover" style={`--frame-bg:${oklchCss(a.cover!.oklch)}`}>
-              <img
-                srcset={a.cover!.derivatives.map((d) => `${d.avif} ${d.width}w`).join(', ')}
-                sizes={`(max-width: 640px) ${squareSizes(a.cover!, 104)}, ${squareSizes(a.cover!, 116)}`}
-                src={a.cover!.derivatives[0]?.avif}
-                width={a.cover!.width}
-                height={a.cover!.height}
-                decoding="async"
-                alt=""
-              />
-            </span>
-            <span class="ca-label"><span class="ca-name">{a.name}</span> <span class="ca-count">{a.count}</span></span>
-          </a>
-        ))}
-      </nav>
+    {/* An open album's controls, on the Mac (lib/ui/album-edit.ts). The home page has Cover alone. */}
+    {hasPhotos && !STATIC && (
+      <div class="album-actions">
+        <label class="album-public"><input type="checkbox" class="switch" id="album-public" /><span>Public</span></label>
+        <button type="button" class="btn btn-ghost" id="album-add" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
+        <button type="button" class="btn btn-ghost" id="album-cover" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="m4.5 16.5 4.5-4.5 3.5 3.5 2.5-2.5 4.5 4.5"/></svg>Cover</button>
+        <button type="button" class="btn btn-ghost" id="album-save"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg><span class="btn-label">Save</span></button>
+        <button type="button" class="btn btn-ghost" id="album-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5l4 4M4.5 19.5l1-4.2L16 4.8a1.4 1.4 0 0 1 2 0l1.2 1.2a1.4 1.4 0 0 1 0 2L8.7 18.5z"/></svg>Edit</button>
+      </div>
     )}
     {hasPhotos && <span class="scroll-hint" aria-hidden="true">↓</span>}
-    {/* Today's photograph, behind all of it (lib/ui/cover-photo.ts). */}
-    {hasPhotos && <button type="button" class="cover-photo" id="cover-photo" hidden><img class="ph" alt="" /><img class="photo" alt="" decoding="async" /></button>}
+    {/* The photo picked for the home page, or the open album's cover, behind all of it (lib/ui/cover-photo.ts). */}
+    {hasPhotos && <button type="button" class="cover-photo" id="cover-photo" data-home={await readHomeCover()} hidden><img class="ph" alt="" /><img class="photo" alt="" decoding="async" /></button>}
     {/* A new archive's first screen. It used to say "Nothing here yet" below
         a full-height cover, where nobody starting out would scroll to find
         it; the first thing to do belongs where the eye already is. */}
@@ -535,7 +519,6 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
                       data-id={p.id}
                       data-rank={rankOf.get(p.id)}
                       data-loose={loose.has(p.id) ? '' : undefined}
-                      data-added={p.addedAt}
                       data-chapter={ch.name}
                       data-key={ch.key}
                       data-roll={roll ? String(roll.number) : undefined}
@@ -581,12 +564,14 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
             </>
           );
         })}
+        {/* An open album's photos move here out of their chapters, in the album's order. */}
+        <div class="collage album-collage" id="album-collage" data-ids={opened?.photos.map((p) => p.id).join(' ')}></div>
       </main>
 
       <!-- Outside <main>: .archive becomes a grid in the pinch-to-zoom overview,
            and a footer inside it would be dealt a cell in the colour wall. -->
       <footer class="colophon">
-        <p>{manifest.count} photographs · {manifest.chapters.length} chapters</p>
+        <p data-count={everything}>{opened ? photographs(opened.count) : everything}</p>
       </footer>
 
       <aside class="meta" id="meta" aria-live="polite" hidden>
@@ -854,6 +839,27 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
         <button type="button" class="btn btn-ghost" id="select-cancel">Cancel</button>
       </div>
       <AlbumMenu id="sel-albums" prefix="sel" class="sel-albums" />
+    </section>
+  )}
+  {/* Editing an album: the same bar, and the sheet Add and Cover pick from (lib/ui/album-edit.ts). */}
+  {hasPhotos && !STATIC && (
+    <section aria-label="Album">
+      <div class="select-bar" id="album-bar" role="toolbar" aria-label="Edit album" hidden>
+        <button type="button" class="btn btn-ghost album-delete" id="album-delete">Delete album</button>
+        <button type="button" class="btn btn-ghost" id="album-sort" aria-haspopup="menu" aria-expanded="false" aria-controls="album-sort-menu">Sort</button>
+        <button type="button" class="btn btn-primary" id="album-done">Done</button>
+      </div>
+      <div class="lb-chapters sel-albums album-sort" id="album-sort-menu" role="menu" aria-label="Sort" hidden>
+        <button type="button" class="lbc-opt" role="menuitem" tabindex="-1" data-sort="colour"><span class="lbc-name">Colour</span></button>
+        <button type="button" class="lbc-opt" role="menuitem" tabindex="-1" data-sort="date"><span class="lbc-name">Date</span></button>
+      </div>
+      <div class="album-picker" id="album-picker" role="dialog" aria-modal="true" data-modal hidden>
+        <div class="pk-bar">
+          <button type="button" class="btn btn-ghost btn-icon" id="pk-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
+          <button type="button" class="btn btn-primary pk-add" id="pk-add" disabled>Add</button>
+        </div>
+        <div id="pk-body"></div>
+      </div>
     </section>
   )}
 </Layout>
@@ -1183,10 +1189,16 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   // --- Track the frame nearest the viewport centre (reliable in a masonry);
   //     drive the ambient background wash from it. Also used by `i` and `f`. --
   let current = null;
+  const frameEls = Array.from(document.querySelectorAll('.frame'));
+  // The open album's photos, in its order; null is the whole archive, by chapter.
+  // lib/ui/album-open.ts opens and closes one, through the `album` event below.
+  const albumEl = document.getElementById('album-collage');
+  const framesOf = (ids) => ids && ids.flatMap((id) => frameEls.find((f) => f.dataset.id === id) ?? []);
+  let album = framesOf(albumEl?.dataset.ids?.split(' ') ?? null);
   const specSegs = Array.from(document.querySelectorAll('#spectrum .spectrum-seg'));
   const prSegs = Array.from(document.querySelectorAll('#progress-rail .pr-seg'));
   const setAmbient = (f) => {
-    if (!f) return;
+    if (!f || album) return;   // an album has no chapters to take its colour from
     if (f.dataset.wash) document.body.style.backgroundColor = f.dataset.wash;
     // --accent is a fixed-lightness tint of the chapter's own hue (not the dark
     // wash colour above) — legible mixed into --fg/--hair at low percentage
@@ -1201,7 +1213,6 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     const ciNum = Number(ci);
     for (const s of prSegs) s.classList.toggle('passed', Number(s.dataset.ci) <= ciNum);
   };
-  const frameEls = Array.from(document.querySelectorAll('.frame'));
   // Frames currently passing the filter. Kept as a list rather than testing
   // `offsetParent === null` per frame per tick: that property read forces a
   // style+layout flush, so the old loop could trigger one per photo, per frame.
@@ -1283,7 +1294,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   // ======================================================================
   //  Aspect-balanced masonry — contiguous-run columns (preserves gradient)
   // ======================================================================
-  const collageEls = Array.from(document.querySelectorAll('.collage'));
+  const collageEls = Array.from(document.querySelectorAll('.collage:not(.album-collage)'));
 
   // Filter state lives here (above the layout) so the masonry can repack around
   // it: when a genre/medium is chosen, only the passing frames get columns, so
@@ -1371,8 +1382,13 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   let lastK = 0;
   const layoutAll = () => {
     lastK = colCount();
-    for (const c of collageEls) layoutCollage(c, lastK);
-    trackable = frameEls.filter(frameShown);   // recomputed once, not per scroll
+    for (const c of collageEls) layoutCollage(c, lastK);   // an album's photos too, back from the last one
+    if (albumEl) {
+      albumEl._frames = album ?? [];
+      albumEl.replaceChildren();
+      layoutCollage(albumEl, lastK);
+    }
+    trackable = (album ?? frameEls).filter(frameShown);   // recomputed once, not per scroll
     trackableSet = new Set(trackable);
     // The visible set is unchanged by a repack, but which of it is *trackable*
     // is not, so the current frame may no longer be one — re-pick now instead of
@@ -1439,7 +1455,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     body.innerHTML = '';
     for (const [key, label] of FIELDS) {
       const v = f.dataset[key];
-      if (!v) continue;
+      if (!v || (album && key === 'chapter')) continue;
       const dt = document.createElement('dt'); dt.textContent = label;
       const dd = document.createElement('dd');
       if (key === 'location') {
@@ -1459,7 +1475,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     }
   };
   addEventListener('keydown', (e) => {
-    if (e.key !== 'i' || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key !== 'i' || e.metaKey || e.ctrlKey || e.altKey || e.target.matches?.('input, textarea, select')) return;
     const lbEl = document.getElementById('lightbox');
     if (lbEl && !lbEl.hidden) return; // lightbox handles its own `i`
     if (!panel) return;
@@ -1646,7 +1662,9 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   // ======================================================================
   //  Immersive single-photo view (lightbox)
   // ======================================================================
-  const frames = Array.from(document.querySelectorAll('.frame'));
+  // In the order they're stepped through: an open album's first, in its own.
+  const inOrder = () => (album ? [...album, ...frameEls.filter((f) => !album.includes(f))] : frameEls);
+  let frames = inOrder();
   const frameName = (f) => f.getAttribute('aria-label') || 'Photograph';
   const lb = document.getElementById('lightbox');
   const lbImg = document.getElementById('lb-img');
@@ -1693,7 +1711,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     // 8/16/2026), and a bare ISO number gets its name.
     const d = f.dataset;
     const bits = [
-      d.chapter,
+      !album && d.chapter,
       d.captured && new Date(d.captured).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
       d.camera, d.lens, d.focal, d.aperture, d.shutter,
       d.iso && `ISO ${d.iso}`,
@@ -2308,7 +2326,11 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     playBtn?.setAttribute('aria-pressed', 'true');
     playBtn?.setAttribute('aria-label', 'Pause slideshow');
     playBtn?.setAttribute('title', 'Pause slideshow');
-    slideTimer = setInterval(nextVisibleWrap, 4000);
+    slideTimer = setInterval(() => {
+      nextVisibleWrap();
+      // An album ends at its last photo (#199).
+      if (album && !frames.slice(lbIndex + 1).some(visibleFrame)) stopSlideshow();
+    }, 4000);
   }
   // Details and the slideshow, reachable without a keyboard.
   const infoBtn = document.getElementById('lb-info');
@@ -2919,7 +2941,8 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       return;
     }
 
-    // Archive view.
+    // Archive view. An album has no chapters to jump between: the keys scroll it.
+    if (album && (e.key !== 'f' || overlayOpen())) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); jumpChapter(1); }
     else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); jumpChapter(-1); }
     else if (e.key === 'f') { e.preventDefault(); if (current) openLightbox(current, true); }
@@ -3093,7 +3116,6 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   // ======================================================================
   const archiveEl = document.querySelector('.archive');
   const viewToggle = document.getElementById('view-toggle');
-  const collages = Array.from(document.querySelectorAll('.collage'));
   // view / genre / frameShown are declared above the layout code so the masonry
   // can repack around the active filter.
   const countVisible = (collage) =>
@@ -3123,13 +3145,50 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       ? `Nothing matches ${parts.join(' · ')}.`
       : 'Nothing here yet.';
   }
-  archiveEmptyClear?.addEventListener('click', () => relayout(() => {
+  function clearFilters() {
+    colourIds = null;
+    colourLabel = '';
     applyView('all');
     applyGenre('all', 'All genres');
     if (loose) applyLoose(false);
     if (searchInput) { searchInput.value = ''; runSearch(''); }
     window.dispatchEvent(new Event('colourfilter:reset'));
-  }));
+  }
+  archiveEmptyClear?.addEventListener('click', () => relayout(clearFilters));
+
+  // ---- An album, in place of the chapters (lib/ui/album-open.ts) ------------
+  // `top` comes with one opening or closing: where on the page to be, and no
+  // filters left on from before. Without it, the open album has changed.
+  const showAlbum = ({ ids, draw, top }) => {
+    const focused = document.activeElement;
+    album = framesOf(ids);
+    frames = inOrder();
+    draw();
+    if (lbChapterBtn) lbChapterBtn.hidden = Boolean(album);
+    if (top === undefined) { layoutAll(); refreshEmpties(); }
+    else {
+      document.body.style.backgroundColor = '';
+      setZoom(1);
+      clearFilters();
+      window.scrollTo(0, top);
+      lastY = top;
+      setBarsAway(false);
+    }
+    updateGenreMenuCounts();
+    if (focused !== document.activeElement && focused?.isConnected) focused.focus();   // it was moved
+  };
+  addEventListener('album', ({ detail }) => {
+    if (detail.top !== undefined) morph(() => showAlbum(detail));
+    // An open photo keeps its place among the others until it closes.
+    else if (lbOpen()) afterPhoto = () => showAlbum(detail);
+    else relayout(() => showAlbum(detail));
+  });
+  let afterPhoto = null;
+  new MutationObserver(() => {
+    if (!afterPhoto || !lb.hidden) return;
+    relayout(afterPhoto);
+    afterPhoto = null;
+  }).observe(lb, { attributes: true, attributeFilter: ['hidden'] });
   // The colour filter is a module (it imports the ranking), this script is
   // inline, so the ids arrive as an event rather than a function call.
   window.addEventListener('colourfilter', (e) => {
@@ -3338,7 +3397,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
 
   function refreshEmpties() {
     let anyVisible = false;
-    collages.forEach((c, i) => {
+    collageEls.forEach((c, i) => {
       const has = countVisible(c) > 0;
       anyVisible = anyVisible || has;
       c.style.display = has ? '' : 'none';
@@ -3347,6 +3406,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       const seg = document.querySelector(`.spectrum-seg[data-jump="${i}"]`);
       if (seg) seg.style.display = has ? '' : 'none';
     });
+    if (album) anyVisible = !album.length || album.some(frameShown);
     if (archiveEmpty) {
       archiveEmpty.hidden = anyVisible;
       if (!anyVisible) updateArchiveEmptyMessage();
@@ -3390,16 +3450,10 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   });
   addEventListener('albums:loose', () => {
     if (!loose) return;
-    // An open photo keeps its place among the others until it closes.
-    if (lbOpen()) looseStale = true;
-    else relayout(() => { layoutAll(); refreshEmpties(); });
+    const again = () => { layoutAll(); refreshEmpties(); };
+    if (lbOpen()) afterPhoto = again;
+    else relayout(again);
   });
-  let looseStale = false;
-  new MutationObserver(() => {
-    if (!looseStale || !lb.hidden) return;
-    looseStale = false;
-    relayout(() => { layoutAll(); refreshEmpties(); });
-  }).observe(lb, { attributes: true, attributeFilter: ['hidden'] });
 
   // ---- Genre dropdown ---------------------------------------------------
   const genreDrop = document.getElementById('genre-drop');
@@ -3419,14 +3473,11 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     if (tray) tray.style.translate = '';
   };
   // How many photos each genre actually has under the medium filter already
-  // active — filled in from the data-count-* attributes each <li> carries
-  // (computed server-side in the frontmatter). Runs once at load and again
-  // whenever the medium toggle changes; picking a genre never recomputes it,
-  // since the medium is the only thing that shifts these counts.
+  // active, in the open album or the whole archive. Runs at load and whenever
+  // either changes; picking a genre never shifts these counts.
   function updateGenreMenuCounts() {
-    const key = view === 'film' ? 'countFilm' : view === 'digital' ? 'countDigital' : 'countAll';
     genreMenu?.querySelectorAll('[data-genre]:not([data-genre="all"])').forEach((li) => {
-      const n = Number(li.dataset[key] ?? 0);
+      const n = (album ?? frameEls).filter((f) => f.dataset.genre === li.dataset.genre && (view === 'all' || f.dataset.medium === view)).length;
       const countEl = li.querySelector('[data-genre-count]');
       if (countEl) countEl.textContent = String(n);
       li.classList.toggle('genre-empty', n === 0);
@@ -3562,7 +3613,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   const POS_KEY = 'ca-pos';
   let saveTimer = 0;
   function savePos() {
-    try { sessionStorage.setItem(POS_KEY, JSON.stringify({ y: window.scrollY, view })); } catch (err) {}
+    try { sessionStorage.setItem(POS_KEY, JSON.stringify({ y: window.scrollY, view, at: location.pathname })); } catch (err) {}
   }
   scrollTasks.push(() => {
     clearTimeout(saveTimer);
@@ -3579,7 +3630,8 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     try {
       const raw = sessionStorage.getItem(POS_KEY);
       if (!raw) return;
-      const { y, view: sv } = JSON.parse(raw);
+      const { y, view: sv, at } = JSON.parse(raw);
+      if (at !== location.pathname) return;
       if (sv && sv !== 'all' && viewToggle) applyView(sv);
       if (typeof y === 'number' && y > 0) requestAnimationFrame(() => window.scrollTo(0, y));
     } catch (err) {}
@@ -3588,6 +3640,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   // --- Apply deep-linked state from the URL (shareable) -------------------
   (function initFromUrl() {
     const params = new URLSearchParams(location.search);
+    if (album && lbChapterBtn) lbChapterBtn.hidden = true;
     const v = params.get('view');
     if ((v === 'film' || v === 'digital') && viewToggle) applyView(v);
     const m = location.hash.match(/photo=([a-f0-9]+)/i);
@@ -3702,15 +3755,17 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   // Albums (replica/albums/plan.md): the brand menu, and the lightbox's Album
   // tool on the Mac. Both find nothing to start on where they aren't rendered.
   import { startCoverPhoto } from '../lib/ui/cover-photo';
+  import { startAlbums } from '../lib/ui/album-open';
   import { startBrandMenu } from '../lib/ui/albums-menu';
   import { startLightboxAlbums } from '../lib/ui/album-lightbox';
   startCoverPhoto();
+  startAlbums();
   startBrandMenu();
   startLightboxAlbums();
   // The rest is the Mac's alone, so the published page never loads it.
   if (document.getElementById('select-btn')) {
     void import('../lib/ui/albums-live').then((m) => m.startAlbumsLive());
-    void import('../lib/ui/album-undelete').then((m) => m.offerUndelete());
+    void import('../lib/ui/album-edit').then((m) => m.startAlbumEdit());
     void import('../lib/ui/select-photos').then((m) => m.startSelect());
     void import('../lib/ui/album-tray').then((m) => m.startTrayAlbum());
     void import('../lib/ui/save-photos').then(({ startSave }) => {

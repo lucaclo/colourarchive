@@ -1163,8 +1163,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 .genre-menu li:hover { background: var(--fill-hover); }
 .genre-menu li[aria-selected='true'] { background: var(--fill); font-weight: 600; }
 /* How many photos this genre actually has under the medium filter already
-   active — filled in by updateGenreMenuCounts() in the inline script below,
-   from the data-count-* attributes each <li> carries. Real numbers, the same
+   active — filled in by updateGenreMenuCounts (index.astro). Real numbers, the same
    idiom the spectrum tooltips and Insights already use, so a combination
    that would land on an empty archive (e.g. Film + Portrait) is visible
    before it's picked, not just explained after. */
@@ -2444,18 +2443,41 @@ html.mm-open, html.mm-open body { overflow: hidden; }
 }
 
 /* ---- Albums -----------------------------------------------------------------
-   The album page's pieces built at runtime (src/lib/ui/album-viewer.ts and
-   album-edit.ts), so they live here rather than in the page's scoped style.
-   The viewer is the Archive lightbox's own classes; only what differs is here. */
-.album-viewer .lb-stage img { cursor: default; }
-.album-viewer .lb-nav[aria-disabled='true'] { opacity: 0.35; cursor: default; }
+   An album opens on the Archive itself (src/lib/ui/album-open.ts): the cover takes
+   its name and photo, and its photos stand where the colour chapters were. */
+.in-album :is(.cover-spectrum, .spectrum, .progress-rail) { display: none; }
+.empty-album .scroll-hint { display: none; }
+.in-album .archive > :not(.album-collage, .archive-empty) { display: none !important; }
+html:not(.in-album) :is(.album-collage, .album-actions > :not(#album-cover)) { display: none; }
+.in-album .cover h1 { max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; }
 
-/* Edit mode: Cover and Remove on each photo, and a photo lifted to drag. */
-.album-tools {
-  position: absolute; z-index: 2; left: 6px; right: 6px; bottom: 6px;
-  display: flex; flex-wrap: wrap; gap: 6px; line-height: 1;
+/* Its controls, on the Mac, under its name. The home page has Cover. */
+.album-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-1); }
+.album-actions .btn[hidden], .select-bar .btn[hidden] { display: none; }
+/* Clear of the chapter strip, whose segments take a thumb 44px down from the line. */
+@media (pointer: coarse) { html:not(.in-album) .album-actions { margin-top: 24px; } }
+.album-public {
+  display: inline-flex; align-items: center; gap: 0.5rem; min-height: var(--hit); padding: 0 0.6rem; cursor: pointer;
+  font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500; color: var(--secondary);
 }
+.album-public:hover { color: var(--fg); }
+
+/* Editing: the name is a field, each photo has Remove and can be lifted to drag, and
+   Select's bar stands in the tab bar's place. */
+.editing-album .album-actions { visibility: hidden; }
+.editing-album .tabbar { visibility: hidden; opacity: 0; }
+.album-delete { color: #f0a49a; }
+/* By id: the touch rule for every input (16px floor) would shrink it. */
+#album-name {
+  width: min(100%, 60rem); margin: -0.11em 0; padding: 0 0.2em; border: 0; border-radius: var(--r-sm); text-align: center;
+  font-family: var(--font-display); font-style: var(--title-style); font-weight: 600; font-variation-settings: 'opsz' 144;
+  font-size: var(--cover-title-size); line-height: 1.2; letter-spacing: var(--title-tracking); color: var(--fg); background: rgb(255 255 255 / 0.14);
+}
+#album-name:focus { outline: 2px solid var(--fg); outline-offset: 2px; }
+#album-name[hidden] { display: none; }
+@media (max-width: 640px) { #album-name { font-size: clamp(2.6rem, 15vw, 4.2rem); } }
 .album-tool {
+  position: absolute; z-index: 2; left: 6px; bottom: 6px;
   appearance: none; cursor: pointer; min-height: var(--hit); padding: 0 0.9rem; border-radius: var(--r-pill);
   font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500; color: var(--fg);
   background: color-mix(in oklab, #000 58%, transparent); border: 1px solid var(--glass-edge);
@@ -2463,13 +2485,12 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .album-tool:hover { background: color-mix(in oklab, #000 72%, transparent); }
-.album-tool[aria-pressed='true'] { background: var(--fg); color: var(--bg); border-color: transparent; }
 .album-tool:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
-.is-editing .frame { cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.is-editing .frame img.photo { transform: none; }
+.editing-album .album-collage .frame { cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.editing-album .album-collage .frame img.photo { transform: none; }
 .frame.is-dragging { opacity: 0.45; cursor: grabbing; outline: 2px solid var(--fg); outline-offset: -2px; }
 
-/* Add: the archive's photos by chapter, a tap to tick each. */
+/* Add: the archive's photos by chapter, a tap to tick each. Cover: the album's own. */
 .album-picker {
   position: fixed; inset: 0; z-index: 90; overflow-y: auto; overscroll-behavior: contain;
   background: var(--bg); padding: 0 var(--page-pad) calc(env(safe-area-inset-bottom, 0px) + var(--sp-7));
@@ -2485,6 +2506,8 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
 .pk-add { min-width: 5.5rem; }
+.pk-add[hidden] { display: none; }
+#pk-body > .pk-grid { max-width: var(--page-max); margin: var(--sp-5) auto 0; }
 .pk-chapter { max-width: var(--page-max); margin: var(--sp-5) auto 0; }
 .pk-head {
   margin: 0 0 var(--sp-2); font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 600;
@@ -2495,6 +2518,7 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   position: relative; display: block; appearance: none; margin: 0; padding: 0; border: 0; border-radius: 0;
   aspect-ratio: 1; overflow: hidden; cursor: pointer; background: var(--frame-bg, var(--fill));
 }
+.pk-none { display: grid; place-items: center; background: var(--bg); color: var(--fg); font-family: var(--font-ui); font-size: var(--t-footnote); }
 .pk-item img { display: block; width: 100%; height: 100%; object-fit: cover; transition: opacity var(--dur-fast) var(--ease); }
 .pk-item::after {
   content: ''; position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%;
@@ -2548,7 +2572,7 @@ html.mm-open, html.mm-open body { overflow: hidden; }
 .album-note-do:hover { background: var(--fill-hover); }
 .album-note-title[hidden], .album-note-text[hidden], .album-note-do[hidden] { display: none; }
 
-/* The brand menu (index.astro, lib/ui/albums-menu.ts): Cover, each album with
+/* The brand menu (index.astro, lib/ui/albums-menu.ts): All photos, each album with
    a square thumb and its count, then New album on the Mac. It drops from the
    brand in the Genres menu's glass. */
 .brand-wrap { position: relative; display: flex; align-items: center; }
@@ -2596,52 +2620,6 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   .topbar .tb-actions { top: calc(env(safe-area-inset-top, 0px) + 0.7rem + var(--hit) + 0.5rem); z-index: 60; }
   .topbar:not(.hidden) .brand-wrap > * { pointer-events: auto; }
   .topbar .brand { font-size: 1.15rem; padding-left: 0.3rem; }
-}
-
-/* The cover row (index.astro): one square card per album with a photo, under
-   the spectrum. It wraps in the cover's column on a desk and slides sideways,
-   snapping, on a phone. */
-.cover-albums {
-  display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-4) var(--sp-3);
-  width: min(90vw, 34rem); margin: 0.9rem 0 0; animation-delay: 190ms;
-}
-/* Room below for the scroll hint, which sits at the cover's foot: a row that
-   wraps onto a third line would otherwise run into it. */
-@media (min-width: 641px) {
-  .cover-albums { margin-bottom: max(0px, calc(var(--tabbar-space) + 1.5vh + 6rem - 12vh)); }
-}
-.ca-card {
-  flex: 0 0 7.25rem; display: grid; gap: 0.5rem; min-width: 0;
-  color: var(--fg); text-decoration: none; border-radius: var(--r-xs);
-}
-.ca-cover {
-  display: block; aspect-ratio: 1; overflow: hidden; border-radius: var(--r-xs);
-  background: var(--frame-bg, var(--fill));
-}
-.ca-cover img {
-  display: block; width: 100%; height: 100%; object-fit: cover;
-  transition: transform 420ms var(--ease), filter 200ms var(--ease);
-}
-.ca-card:hover .ca-cover img { transform: scale(1.04); filter: brightness(1.06); }
-.ca-card:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: 4px; }
-.ca-label {
-  display: flex; justify-content: center; align-items: baseline; gap: 0.35rem; min-width: 0;
-  font-family: var(--font-ui); font-size: var(--t-footnote); line-height: 1.3;
-}
-.ca-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ca-count { flex: none; font-family: var(--font-data); font-size: var(--t-caption); color: var(--muted); }
-@media (prefers-reduced-motion: reduce) { .ca-cover img { transition: none; } .ca-card:hover .ca-cover img { transform: none; } }
-@media (max-width: 640px) {
-  /* Edge to edge; centred while it fits, from the left once it scrolls. */
-  .cover-albums {
-    flex-wrap: nowrap; justify-content: flex-start; width: 100vw; margin-top: 0.4rem;
-    overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory;
-    padding: 0.25rem var(--edge) 0.5rem; scroll-padding-inline: var(--edge); scrollbar-width: none;
-  }
-  .cover-albums::-webkit-scrollbar { display: none; }
-  .cover-albums > :first-child { margin-left: auto; }
-  .cover-albums > :last-child { margin-right: auto; }
-  .ca-card { flex-basis: 6.5rem; scroll-snap-align: start; }
 }
 
 /* Chapter menu in the lightbox (#105), and the Album and Sort menus (Albums). Same clear-glass scrim as the
@@ -2747,7 +2725,7 @@ html.selecting .archive .frame { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .btn[aria-busy='true'], .lb-tool[aria-busy='true'] { animation: none; opacity: 0.5; } }
 .btn.is-ready svg { display: none; }
 
-/* The cover's photograph, a different one each day (lib/ui/cover-photo.ts), under
+/* The cover's photograph, the open album's or the home page's (lib/ui/cover-photo.ts), under
    a scrim that keeps the words on it at 4.5:1 over pure white. The quieter greys
    would need a darker one, so on a photo every word is the same colour. */
 .cover > .cover-photo {
