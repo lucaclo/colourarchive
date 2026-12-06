@@ -153,15 +153,12 @@ function dropViewerVideo() {
   lbPlaying = false;
 }
 
-/** How wide the viewer will show this photo: its aspect in the stage's limits
- *  (the arithmetic index.astro's viewerRect does), measured before the new
- *  photo has loaded and taken its box. */
+/** How wide the viewer will show this photo: fitted in its stage, known before
+ *  the new photo has loaded. */
 function viewerWidth(frame: HTMLElement, img: HTMLImageElement): number {
   const ratio = Number(frame.dataset.ratio); // height / width
-  const cs = getComputedStyle(img);
-  const maxW = parseFloat(cs.maxWidth) || innerWidth;
-  const maxH = parseFloat(cs.maxHeight) || innerHeight;
-  return ratio > 0 ? Math.min(maxW, maxH / ratio) : img.offsetWidth || innerWidth;
+  const stage = img.parentElement;
+  return ratio > 0 && stage?.clientWidth ? Math.min(stage.clientWidth, stage.clientHeight / ratio) : img.offsetWidth || innerWidth;
 }
 
 /** Over the photo's own layout box, with its transform, so a swipe moves both. */
@@ -171,7 +168,6 @@ function place(v: HTMLVideoElement, img: HTMLImageElement) {
   v.style.width = `${img.offsetWidth}px`;
   v.style.height = `${img.offsetHeight}px`;
   v.style.transform = img.style.transform;
-  v.style.transition = img.style.transition;
 }
 
 function showViewerVideo() {

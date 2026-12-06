@@ -192,6 +192,25 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
 - Don't put a secret in the server's `process.env`: Match's `sips` and `dcraw_emu` run by
   `execFile` with no `env`, so they inherit it and `ps eww` shows it. The Mac app's notes
   key sits in a `Symbol.for('colour-archive.notes-key')` slot (`desktop/server.mjs`).
+
+## The photo viewer (`lib/ui/photo-view.ts`)
+- An animation with `fill: both` or `forwards` keeps hold of `transform` after it ends, and
+  inline styles lose to it. `lbPopIn` did: a photo opened from its link couldn't be zoomed.
+  Animate `scale` or `translate` instead, and fill `backwards`.
+- A photo scaled by a transform is about a fifth softer than its file at 100%, and one left on a
+  layer of its own (`will-change`) is softer even when it just fits. So it has `will-change` only
+  while it moves, and once still and zoomed it is laid out at its exact size (`crisp()`).
+  Take the shape from the photo's own width and height: `data-ratio` is rounded.
+- An `<img>` given a new `src` goes on showing the old picture until the new one has loaded.
+  The copy already on screen stands in as its background (`standIn()`), and `.lb-wait` moves
+  the old picture far off (`-100000px`: a full-size file was wider than `-300vw`).
+- A trackpad and a mouse wheel send the same event. The trackpad's has
+  `wheelDeltaY === -3 * deltaY` (`wheelKind()`), and goes on sending after the fingers lift.
+- Every press stops the photo where it is (`take()`). Each way out of `letGo()` has to send
+  it on again, or it stays half zoomed.
+- `features.e2e` F06-H1 fails about one run in four with "Transition was skipped": its download
+  is a page navigation that never arrives. Older than Round 17.
+
 ## Moving photos (ffmpeg, video)
 - Safari and iOS won't play a video served without byte ranges. `desktop/server.mjs`
   answers ranges for `/img/*` (`desktop/range.mjs`), and `public/sw.js` leaves `.mp4` to

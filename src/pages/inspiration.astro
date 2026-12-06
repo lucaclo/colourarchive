@@ -492,8 +492,9 @@ const accent = manifest.chapters[0]
   </div>
 
   <div class="insp-lb" id="lb" hidden data-modal role="dialog" aria-modal="true" aria-label="Picture">
+    <span class="lb-room" id="lb-room" aria-hidden="true"></span>
     <button class="lb-close" id="lb-close" aria-label="Close">×</button>
-    <img id="lb-img" alt="" />
+    <div class="insp-stage" id="lb-stage"><img id="lb-img" alt="" /></div>
     <div class="lb-src" id="lb-src"></div>
     <button type="button" class="lb-more" id="lb-more" hidden></button>
     <div class="lb-light" id="lb-light" hidden></div>
@@ -740,15 +741,15 @@ const accent = manifest.chapters[0]
      trigger) since none of the three are anchored to one particular button. */
   .insp-lb, .sim, .mx { opacity: 0; transition: opacity 220ms var(--ease); }
   .insp-lb.show, .sim.show, .mx.show { opacity: 1; }
-  .insp-lb :is(img, .lb-src), .sim-left, .sim-right, .mx-head, .mx-body {
+  .insp-lb :is(.insp-stage, .lb-src), .sim-left, .sim-right, .mx-head, .mx-body {
     transition: transform 220ms var(--ease);
     transform: scale(0.97);
   }
-  .insp-lb.show :is(img, .lb-src), .sim.show .sim-left, .sim.show .sim-right,
+  .insp-lb.show :is(.insp-stage, .lb-src), .sim.show .sim-left, .sim.show .sim-right,
   .mx.show .mx-head, .mx.show .mx-body { transform: none; }
   @media (prefers-reduced-motion: reduce) {
     .insp-lb, .sim, .mx { transition: opacity 120ms linear; }
-    .insp-lb :is(img, .lb-src), .sim-left, .sim-right, .mx-head, .mx-body { transition: none; transform: none; }
+    .insp-lb :is(.insp-stage, .lb-src), .sim-left, .sim-right, .mx-head, .mx-body { transition: none; transform: none; }
   }
 
   /* Press feedback itself is app-wide now (src/lib/ui/press.ts); these
@@ -763,11 +764,27 @@ const accent = manifest.chapters[0]
     .mx-stop, .mx-tabs button, button.mx-cw, .mx-actions button, #mx-close, #addurl,
     .group-tray-find, .group-tray-clear, .mx-curve-btn { transition: none; }
   }
-  .insp-lb { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 1rem; background: color-mix(in oklab, var(--bg) 96%, #000); }
+  .insp-lb {
+    position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 1rem;
+    padding: calc(env(safe-area-inset-top, 0px) + 1.5rem + var(--hit)) 0 calc(env(safe-area-inset-bottom, 0px) + 1.4rem);
+    touch-action: none; overscroll-behavior: contain;
+  }
   .insp-lb[hidden] { display: none; }
-  .insp-lb img { max-width: 92vw; max-height: 82vh; object-fit: contain; }
-  /* Room for "shoot this light" underneath when it has something to say. */
-  .insp-lb:has(.lb-light:not([hidden])) img { max-height: 68vh; }
+  .insp-lb .lb-room { z-index: -1; }
+  .insp-lb .lb-close { top: calc(env(safe-area-inset-top, 0px) + 0.9rem); }
+  /* The picture has whatever the words under it leave, "Shoot this light"
+     included. The archive viewer's own fitting (global.css) and gestures. */
+  .insp-stage { flex: 1 1 auto; align-self: stretch; margin: 0 3vw; min-height: 0; display: grid; place-items: center; container-type: size; pointer-events: none; }
+  .insp-stage img {
+    --fit: min(100cqw, 100cqh * var(--ar, 1.5));
+    width: var(--fit); height: calc(var(--fit) / var(--ar, 1.5)); max-width: none; object-fit: contain;
+    pointer-events: auto; touch-action: none; cursor: zoom-in; -webkit-user-select: none; user-select: none;
+  }
+  .insp-stage img.zoomed { cursor: grab; }
+  .insp-stage img.grabbing { cursor: grabbing; }
+  .insp-stage img:not([src]), .insp-stage img.lb-wait { visibility: hidden; }
+  .insp-lb > :is(.lb-src, .lb-more, .lb-light) { flex: none; transition: opacity 160ms ease-out; }
+  .insp-lb.pulling > :is(.lb-src, .lb-more, .lb-light, .lb-close) { opacity: 0; }
   .lb-src { font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--muted); }
   .lb-src a { color: var(--fg); }
 
@@ -2319,17 +2336,25 @@ const accent = manifest.chapters[0]
   const srcHtml = (s) => s ? (/^https?:\/\//i.test(s) ? `<a href="${esc(s)}" target="_blank" rel="noopener noreferrer">${esc(s)} ↗</a>` : esc(s)) : '';
   const openLb = (full, source) => {
     if (!lb.hidden) return;
+    lbImg.classList.add('lb-wait');
     lbImg.src = full; lbSrc.innerHTML = srcHtml(source); lb.hidden = false; lockBoard();
     requestAnimationFrame(() => lb.classList.add('show'));
   };
+  // Its box takes the picture's own shape once that is known.
+  lbImg.addEventListener('load', () => {
+    lbImg.style.setProperty('--ar', String(lbImg.naturalWidth / lbImg.naturalHeight || 1.5));
+    lbImg.classList.remove('lb-wait');
+    lb.photoView?.reset();
+  });
   const closeLb = () => {
     if (lb.hidden) return;
     lb.classList.remove('show'); unlockBoard();
     window.dispatchEvent(new CustomEvent('insp:lightbox-close'));
-    setTimeout(() => { lb.hidden = true; lbImg.src = ''; }, 220);
+    setTimeout(() => { lb.hidden = true; lbImg.removeAttribute('src'); lb.photoView?.reset(); }, 220);
   };
   document.getElementById('lb-close').addEventListener('click', closeLb);
-  lb.addEventListener('click', (e) => { if (e.target === lb) closeLb(); });
+  lb.addEventListener('click', (e) => { if (e.target === lb && !lb.photoView?.fit()) closeLb(); });
+  lb.closeView = closeLb;   // pulled down (the gestures start in the module below)
 
   // --- Find similar → split view ----------------------------------------
   const sim = document.getElementById('sim');
@@ -2478,9 +2503,27 @@ const accent = manifest.chapters[0]
   });
 
   addEventListener('keydown', (e) => {
+    const typing = e.target?.closest?.('input, textarea, select, [contenteditable]');
+    if (!lb.hidden && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && lb.photoView?.key(e)) { e.preventDefault(); return; }
     if (e.key !== 'Escape') return;
-    if (!lb.hidden) closeLb();
+    if (!lb.hidden) { if (!lb.photoView?.fit()) closeLb(); }
     else if (!sim.hidden) closeSim();
+  });
+</script>
+
+<script>
+  // The enlarged picture under your hand: the archive viewer's gestures, with
+  // one picture and so no next.
+  import { startPhotoView } from '../lib/ui/photo-view';
+  const lb = document.getElementById('lb') as HTMLElement & { photoView?: ReturnType<typeof startPhotoView>; closeView?: () => void };
+  const img = document.getElementById('lb-img') as HTMLImageElement;
+  lb.photoView = startPhotoView({
+    root: lb, img,
+    stage: document.getElementById('lb-stage')!,
+    room: document.getElementById('lb-room'),
+    skip: 'button, a, .lb-src, .lb-light',
+    dismiss() { lb.closeView?.(); return true; },
+    original: () => ({ width: img.naturalWidth, copy: img.naturalWidth, url: '' }),
   });
 </script>
 

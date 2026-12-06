@@ -590,7 +590,15 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
 
       <!-- Immersive single-photo view: full, uncropped, with metadata. -->
       <div class="lightbox" id="lightbox" data-static={STATIC ? '1' : undefined} hidden role="dialog" aria-modal="true" aria-label="Photograph" tabindex="-1">
-        <span class="lb-count" id="lb-count" aria-live="polite"></span>
+        <span class="lb-room" id="lb-room" aria-hidden="true"></span>
+        <!-- Where you are, and how far in. On touch the arrows sit in it too
+             (global.css), so turning the page never takes a swipe. -->
+        <div class="lb-where">
+          <button class="lb-nav lb-prev" id="lb-prev" aria-label="Previous" title="Previous"><svg class="lb-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button>
+          <span class="lb-count" id="lb-count" aria-live="polite"></span>
+          <span class="lb-zoom" id="lb-zoom" aria-hidden="true" hidden></span>
+          <button class="lb-nav lb-next" id="lb-next" aria-label="Next" title="Next"><svg class="lb-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button>
+        </div>
         <!-- Every keyboard shortcut also needs a control: on the iPad — the
              device this is actually read on — `i` and `p` are unreachable, so
              details and the slideshow were invisible features there. -->
@@ -599,6 +607,10 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
             <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path class="tri" d="M5 3.2v9.6l8-4.8z" fill="currentColor"/><g class="pause" fill="currentColor"><rect x="4.4" y="3.4" width="2.6" height="9.2" rx="0.6"/><rect x="9" y="3.4" width="2.6" height="9.2" rx="0.6"/></g></svg>
           </button>
           <button class="lb-tool" id="lb-info" data-cmdk="Photo details" data-cmdk-keywords="info, exif" aria-label="Photo details" title="Photo details" aria-pressed="false"><svg class="lb-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r="0.6" fill="currentColor"/></svg></button>
+          {/* What the photo stands against: black, grey, white (lib/ui/lightbox-view.ts). */}
+          <button class="lb-tool lb-extra lb-mat" id="lb-mat" data-cmdk="Background" data-cmdk-keywords="white, grey, black, paper, print" aria-label="Background: black" title="Background">
+            <svg class="lb-icon" viewBox="0 0 24 24" aria-hidden="true"><rect class="mat" x="3.5" y="4.5" width="17" height="15" rx="2"/><rect class="pic" x="8" y="8.5" width="9" height="7" rx="0.5"/></svg><span class="lb-word">Background</span>
+          </button>
           {!STATIC && <button class="lb-tool lb-text" id="lb-similar" data-cmdk="Similar photos" data-cmdk-keywords="like this" aria-label="More like this in your archive" title="More like this in your archive">Similar</button>}
           <a class="lb-tool lb-text lb-extra" id="lb-plan" href="/scout" data-cmdk="Plan this shot again" data-cmdk-keywords="scout, lens, same light, again" title="Plan this shot again in Scout: its lens, its place, the next time the light stands there" hidden>Plan again</a>
           <button class="lb-tool lb-text lb-extra" id="lb-roll" data-cmdk="Same roll" data-cmdk-keywords="film" aria-label="The rest of this roll" title="The rest of this roll" aria-expanded="false" hidden>Same roll</button>
@@ -666,11 +678,9 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
             <span class="lb-note-why" id="lb-note-why" hidden></span>
           </p>
         )}
-        <button class="lb-nav lb-prev" id="lb-prev" aria-label="Previous" title="Previous"><svg class="lb-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button>
-        <div class="lb-stage">
+        <div class="lb-stage" id="lb-stage">
           <img id="lb-img" alt="" sizes="100vw" />
         </div>
-        <button class="lb-nav lb-next" id="lb-next" aria-label="Next" title="Next"><svg class="lb-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button>
         <div class="lb-caption" id="lb-caption"></div>
         {/* Issue #146: the roll this film frame came from. */}
         <div class="lb-roll" id="lb-rollstrip" hidden>
@@ -970,7 +980,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
      left over the photo, clear of the Previous arrow. */
   .lb-notes {
     position: fixed; z-index: 80;
-    left: calc(var(--edge) + var(--hit) + 0.75rem); bottom: var(--edge);
+    left: calc(var(--edge) + var(--hit) + 0.75rem); bottom: max(var(--edge), calc(var(--lb-base) + 0.5rem));
     width: min(26rem, calc(100vw - 2 * var(--edge) - var(--hit) - 0.75rem));
     max-height: calc(100svh - 2 * var(--edge) - var(--hit) - 1rem);
     display: flex; flex-direction: column;
@@ -1028,10 +1038,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     .lbn-mark::after { content: ''; position: absolute; inset: calc((2rem - var(--hit)) / 2) -0.2rem; }
   }
   /* Phone: a sheet the width of the screen, at most the lower half. The
-     tool bar floats over its foot, so the sheet's words end above it: the
-     bar's 0.75rem inset, its 4px padding top and bottom, 2.4rem rows, and
-     with More open a second row after two 0.5rem gaps (the break is a line
-     of its own), then 0.5rem of air. */
+     tool bar floats over its foot, so the sheet's words end above it. */
   @media (max-width: 640px) {
     .lb-notes {
       left: 0; right: 0; bottom: 0; width: auto;
@@ -1040,22 +1047,12 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     .lb-notes.right { left: 0; right: 0; }
     .lb-notes {
       border-radius: var(--r-lg) var(--r-lg) 0 0; border-bottom: 0;
-      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem + 8px + 2.4rem + 0.5rem);
-    }
-    .lightbox:has(.lb-tools.more-open) .lb-notes {
-      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem + 8px + 4.8rem + 1rem + 0.5rem);
+      padding-bottom: calc(var(--lb-base) + 0.5rem);
     }
     .lbn-scroll { padding: 0.8rem var(--edge) 0.6rem; }
     /* The photo moves up into the half the sheet leaves, under the count
        and Close, so the whole frame and every box stay in view. */
-    .lightbox:has(.lb-notes:not([hidden])) {
-      align-items: flex-start;
-      padding-top: calc(var(--edge) + var(--hit) + 0.5rem);
-    }
-    .lightbox:has(.lb-notes:not([hidden])) .lb-stage,
-    .lightbox:has(.lb-notes:not([hidden])) .lb-stage img {
-      max-height: calc(50svh - var(--edge) - var(--hit) - 1rem);
-    }
+    .lightbox:has(.lb-notes:not([hidden])) { --lb-foot: calc(50svh + 0.5rem); }
   }
 
   /* Notes: the boxes, over the photo as drawn (noteBoxLayer). A light
@@ -1065,11 +1062,11 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   :global(.lb-boxes) {
     position: absolute; z-index: 79; pointer-events: none; transform-origin: center center;
     opacity: 0; visibility: hidden;
-    transition: opacity 160ms var(--ease), visibility 0s linear 160ms, transform 120ms ease;
+    transition: opacity 160ms var(--ease), visibility 0s linear 160ms;
   }
   :global(.lb-boxes.shown) {
     opacity: 1; visibility: visible;
-    transition: opacity 160ms var(--ease), visibility 0s, transform 120ms ease;
+    transition: opacity 160ms var(--ease), visibility 0s;
   }
   :global(.lb-boxes.unplaced), :global(.lightbox:has(#lb-img.zoomed) .lb-boxes) { opacity: 0; visibility: hidden; transition: none; }
   @media (prefers-reduced-motion: reduce) {
@@ -1761,22 +1758,14 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       if (j === i) seen = total;
     }
     lbCount.textContent = total > 1 ? `${seen} / ${total}` : '';
+    document.getElementById('lb-prev').setAttribute('aria-disabled', String(seen <= 1));
+    document.getElementById('lb-next').setAttribute('aria-disabled', String(seen >= total));
   };
 
-  // Warm the neighbours you're about to reach for. Arrow-stepping through the
-  // archive used to show a blank stage while a 2000px AVIF decoded.
-  const preloadNeighbours = (i) => {
-    for (const dir of [1, -1]) {
-      for (let j = i + dir; j >= 0 && j < frames.length; j += dir) {
-        if (!visibleFrame(frames[j])) continue;
-        const img = new Image();
-        img.sizes = '100vw';
-        if (frames[j].dataset.set) img.srcset = frames[j].dataset.set;
-        img.src = frames[j].dataset.full || '';
-        break;
-      }
-    }
-  };
+  // Gestures, zoom and the photos waiting either side (lib/ui/lightbox-view.ts).
+  // It starts after this script, so every call allows for it not being there.
+  const hand = () => lb.photoView;
+  const lbStage = document.getElementById('lb-stage');
   // --- The photo's flight between the grid and the viewer ------------------
   // Opening lifts the thumbnail you tapped out of the grid and grows it into
   // the viewer; closing (including a swipe down) carries it back to its own
@@ -1789,13 +1778,11 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     getComputedStyle(document.documentElement).getPropertyValue('--spring-move').trim() || 'cubic-bezier(0.16, 1, 0.3, 1)';
   const thumbOf = (f) => f?.querySelector('img.photo');
   const inView = (r) => r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
-  // Where the viewer will draw a photo of this aspect: the same contain-fit
-  // the stage's own max-width / max-height produce, centred in the window.
+  // Where the viewer will draw a photo of this aspect: fitted in the stage.
   const viewerRect = (aspect) => {
-    const cs = getComputedStyle(lbImg);
-    const mw = parseFloat(cs.maxWidth) || innerWidth, mh = parseFloat(cs.maxHeight) || innerHeight;
-    const w = Math.min(mw, mh * aspect), h = w / aspect;
-    return { left: (innerWidth - w) / 2, top: (innerHeight - h) / 2, width: w, height: h };
+    const st = lbStage.getBoundingClientRect();
+    const w = Math.min(st.width, st.height * aspect), h = w / aspect;
+    return { left: st.left + (st.width - w) / 2, top: st.top + (st.height - h) / 2, width: w, height: h };
   };
   // The transform + clip that make a box at `big` look exactly like `small`,
   // cropping (as object-fit: cover does) when their aspects differ.
@@ -1872,11 +1859,12 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   }
   // Stepping to the next / previous photo: it arrives from the side it lives
   // on, a short way, as a page turns. dir 0 (the slideshow) is a slow dissolve.
+  // `translate`, since `transform` belongs to the gestures.
   function enterStep(dir) {
     if (!dir && reduceMotion.matches) return;
     const kf = reduceMotion.matches || !dir
       ? [{ opacity: 0 }, { opacity: 1 }]
-      : [{ opacity: 0, transform: `translateX(${dir * 28}px)` }, { opacity: 1, transform: 'none' }];
+      : [{ opacity: 0, translate: `${dir * 28}px 0` }, { opacity: 1, translate: '0 0' }];
     lbImg.animate(kf, { duration: dir ? 280 : 700, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
   }
 
@@ -1886,12 +1874,20 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     closeChapters();
     lbIndex = i;
     const f = frames[i];
+    const thumb = thumbOf(f);
+    const full = f.dataset.full || thumb?.currentSrc || '';
+    // Its box takes the new shape now, so the last photo mustn't show in it
+    // while this one is still arriving.
+    hand()?.standIn(full, thumb?.naturalWidth ? thumb.currentSrc : f.querySelector('img.ph')?.src || '');
+    if (lbImg.getAttribute('src') !== full) lbImg.classList.add('lb-wait');
+    lbImg.style.setProperty('--ar', String(thumb ? thumb.getAttribute('width') / thumb.getAttribute('height') : 1.5));
     // srcset here too: a phone opening a photo full-screen should not pull the
     // 2000px file when the 1280 is already more than its screen can show.
     lbImg.srcset = f.dataset.set || '';
-    lbImg.src = f.dataset.full || f.querySelector('img.photo')?.currentSrc || '';
+    lbImg.src = full;
     lbImg.dataset.id = f.dataset.id;   // lib/ui/motion-play.ts lays a moving photo's loop over it
     lbCap.innerHTML = captionHtml(f);
+    capRoom();
     lbImg.alt = `${f.dataset.chapter || ''} — ${f.dataset.file || 'photograph'}`;
     syncRoll(f);
     notesShow(f);
@@ -1901,13 +1897,14 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       planBtn.hidden = !f.dataset.plan;
       if (f.dataset.plan) planBtn.href = `/scout?${f.dataset.plan}`;
     }
-    currentOrig = f.dataset.orig || '';
-    origSwapped = false;
-    resetZoom();
+    hand()?.reset();
     updateCount(i);
     if (!lb.hidden) syncUrl();
-    requestAnimationFrame(() => preloadNeighbours(i));
   }
+  for (const type of ['load', 'error']) lbImg.addEventListener(type, () => lbImg.classList.remove('lb-wait'));
+  // Details lifts the photo by its own height instead of covering its foot.
+  function capRoom() { lb.style.setProperty('--lb-cap', `${lbCap.offsetHeight}px`); }
+  addEventListener('resize', () => { if (lbOpen()) capRoom(); });
   // --- Same roll (issue #146) -------------------------------------------
   const STATIC_SITE = lb.dataset.static === '1';
   const rollBtn = document.getElementById('lb-roll');
@@ -2051,6 +2048,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     const open = rollStrip.hidden;
     rollStrip.hidden = !open;
     rollBtn.setAttribute('aria-expanded', String(open));
+    if (open) onlyOne('roll');
     if (open) { await loadRollTitles(); renderRoll(frames[lbIndex]); }
   });
   // Renaming is one tap on the title, then type and Enter (Mac only).
@@ -2087,13 +2085,24 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   const lbTools = lb.querySelector('.lb-tools');
   const lbMoreBtn = document.getElementById('lb-more');
   const lbExtras = lbTools ? [...lbTools.querySelectorAll('.lb-extra')] : [];
+  // On a phone on its side there is room for one of More, Same roll and
+  // Details at a time: together they left the photo 37 px tall.
+  const lbShort = matchMedia('(max-width: 900px) and (max-height: 500px)');
+  function onlyOne(keep) {
+    if (!lbShort.matches) return;
+    if (keep !== 'more' && lbTools?.classList.contains('more-open')) setLbMore(false);
+    if (keep !== 'details' && lb.classList.contains('details')) toggleDetails();
+    if (keep !== 'roll' && rollStrip && !rollStrip.hidden) { rollStrip.hidden = true; rollBtn?.setAttribute('aria-expanded', 'false'); }
+  }
   function setLbMore(open) {
+    if (open) onlyOne('more');
     lbTools?.classList.toggle('more-open', open);
     lbMoreBtn?.setAttribute('aria-expanded', String(open));
   }
   const markToolsEnd = () => {
     if (!lbMoreBtn) return;
-    const shown = lbExtras.filter((el) => !el.hidden);
+    // Background, the longest word, counts last: first, it pushed a full row over.
+    const shown = lbExtras.filter((el) => !el.hidden).sort((x, y) => (x.id === 'lb-mat') - (y.id === 'lb-mat'));
     const none = !shown.length;
     // Five fit in a row down to 375px; six are two rows of three, not five and one.
     lbTools?.classList.toggle('two-rows', shown.length > 5);
@@ -2111,6 +2120,8 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     if (i < 0) return;
     showAt(i);
     lb.hidden = false;
+    capRoom();
+    hand()?.reset();
     requestAnimationFrame(markToolsEnd);
     // Measure the thumbnail before the scroll lock can nudge the layout.
     const flew = flyIn(frame);
@@ -2139,154 +2150,51 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     // Opened from a photo: come back to the one you were last looking at,
     // which may be several arrow presses on from where you started.
     if (returnFocus?.classList?.contains('frame') && frames[lbIndex]) returnFocus = frames[lbIndex];
-    lb.style.opacity = '';   // a swipe's partial fade carries on down from where it was
     lb.classList.remove('show');
     releaseFocus();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     // syncUrl once hidden, so the #photo hash clears — including the case where
     // you arrived on a deep link and closed with Back, which would otherwise
     // leave a URL that reopens the photo on reload.
-    setTimeout(() => { lb.hidden = true; lbImg.classList.remove('lb-hold'); resetZoom(); syncUrl(); }, 200);
+    setTimeout(() => { lb.hidden = true; lbImg.classList.remove('lb-hold'); hand()?.reset(); syncUrl(); }, 200);
   }
   addEventListener('popstate', () => { if (lbOpen()) closeLightbox(true); });
 
-  // --- Zoom + pan the opened photo ---------------------------------------
-  const MAXZ = 6;
-  let zScale = 1, zX = 0, zY = 0, dragging = false, dragSX = 0, dragSY = 0;
-  let currentOrig = '', origSwapped = false;
-  // Past 1.6×, swap the derivative for the untouched original — pixel-sharp.
-  const maybeLoadOriginal = () => {
-    if (origSwapped || zScale < 1.6 || !currentOrig) return;
-    origSwapped = true;
-    const full = new Image();
-    full.onload = () => { if (origSwapped) { lbImg.srcset = ''; lbImg.src = currentOrig; } };
-    full.src = currentOrig;
+  // --- The hand on the photo ---------------------------------------------
+  // What its gestures (lib/ui/photo-view.ts) ask of the page.
+  const frameFrom = (dir) => {
+    for (let i = lbIndex + dir; i >= 0 && i < frames.length; i += dir) if (visibleFrame(frames[i])) return frames[i];
+    return null;
   };
-  const applyImgT = () => {
-    lbImg.style.transform = `translate(${zX}px, ${zY}px) scale(${zScale})`;
-    lbImg.classList.toggle('zoomed', zScale > 1);
-  };
-  function resetZoom() { zScale = 1; zX = 0; zY = 0; lbImg.style.transition = ''; applyImgT(); }
-  function zoomAt(cx, cy, factor) {
-    const ns = Math.min(MAXZ, Math.max(1, zScale * factor));
-    if (ns === zScale) return;
-    const r = lbImg.getBoundingClientRect();
-    const ox = cx - (r.left + r.width / 2);
-    const oy = cy - (r.top + r.height / 2);
-    const k = ns / zScale;
-    zX -= ox * (k - 1);
-    zY -= oy * (k - 1);
-    zScale = ns;
-    if (zScale === 1) { zX = 0; zY = 0; }
-    lbImg.style.transition = 'transform 120ms ease';
-    applyImgT();
-    maybeLoadOriginal();
-  }
-  // Wheel (mouse) and trackpad pinch (ctrl+wheel) both zoom the image.
-  lb.addEventListener('wheel', (e) => {
-    if (lb.hidden) return;
-    // The Notes panel scrolls its own words (a pinch there zooms nothing).
-    if (e.target.closest?.('#lb-notes')) { if (e.ctrlKey) e.preventDefault(); return; }
-    e.preventDefault(); e.stopPropagation();
-    zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.18 : 1 / 1.18);
-  }, { passive: false });
-  lbImg.addEventListener('dblclick', (e) => {
-    e.preventDefault();
-    if (zScale > 1) resetZoom(); else zoomAt(e.clientX, e.clientY, 2.6);
-  });
-  // Drag to pan when zoomed.
-  lbImg.addEventListener('pointerdown', (e) => {
-    if (zScale <= 1) return;
-    dragging = true; dragSX = e.clientX - zX; dragSY = e.clientY - zY;
-    lbImg.classList.add('grabbing');
-    lbImg.setPointerCapture(e.pointerId);
-  });
-  lbImg.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    zX = e.clientX - dragSX; zY = e.clientY - dragSY;
-    lbImg.style.transition = 'none';
-    applyImgT();
-  });
-  const endDrag = () => { dragging = false; lbImg.classList.remove('grabbing'); lbImg.style.transition = ''; };
-  lbImg.addEventListener('pointerup', endDrag);
-  lbImg.addEventListener('pointercancel', endDrag);
-  // Two-finger pinch on touch devices.
-  const active = new Map();
-  let pinchStart = 0, pinchScale0 = 1;
-  lbImg.addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'touch') return;
-    active.set(e.pointerId, e);
-    if (active.size === 2) {
-      const [a, b] = [...active.values()];
-      pinchStart = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-      pinchScale0 = zScale;
-    }
-  });
-  lbImg.addEventListener('pointermove', (e) => {
-    if (e.pointerType !== 'touch' || !active.has(e.pointerId)) return;
-    active.set(e.pointerId, e);
-    if (active.size === 2 && pinchStart) {
-      const [a, b] = [...active.values()];
-      const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-      const cx = (a.clientX + b.clientX) / 2, cy = (a.clientY + b.clientY) / 2;
-      const target = Math.min(MAXZ, Math.max(1, pinchScale0 * (d / pinchStart)));
-      zoomAt(cx, cy, target / zScale);
-    }
-  });
-  const dropPointer = (e) => { active.delete(e.pointerId); if (active.size < 2) pinchStart = 0; };
-  lbImg.addEventListener('pointerup', dropPointer);
-  lbImg.addEventListener('pointercancel', dropPointer);
-
-  // --- Swipe: sideways for the next photo, down to dismiss -----------------
-  // The arrows are a mouse affordance. On a touch screen the photograph itself
-  // is the control, and the drag has to track your finger — a gesture that only
-  // reports its verdict on release feels broken until it works.
-  let swiping = false, swSX = 0, swSY = 0, swDX = 0, swDY = 0;
-  lb.addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'touch' || zScale > 1 || active.size > 1) return;
-    if (e.target.closest('button, #lb-notes')) return;    // let the controls be tapped, the Notes sheet scroll
-    swiping = true; swSX = e.clientX; swSY = e.clientY; swDX = 0; swDY = 0;
-    lbImg.style.transition = 'none';
-  });
-  lb.addEventListener('pointermove', (e) => {
-    if (!swiping) return;
-    if (active.size > 1 || zScale > 1) { swiping = false; lbImg.style.transition = ''; applyImgT(); return; }
-    swDX = e.clientX - swSX;
-    swDY = e.clientY - swSY;
-    const down = Math.max(0, swDY);
-    lbImg.style.transform = `translate(${swDX}px, ${down}px) scale(${1 - Math.min(0.1, down / 1600)})`;
-    lb.style.opacity = String(1 - Math.min(0.55, down / 620));   // the archive shows through as you pull down
-  });
-  const endSwipe = () => {
-    if (!swiping) return;
-    swiping = false;
-    // Dismissing leaves the photo (and the scrim's fade) where the finger let
-    // go, so the flight home starts from there instead of snapping back first.
+  lb.viewerHost = {
+    frame: () => frames[lbIndex] || null,
+    beside: frameFrom,
+    // Slid across by hand: it has made the trip already.
+    step(dir) {
+      const f = frameFrom(dir);
+      if (!f) return;
+      stopSlideshow();
+      showAt(frames.indexOf(f));
+      if (reduceMotion.matches) enterStep(dir);
+    },
     // Up opens the details, Photos-style; down closes them first, and only
     // then the photo.
-    if (swDY < -70 && -swDY > Math.abs(swDX)) {
-      lb.style.opacity = '';
-      resetZoom();
-      if (!lb.classList.contains('details')) toggleDetails();
-      return;
-    }
-    if (swDY > 90 && swDY > Math.abs(swDX)) {
-      if (lb.classList.contains('details')) { lb.style.opacity = ''; resetZoom(); toggleDetails(); return; }
+    lift() { if (!lb.classList.contains('details')) toggleDetails(); },
+    dismiss() {
+      if (lb.classList.contains('details')) { toggleDetails(); return false; }
       closeLightbox();
-      return;
-    }
-    lb.style.opacity = '';
-    if (Math.abs(swDX) > 55 && Math.abs(swDX) > Math.abs(swDY)) { swDX < 0 ? lbNext() : lbPrev(); return; }
-    resetZoom();   // not far enough — spring back
+      return true;
+    },
   };
-  lb.addEventListener('pointerup', endSwipe);
-  lb.addEventListener('pointercancel', endSwipe);
   const visibleFrame = (f) => f.offsetParent !== null; // display:none → offsetParent null
   const lbStep = (dir) => {
     stopSlideshow(); // manual navigation ends any running slideshow
-    for (let i = lbIndex + dir; i >= 0 && i < frames.length; i += dir) {
-      if (visibleFrame(frames[i])) { showAt(i); enterStep(dir); return; }
-    }
+    const f = frameFrom(dir);
+    if (!f) { hand()?.nudge(dir); return; }
+    // Zoomed in, the next photo opens at the same place and size, to compare.
+    const look = hand()?.look();
+    showAt(frames.indexOf(f));
+    if (look) hand().lookAgain(look); else enterStep(dir);
   };
   const lbNext = () => lbStep(1);
   const lbPrev = () => lbStep(-1);
@@ -2297,7 +2205,11 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   document.getElementById('lb-close')?.addEventListener('click', () => closeLightbox());
   document.getElementById('lb-next')?.addEventListener('click', lbNext);
   document.getElementById('lb-prev')?.addEventListener('click', lbPrev);
-  lb?.addEventListener('click', (e) => { if (e.target === lb) closeLightbox(); });
+  // Beside the photo: out of the zoom first, then out of the photo. With the
+  // controls away, that tap brings them back instead.
+  lb?.addEventListener('click', (e) => {
+    if (e.target === lb && !lb.classList.contains('bare') && !hand()?.fit()) closeLightbox();
+  });
 
   // --- Slideshow: auto-advance through the (filtered) photos, wrapping -----
   let slideTimer = 0;
@@ -2335,6 +2247,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     infoBtn?.setAttribute('aria-pressed', String(on));
     // Details and Notes both sit at the foot of the photo: one at a time.
     if (on && typeof setNotesOpen === 'function') setNotesOpen(false);
+    if (on) onlyOne('details');
   };
   infoBtn?.addEventListener('click', toggleDetails);
 
@@ -2511,7 +2424,10 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   }
   // Tapping anywhere else in the lightbox dismisses the menu, as a menu should.
   lb?.addEventListener('click', (e) => {
-    if (chaptersOpen() && !e.target.closest('#lb-chapters, #lb-chapter')) closeChapters();
+    if (!chaptersOpen() || e.target.closest('#lb-chapters, #lb-chapter')) return;
+    closeChapters();
+    // Beside the photo, that click only closes the menu, not the photo too.
+    if (e.target === lb) e.stopImmediatePropagation();
   }, true);
 
   // ======================================================================
@@ -2585,7 +2501,6 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     // Follow the photo through a swipe; a zoom hides the boxes (CSS).
     new MutationObserver(() => {
       layer.style.transform = img.style.transform;
-      layer.style.transition = img.style.transition === 'none' ? 'none' : '';
     }).observe(img, { attributes: true, attributeFilter: ['style'] });
     return { draw, highlight, hit, place, show: (on) => layer.classList.toggle('shown', Boolean(on)) };
   }
@@ -2928,7 +2843,10 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       // The innermost open part first, so Escape from Details, the roll, a note
       // or the slideshow leaves the photo open (R13-21).
       else if (e.key === 'Escape' && closeLightboxPart()) e.preventDefault();
+      else if (e.key === 'Escape' && hand()?.fit()) e.preventDefault();
       else if (e.key === 'Escape') { e.preventDefault(); closeLightbox(); }
+      else if (hand()?.key(e)) e.preventDefault();
+      else if (e.key === 'b') { e.preventDefault(); document.getElementById('lb-mat').click(); }
       else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); lbNext(); }
       else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); lbPrev(); }
       else if (e.key === 'f') { e.preventDefault(); toggleFullscreen(); }
@@ -3738,6 +3656,9 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
 </script>
 
 <script>
+  // The open photo under your hand: zoom, pan, the next one, the background.
+  import { startViewer } from '../lib/ui/lightbox-view';
+  startViewer();
   // Moving photos loop over their stills, in the chapters and in the viewer.
   import '../lib/ui/motion-play';
   // What a search knows for certain (#190). The inline script above waits for it.

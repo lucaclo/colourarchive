@@ -137,6 +137,17 @@ from this session; if you do, say which line and why. Add new ones with the date
   sharpening, NR.
 
 ## Design
+- 2026-12-04 · Photo viewer (Round 17, `replica/round-17/plan.md`): no control stands over the
+  photo. The tools sit in a band above it, or at the foot up to 900 px wide; Details and Same
+  roll lift the photo. On touch, a tap leaves only the photo.
+- 2026-12-06 · On a phone on its side, one of More, Same roll and Details is open at a time:
+  opening one closes the others.
+- 2026-12-04 · Background (the framed picture in the viewer's tools, or B) puts black, grey or white behind the
+  photo, for that viewing only: it is black again when the viewer closes. The app stays dark only.
+- 2026-12-04 · On touch the count is ‹ 5 / 110 ›: nothing in the viewer needs a swipe (WCAG
+  2.5.1). Amends "swipe carries navigation on a phone", where the arrows were hidden.
+- 2026-12-04 · In the viewer a click or double tap is 100%: one pixel of the file to one of the
+  screen. The arrow keys keep the zoom. Escape leaves the zoom before it leaves the photo.
 - 2026-12-02 · The Book shows no duplicate flag (Luca's call): no "N possible duplicates"
   by a chapter's name, no gold ring, no ⧉ badge, and so no Similar shots survey, which
   only the flag opened. `lib/duplicates.ts` went with it (git history has it). Leaving a

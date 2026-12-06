@@ -1343,8 +1343,16 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 /* --- Immersive single-photo view (lightbox) ------------------------------ */
 .lightbox {
   position: fixed; inset: 0; z-index: 80;
-  display: flex; align-items: center; justify-content: center;
-  background: color-mix(in oklab, var(--bg) 96%, #000);
+  /* The photo has the middle to itself. --lb-in is where the controls start,
+     --lb-base the height of whatever stands at the foot; the rest follows. */
+  --lb-edge: clamp(1.1rem, 1.8vw, 1.75rem);
+  --lb-in: calc(env(safe-area-inset-top, 0px) + 0.9rem);
+  --lb-bar: 3rem;                                          /* the tools' own height */
+  --lb-base: calc(env(safe-area-inset-bottom, 0px) + 0.6rem);
+  --lb-more: 0px;                                          /* Details and the roll, when open */
+  --lb-top: calc(var(--lb-in) + var(--lb-bar) + 0.6rem);
+  --lb-foot: calc(var(--lb-base) + var(--lb-more) + 0.5rem);
+  --lb-side: calc(var(--lb-edge) + var(--hit) + 0.8rem);   /* clear of the arrows */
   opacity: 0; transition: opacity 200ms ease-out;   /* exit; .show sets the entrance */
   /* The stage owns every touch: pinch-zoom the photograph, never scroll the
      archive underneath (iOS ignores body overflow:hidden for touch drags). */
@@ -1358,26 +1366,55 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 /* Opened by a tap, focus goes to the viewer itself (see openLightbox) —
    the dialog is not a control, so it draws no ring. */
 .lightbox:focus { outline: none; }
-.lb-stage { max-width: 94vw; max-height: 88vh; display: flex; }
-.lb-stage img {
-  max-width: 94vw; max-height: 88vh; width: auto; height: auto;
-  object-fit: contain; display: block;
-  transform-origin: center center; will-change: transform;
-  transition: transform 120ms ease; cursor: zoom-in;
-  touch-action: none;
+/* What the photo stands against: the app's dark, or (Background) the middle
+   grey and the paper white a print is judged on. It's a layer of its own so it
+   can thin as the photo is pulled down, while the photo stays solid. */
+.lb-room {
+  position: absolute; inset: 0; pointer-events: none;
+  background: color-mix(in oklab, var(--bg) 96%, #000);
+  transition: background-color 260ms ease;
+}
+.lightbox[data-room='grey'] .lb-room { background: #777; }
+.lightbox[data-room='white'] .lb-room { background: #fff; }
+/* .lb-side is the same box for the photos waiting either side (photo-view.ts). */
+.lb-stage, .lb-side {
+  position: absolute; inset: var(--lb-top) var(--lb-side) var(--lb-foot);
+  display: grid; place-items: center; container-type: size; pointer-events: none;
+}
+.lb-side { visibility: hidden; will-change: transform; }
+.lb-stage > img, .lb-side > img {
+  /* Fitted from its own proportions, so its place is known before it loads. */
+  --fit: min(100cqw, 100cqh * var(--ar, 1.5));
+  width: var(--fit); height: calc(var(--fit) / var(--ar, 1.5)); max-width: none;
+  object-fit: cover; display: block; background: center / 100% 100% no-repeat;
+}
+.lb-stage > img {
+  pointer-events: auto; touch-action: none; cursor: zoom-in;
+  transform-origin: center center; -webkit-user-select: none; user-select: none; -webkit-touch-callout: default;
 }
 .lb-stage img.zoomed { cursor: grab; }
-.lb-stage img.grabbing { cursor: grabbing; transition: none; }
-/* A one-shot pop on the initial open only (see openLightbox in index.astro —
-   next/prev stepping through showAt() never adds this class). A CSS animation
-   outranks JS's own inline transform for its own duration regardless of
-   specificity, so this plays even though resetZoom() sets style.transform in
-   the same tick; once it ends the two end states agree (both effectively
-   scale(1), no translate), so there's no visible handoff jump. */
-@keyframes lbPopIn { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
-.lightbox.show .lb-stage img.pop-in { animation: lbPopIn 260ms var(--ease) both; }
+.lb-stage img.grabbing { cursor: grabbing; }
+/* The last photo, still in the element while the next one arrives: only its
+   stand-in (the background) shows. A full-size file is wider than 300vw. */
+.lb-stage img.lb-wait { object-fit: none; object-position: -100000px 0; }
+/* Controls leave as the photo is pulled away, and at a tap (touch), when the
+   photo takes the room they had. */
+.lb-where, .lb-tools, .lb-roll { transition: opacity 160ms ease-out; }
+.lightbox:is(.pulling, .bare):not([hidden]) :is(.lb-where, .lb-tools, .lb-caption, .lb-roll, .lb-chapters, .lb-note) { opacity: 0; pointer-events: none; }
+.lightbox.bare:not([hidden]) { --lb-top: 0px; --lb-foot: 0px; --lb-side: 0px; }
+/* Its menus hang from the tools, and read over the white background too. */
+.lightbox .lb-chapters {
+  top: calc(var(--lb-in) + var(--lb-bar) + 0.4rem); right: var(--lb-edge);
+  max-height: calc(100svh - var(--lb-in) - var(--lb-bar) - 1.4rem);
+  background: color-mix(in oklab, #000 82%, transparent);
+}
+/* A one-shot pop on the initial open only (see openLightbox in index.astro:
+   next/prev stepping through showAt() never adds this class). `scale`, not
+   transform, and it lets go at the end: filled forwards, it held the photo at
+   its own size and zooming did nothing. */
+@keyframes lbPopIn { from { opacity: 0; scale: 0.92; } to { opacity: 1; scale: 1; } }
+.lightbox.show .lb-stage img.pop-in { animation: lbPopIn 260ms var(--ease) backwards; }
 @media (prefers-reduced-motion: reduce) { .lb-stage img.pop-in { animation: none; } }
-@media (prefers-reduced-motion: reduce) { .lb-stage img { transition: none; } }
 /* The photograph travelling between its place in the grid and the viewer —
    a stand-in drawn from the thumbnail that is already decoded, so the move
    starts on the frame you tap rather than after a 2000px file arrives. It
@@ -1398,7 +1435,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 #lb-loop {
   position: absolute; margin: 0; display: block; object-fit: cover;
   opacity: 0; pointer-events: none;
-  transform-origin: center center; will-change: transform; transition: transform 120ms ease;
+  transform-origin: center center; will-change: transform;
 }
 #lb-loop.on { opacity: 1; }
 #lb-loop[hidden] { display: none; }
@@ -1427,12 +1464,14 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
   -webkit-backdrop-filter: blur(10px) saturate(1.2); backdrop-filter: blur(10px) saturate(1.2);
   color: var(--fg);
   border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
-  font-size: 1.2rem; line-height: 1; width: var(--hit); height: var(--hit); border-radius: 50%;
+  font-size: 1.2rem; line-height: 1; width: var(--hit); height: var(--hit); padding: 0; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   opacity: 0.92;
   transition: opacity 240ms var(--ease), border-color 240ms var(--ease), background 240ms var(--ease);
 }
-.lb-nav { position: fixed; }
+.lb-nav { position: fixed; background: color-mix(in oklab, #000 82%, transparent); box-shadow: inset 0 1px 0 color-mix(in oklab, #fff 9%, transparent); }
+/* The first and the last photo: nothing that way, though a press still answers. */
+.lb-nav[aria-disabled='true'], .lb-nav[aria-disabled='true']:hover { color: color-mix(in oklab, var(--fg) 34%, transparent); border-color: var(--glass-edge); }
 /* A standalone close pins itself to the corner; one inside the archive's tool
    cluster is laid out by that row instead. */
 .lb-close:not(.lb-tool) { position: fixed; top: var(--edge); right: var(--edge); }
@@ -1455,7 +1494,7 @@ a.lb-tool { text-decoration: none; }
 /* A quiet note under the tools: what Share just did, or what it needs. */
 .lb-note {
   position: fixed; z-index: 82; left: 50%; transform: translateX(-50%);
-  top: calc(var(--edge) + var(--hit) + 0.6rem); margin: 0;
+  top: calc(var(--lb-top) + 0.4rem); margin: 0;
   display: flex; align-items: center; gap: 0.7rem; max-width: calc(100vw - 2rem);
   padding: 0.5rem 0.6rem 0.5rem 0.95rem; border-radius: 999px;
   font: 500 var(--t-footnote) var(--font-ui); color: var(--fg);
@@ -1484,7 +1523,7 @@ a.lb-tool { text-decoration: none; }
 .lightbox.playing #lb-play .tri { display: none; }
 .lightbox.playing #lb-play .pause { display: block; }
 .lb-tools {
-  position: fixed; z-index: 81; top: var(--edge); right: var(--edge);
+  position: fixed; z-index: 81; top: var(--lb-in); right: var(--lb-edge); height: var(--lb-bar);
   display: flex; align-items: center; gap: 2px;
   /* One capsule for the viewer's tools, the same glass as the archive's
      toolbar, instead of seven separate discs and pills each with its own
@@ -1495,9 +1534,11 @@ a.lb-tool { text-decoration: none; }
 /* The glass is a layer behind the row, not the row itself: backdrop-filter
    on .lb-tools would make it the containing block for the phone's fixed
    Close button and pull that into the bar. */
-.lb-tools::before {
+/* Dark enough to read over anything: a zoomed photo, or the white background. */
+.lb-tools::before, .lb-where::before {
   content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
-  background: color-mix(in oklab, #000 55%, transparent); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+  background: color-mix(in oklab, #000 82%, transparent); border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, #fff 9%, transparent);   /* no drop shadow: it would fall on the photo */
   -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3);
 }
 .lb-tools .lb-tool {
@@ -1513,21 +1554,27 @@ a.lb-tool { text-decoration: none; }
 /* Close is the way out, not a tool: set apart by a hairline. */
 .lb-tools .lb-close { margin-left: 0.4rem; color: var(--fg); }
 .lb-tools .lb-close::before { content: ''; position: absolute; left: -0.3rem; top: 22%; bottom: 22%; width: 1px; background: var(--separator); }
-/* Position in the sequence — the one number worth showing. */
-/* Same washout risk as the tool buttons opposite it (a tall photo can sit
-   right behind it too) — the same scrim, shaped as a pill instead of a
-   circle since it holds text, not a glyph. */
-.lb-count {
-  position: fixed; z-index: 81; top: var(--edge); left: var(--edge);
-  font-family: var(--font-data); font-size: var(--t-caption); letter-spacing: 0.06em;
-  color: var(--secondary); line-height: 44px; padding: 0 0.9rem; border-radius: 999px;
-  /* The tool capsule's own material, edge and all: without the hairline
-     edge, a lighter scrim and a softer blur read as a smudge on the photo
-     rather than a control. */
-  background: color-mix(in oklab, #000 55%, transparent);
-  border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
-  -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3);
+/* Background: the mat and the picture on it, filled as it is now. */
+.lb-word { display: none; }
+.lb-mat .mat { fill: var(--mat, none); transition: fill 260ms ease; }
+.lb-mat .pic { fill: currentColor; stroke: none; }
+.lightbox[data-room='grey'] .lb-mat { --mat: #777; }
+.lightbox[data-room='white'] .lb-mat { --mat: #fff; }
+.lightbox[data-room='white'] .lb-mat .pic { fill: var(--bg); }
+/* Where you are in the sequence, and how far in while zoomed. The tool
+   capsule's own material, edge and all. */
+.lb-where {
+  position: fixed; z-index: 81; top: var(--lb-in); left: var(--lb-edge); height: var(--lb-bar);
+  display: flex; align-items: center; border-radius: var(--r-pill);
 }
+.lb-where:has(.lb-count:empty):has(.lb-zoom[hidden])::before { display: none; }
+.lb-count, .lb-zoom {
+  font-family: var(--font-data); font-size: var(--t-caption); letter-spacing: 0.06em; font-variant-numeric: tabular-nums;
+  color: var(--secondary); padding: 0 0.9rem; text-align: center; white-space: nowrap;
+}
+.lb-count:empty, .lb-zoom[hidden] { display: none; }
+.lb-zoom { color: var(--fg); }
+.lb-where:has(.lb-zoom:not([hidden])) .lb-count { position: absolute; opacity: 0; }
 /* Slideshow: a hairline crossing the foot of the screen, one pass per photo,
    so a running show is visible without a label announcing itself. */
 .lb-progress {
@@ -1538,19 +1585,38 @@ a.lb-tool { text-decoration: none; }
 .lightbox.playing .lb-progress { animation: lbProgress 4s linear infinite; }
 @keyframes lbProgress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @media (prefers-reduced-motion: reduce) { .lightbox.playing .lb-progress { animation: none; transform: scaleX(1); } }
-.lb-prev { left: var(--edge); top: 50%; transform: translateY(-50%); }
-.lb-next { right: var(--edge); top: 50%; transform: translateY(-50%); }
-/* Sits in the margin under the photograph where there is one, and on the same
-   dark scrim as the count where there isn't — it used to be bare text drawn
-   straight onto the bottom of a landscape frame on the iPad, unreadable over
-   snow or sky. Fades in so pressing Info visibly answers the press. */
+.lightbox:is([data-room='grey'], [data-room='white']) .lb-progress { background: #000; }
+.lb-prev { left: var(--lb-edge); top: 50%; transform: translateY(-50%); }
+.lb-next { right: var(--lb-edge); top: 50%; transform: translateY(-50%); }
+/* Touch: the photo is flicked, and the arrows sit either side of the count for
+   anyone who'd rather press. Nothing stands beside the photo. */
+@media (pointer: coarse), (max-width: 900px) {
+  .lightbox { --lb-side: 0px; }
+  .lb-where { gap: 0; }
+  .lb-where .lb-nav {
+    position: relative; left: auto; right: auto; top: auto; transform: none; width: var(--hit); height: var(--hit); margin: 0 1px;
+    background: transparent; border-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  .lb-where .lb-count, .lb-where .lb-zoom { padding: 0 0.15rem; min-width: 3.9rem; }
+  .lb-where:has(.lb-count:empty) .lb-nav { display: none; }
+  .lb-where:has(.lb-count:empty) .lb-zoom { padding: 0 0.9rem; }
+}
+/* Tablets: the same tools, closer together, so they and the count share a row. */
+@media (min-width: 901px) and (max-width: 1240px) {
+  .lb-tools .lb-tool.lb-text { padding: 0 0.6rem; }
+}
+/* Under the photograph, which moves up by this much (--lb-cap, its height as
+   measured) to make the room. */
+.lightbox.details { --lb-more: calc(var(--lb-cap, 4rem) + 0.4rem); }
+.lightbox:has(.lb-roll:not([hidden])) { --lb-more: 8rem; }
+.lightbox.details:has(.lb-roll:not([hidden])) { --lb-more: calc(var(--lb-cap, 4rem) + 8.4rem); }
 .lb-caption {
-  position: fixed; z-index: 81; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 0.6rem);
+  position: fixed; z-index: 81; left: 50%; bottom: var(--lb-base);
   transform: translate(-50%, 4px);
   width: max-content; max-width: min(90vw, 56rem); text-align: center;
   font-family: var(--font-ui); font-size: var(--t-footnote); letter-spacing: 0; line-height: 1.6; color: var(--fg);
   padding: 0.4rem 1rem 0.5rem; border-radius: var(--r-md);
-  background: color-mix(in oklab, #000 45%, transparent);
+  background: color-mix(in oklab, #000 82%, transparent);
   -webkit-backdrop-filter: blur(10px) saturate(1.2); backdrop-filter: blur(10px) saturate(1.2);
   opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity 160ms ease-out, transform 160ms ease-out, visibility 0s linear 160ms;
@@ -1572,7 +1638,6 @@ a.lb-tool { text-decoration: none; }
 .lb-copy:focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; border-radius: var(--r-xs); }
 .lb-swatch:focus-visible { outline: 2px solid var(--mark); outline-offset: -2px; }
 .lb-hex { display: block; min-height: 1.2em; font-family: var(--font-data); font-size: var(--t-caption); color: var(--secondary); }
-.lb-hex:empty { min-height: 0; }
 .meta a, .lb-caption a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .meta .meta-scout-link { display: block; margin-top: 0.25rem; }
 .lb-hint {
@@ -1704,51 +1769,6 @@ body.has-tabbar .offline-pill { bottom: calc(var(--tabbar-space) + 0.25rem); }
   .chapter-gap { padding: 9vh var(--edge); }
   .chapter-title { font-size: calc(clamp(3rem, 15vw, 4.6rem) * (0.9 + 0.1 * var(--chapter-weight, 1))); line-height: 0.98; }
   .chapter-title::after { margin-top: 1.2rem; }
-
-  /* Lightbox on a phone, laid out the way Photos is: where you are and the
-     way out stay at the top, the actions sit in a bar at the foot where the
-     thumb already is. Six buttons across the top used to run over the count
-     and were shrunk to 40px to fit; here they keep the full 44. */
-  /* Five words and two symbols are wider than a phone. A row that scrolled
-     cut through "Match" with Share and Chapter off the edge (R13-19), so the
-     four used most stay in one row with More, and More opens the rest in a
-     row above (wrap-reverse puts later lines on top). */
-  .lb-tools {
-    top: auto; left: var(--edge); right: var(--edge);
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
-    flex-wrap: wrap-reverse; justify-content: center; gap: 0.5rem 0.6rem;
-  }
-  /* Each button carries its own scrim: a capsule behind two ragged rows
-     would read as a box. */
-  .lb-tools::before { display: none; }
-  .lb-tools .lb-tool { background: color-mix(in oklab, #000 55%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
-  .lb-tools .lb-close::before { display: none; }
-  .lb-tools > * { flex: none; }
-  .lb-tools .lb-close { position: fixed; top: var(--edge); right: var(--edge); }
-  .lb-tools .lb-extra { display: none; }
-  .lb-tools .lb-more:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; }
-  .lb-tools.more-open .lb-extra:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; order: 2; }
-  /* Same roll, Notes, Share, Album and Chapter on one row, down to 375px. */
-  .lb-tools.more-open .lb-extra.lb-text { padding: 0 0.5rem; margin: 0 -0.1rem; }
-  .lb-tools.more-open .lb-break { display: block; order: 1; flex-basis: 100%; height: 0; }
-  /* A sixth makes two rows of three (index.astro counts them). */
-  .lb-tools.more-open.two-rows::after { content: ''; order: 3; flex-basis: 100%; height: 0; }
-  .lb-tools.more-open.two-rows .lb-extra.upper:not([hidden]) { order: 4; }
-  .lb-tools.more-open.two-rows .lb-extra.lb-text { padding: 0 0.85rem; margin: 0; }
-  .lb-count { line-height: var(--hit); }
-  .lb-stage, .lb-stage img { max-width: 100vw; max-height: 72vh; }
-  .lb-caption {
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem + var(--hit) + 0.6rem);
-    font-size: var(--t-caption);
-  }
-  .lightbox:has(.lb-tools.more-open) .lb-caption {
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem + 2 * var(--hit) + 1.1rem);
-  }
-  .lightbox:has(.lb-tools.more-open.two-rows) .lb-caption {
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem + 3 * var(--hit) + 3.1rem);
-  }
-  /* Swipe carries navigation on a phone; the arrows only crowd the photograph. */
-  .lb-nav { display: none; }
 
   /* The side scrubber is too fine to tap on a phone, but dropping it left no
      way at all to reach a chapter — you had to scroll the whole archive. It
@@ -2008,13 +2028,67 @@ body.has-tabbar .offline-pill { bottom: calc(var(--tabbar-space) + 0.25rem); }
   .cf-tray-item img { height: 56px; }
 }
 
+/* --- The viewer on a phone, and an iPad upright --------------------------- */
+/* Laid out the way Photos is: where you are and the way out stay at the top,
+   the actions sit in a bar at the foot where the thumb already is. */
+@media (max-width: 900px) {
+  .lightbox {
+    --lb-edge: 1.1rem;
+    --lb-row: 3rem;
+    --lb-tools: calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
+    --lb-bar: calc(var(--hit) + 2px);
+    --lb-base: calc(var(--lb-tools) + var(--lb-row) + 0.2rem);
+  }
+  /* Five words and two symbols are wider than a phone. A row that scrolled
+     cut through "Match" with Share and Chapter off the edge (R13-19), so the
+     four used most stay in one row with More, and More opens the rest in a
+     row above (wrap-reverse puts later lines on top). The photo makes room. */
+  .lb-tools {
+    top: auto; left: var(--lb-edge); right: var(--lb-edge); height: auto;
+    bottom: var(--lb-tools);
+    flex-wrap: wrap-reverse; justify-content: center; gap: 0.5rem 0.6rem;
+  }
+  /* Not on a phone on its side, where there is none to make. */
+  @media (min-height: 501px) {
+    .lightbox:has(.lb-tools.more-open) { --lb-base: calc(var(--lb-tools) + 2 * var(--lb-row) + 0.4rem); }
+    .lightbox:has(.lb-tools.more-open.two-rows) { --lb-base: calc(var(--lb-tools) + 3 * var(--lb-row) + 0.6rem); }
+  }
+  /* Each button carries its own scrim: a capsule behind two ragged rows
+     would read as a box. */
+  .lb-tools::before { display: none; }
+  .lb-tools .lb-tool { background: color-mix(in oklab, #000 82%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+  .lb-tools .lb-close::before { display: none; }
+  .lb-tools > * { flex: none; }
+  .lb-tools .lb-close { position: fixed; top: var(--lb-in); right: var(--lb-edge); }
+  .lb-tools .lb-extra { display: none; }
+  .lb-tools .lb-more:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; }
+  .lb-tools.more-open .lb-extra:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; order: 2; }
+  /* Same roll, Notes, Share, Album and Chapter on one row, down to 375px. */
+  .lb-tools.more-open .lb-extra { width: auto; padding: 0 0.5rem; margin: 0 -0.1rem; }
+  .lb-tools.more-open .lb-break { display: block; order: 1; flex-basis: 100%; height: 0; }
+  /* More than five make two rows (index.astro counts them). */
+  .lb-tools.more-open.two-rows::after { content: ''; order: 3; flex-basis: 100%; height: 0; }
+  .lb-tools.more-open.two-rows .lb-extra.upper:not([hidden]) { order: 4; }
+  .lb-tools.more-open.two-rows .lb-extra { padding: 0 0.7rem; margin: 0; }
+  /* Behind More, Background is a word like the others. */
+  .lb-mat { border-radius: 999px; font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500; }
+  .lb-mat .lb-icon { display: none; }
+  .lb-mat .lb-word { display: inline; }
+  .lb-caption { font-size: var(--t-caption); }
+  .lightbox .lb-chapters {
+    top: auto; bottom: calc(var(--lb-tools) + var(--lb-row) + 0.4rem);
+    max-height: calc(100svh - 2 * var(--lb-edge) - 2 * var(--hit) - 2rem);
+  }
+}
+
 /* --- Same roll, in the lightbox (issue #146) ------------------------------ */
 .lb-roll {
-  position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 5.2rem); transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: var(--lb-base); transform: translateX(-50%);
   z-index: 5; width: min(46rem, calc(100% - 2rem)); padding: 0.55rem 0.7rem 0.7rem; border-radius: var(--r-md);
   background: rgb(10 9 8 / 0.78); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: #efebe4;
 }
 .lb-roll[hidden] { display: none; }
+.lightbox.details .lb-roll { bottom: calc(var(--lb-base) + var(--lb-cap, 4rem) + 0.4rem); }
 .lb-roll-head { display: flex; align-items: center; min-height: 32px; margin-bottom: 0.35rem; }
 .lb-roll-title {
   appearance: none; border: 0; background: none; padding: 0; color: inherit; cursor: text;
