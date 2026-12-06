@@ -72,6 +72,7 @@ export function startSelect() {
     if (!on) return;
     on = false;
     const inside = bar!.contains(document.activeElement) || document.activeElement === document.body || archive!.contains(document.activeElement);
+    const last = anchor;
     picked.clear();
     anchor = null;
     document.documentElement.classList.remove('selecting');
@@ -83,8 +84,7 @@ export function startSelect() {
     }
     if (tabbar) tabbar.inert = false;
     bar!.hidden = true;
-    // Back to Select, or on a phone to the "…" it is folded behind.
-    if (inside) (btn!.checkVisibility() ? btn : $('tb-more'))?.focus({ preventScroll: true });
+    if (inside) (last ?? $('brand'))?.focus({ preventScroll: true });
   }
 
   const ids = () => frames.filter((f) => picked.has(f)).map((f) => f.dataset.id ?? '');

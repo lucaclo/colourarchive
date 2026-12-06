@@ -1,17 +1,20 @@
 # Progress
 
 ## Now
-- `main` at 3f8c426: #187 (Match and Archive fixes), #188 (Book's duplicate flag removed) and
-  #189 (moving photos) merged. Newest Mac app v0.2.22 (2 Dec). A release comes only from a
-  merge to `main`; work left uncommitted in a worktree never reaches the app.
+- Round 17 (the photo viewer) and Cover-in-menu merged to `main` on 6 Dec, on Luca's word,
+  after #204 (albums open in place, Mac app v0.2.25). A release comes only from a merge to
+  `main`; work left uncommitted in a worktree never reaches the app.
 - CI `smoke` fails in the same 15 Scout tests on `main` as on #163 (not required,
   network-dependent); worth a look.
 
 ## Next
+- Round 17, the photo viewer (`replica/round-17/plan.md`): try it on a real iPhone, iPad and
+  trackpad: touch feel, Safari's own pinch (`gesture*` events), the trackpad's tail after a swipe.
+- Older than Round 17, found in its review: Tab leaves the viewer after Close (the trap's
+  last stop is a hidden swatch, and Shift+Tab sticks on Play); a zoom is dropped at the
+  slideshow's next photo.
 - Albums, Round 16 and two feedback fixes merged from `albums-main` (3 Dec, Luca's word). The
   `albums` and `albums-main` worktrees can go.
-- Albums in place (branch `albums-in-place`, not committed): when merged, close feedback
-  `2026-12-04-0926-92b7` with `npm run feedback -- done …`.
 - Still open from Round 16: Save on a real iPhone (#192).
 - Space on a focused photo in the Archive opens it and also starts the slideshow (older than
   Round 16): the key reaches the page's own shortcut too.
@@ -56,9 +59,17 @@
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
 
+- 2026-12-06 · cover-in-menu · Round 17, the photo viewer: one gesture engine (the next photo
+  follows the finger, flicks, pinch and trackpad, zoom with edges), nothing over the photo,
+  a click is true 100%, Background, ‹ › on touch, Inspiration's zoom. Reviewer's 11 faults fixed.
+  Unit 2519, check, lint, build, a11y 21/21 states, `round17.e2e` 18/18 three runs, the viewer
+  suites green (F06-H1's old flake aside). Merged with Cover-in-menu on Luca's word; not tried
+  on a real device.
+- 2026-12-04 · cover-in-menu · Cover moved into the "Colour Archive" menu, Select's button removed
+  (still in ⌘K), Insights' Year bars no longer cover the years.
 - 2026-12-04 · albums-in-place · Luca's feedback on albums: one opens in place on the Archive, with
   no chapters and its cover behind its name (picked, or random by day). The home page lost its album
-  covers, and Cover picks its backdrop, black until then. Not committed.
+  covers, and Cover picks its backdrop, black until then. Merged as #204, app v0.2.25.
 - 2026-12-03 · albums-main · Round 16, all 13 issues (#190–#202): search by facts, Select, Save,
   "Not in an album", albums from a search, a colour, Add & remove and ⌘K, suggested names, Sort,
   Undo, album slideshow and colour strip, the cover's photo of the day. Unit 2511, check, lint, plain,

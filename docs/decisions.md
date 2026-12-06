@@ -9,8 +9,9 @@ from this session; if you do, say which line and why. Add new ones with the date
   album's own page; `/album/<slug>` still works as a link. Its cover is the one picked, else
   one of its photos at random, another each day. Albums never take a photo off the Archive.
 - 2026-12-04 · The home page has no album covers: albums open from the "Colour Archive" menu and
-  ⌘K. Cover picks the photo behind its title; until then it is black. Replaces the photo of the
-  day (#202). The colour strip of #200 went with the album page.
+  ⌘K. Cover, in that menu, picks the photo behind its title; until then it is black. Replaces
+  the photo of the day (#202). The colour strip of #200 went with the album page.
+- 2026-12-04 · Select (#191) has no button: it starts from ⌘K, so not on a phone.
 - 2026-12-03 · Search answers facts first (#190): month, year, camera, lens, film or digital,
   genre and chapter narrow the archive exactly; only words left over go to the picture
   search. A film photo never matches a date or a camera, since its file only knows the
@@ -136,6 +137,17 @@ from this session; if you do, say which line and why. Add new ones with the date
   sharpening, NR.
 
 ## Design
+- 2026-12-04 · Photo viewer (Round 17, `replica/round-17/plan.md`): no control stands over the
+  photo. The tools sit in a band above it, or at the foot up to 900 px wide; Details and Same
+  roll lift the photo. On touch, a tap leaves only the photo.
+- 2026-12-06 · On a phone on its side, one of More, Same roll and Details is open at a time:
+  opening one closes the others.
+- 2026-12-04 · Background (the framed picture in the viewer's tools, or B) puts black, grey or white behind the
+  photo, for that viewing only: it is black again when the viewer closes. The app stays dark only.
+- 2026-12-04 · On touch the count is ‹ 5 / 110 ›: nothing in the viewer needs a swipe (WCAG
+  2.5.1). Amends "swipe carries navigation on a phone", where the arrows were hidden.
+- 2026-12-04 · In the viewer a click or double tap is 100%: one pixel of the file to one of the
+  screen. The arrow keys keep the zoom. Escape leaves the zoom before it leaves the photo.
 - 2026-12-02 · The Book shows no duplicate flag (Luca's call): no "N possible duplicates"
   by a chapter's name, no gold ring, no ⧉ badge, and so no Similar shots survey, which
   only the flag opened. `lib/duplicates.ts` went with it (git history has it). Leaving a

@@ -80,7 +80,8 @@ export function startAlbumEdit() {
     const a = openedAlbum();
     if (editing && editing !== a?.created) setEditing(false);
     for (const f of document.querySelectorAll('.archive .album-tool')) if (!a?.photos.includes(idOf(f.closest<HTMLElement>('.frame')!))) untool(f);
-    if (!a) { $('album-cover').hidden = false; return; } // the home page's
+    $('bm-cover').hidden = Boolean(a); // the home page's; an album has its own
+    if (!a) return;
     publicBox.checked = a.public;
     for (const id of ['album-cover', 'album-save', 'album-edit']) $(id).hidden = !a.count && id !== 'album-edit';
     $('album-sort').hidden = a.count < 2;
@@ -272,7 +273,25 @@ export function startAlbumEdit() {
   $('album-cover').addEventListener('click', () => {
     const a = openedAlbum();
     if (a) openPicker({ from: a.photos, cover: a.cover, pick: (id) => change(() => ({ op: 'cover', id })) });
-    else openPicker({ from: everyPhoto(), cover: homeCover(), pick: setHomeCover, clear: () => setHomeCover(null) });
+  });
+  $('album-delete').addEventListener('click', async () => {
+    const a = openedAlbum();
+    if (!a) return;
+    try {
+      await chain;
+      await postAlbums({ op: 'delete', slug: a.slug, created: a.created });
+      openAlbum(null);
+      offerUndelete(a);
+    } catch (err) {
+      console.warn('[album] not deleted', err);
+      albumFailed(err);
+    }
+  });
+
+  // ── The home page's Cover, in the brand menu ────────────────────────────
+  $('bm-cover').addEventListener('click', () => {
+    $('brand').focus({ preventScroll: true }); // where closing the picker comes back to: the menu has gone
+    openPicker({ from: everyPhoto(), cover: homeCover(), pick: setHomeCover, clear: () => setHomeCover(null) });
   });
   const everyPhoto = () => [...document.querySelectorAll<HTMLElement>('.archive .frame')]
     .sort((x, y) => Number(x.dataset.rank) - Number(y.dataset.rank)).map(idOf);
@@ -287,19 +306,6 @@ export function startAlbumEdit() {
       showSaveNote('');
     }
   }
-  $('album-delete').addEventListener('click', async () => {
-    const a = openedAlbum();
-    if (!a) return;
-    try {
-      await chain;
-      await postAlbums({ op: 'delete', slug: a.slug, created: a.created });
-      openAlbum(null);
-      offerUndelete(a);
-    } catch (err) {
-      console.warn('[album] not deleted', err);
-      albumFailed(err);
-    }
-  });
 
   sync();
 }
