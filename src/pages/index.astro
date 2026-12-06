@@ -263,6 +263,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
                 </button>
               )}
               {!STATIC && <div class="bm-sep" role="separator" />}
+              {!STATIC && <button type="button" class="bm-item" id="bm-cover" role="menuitem" tabindex="-1" aria-haspopup="dialog">Cover</button>}
               {!STATIC && <button type="button" class="bm-item bm-new" id="bm-new" role="menuitem" tabindex="-1">New album</button>}
             </div>
             {!STATIC && <input class="field bm-field" id="bm-field" type="text" maxlength="60" placeholder="Album name" aria-label="Album name" autocomplete="off" spellcheck="false" enterkeyhint="done" hidden />}
@@ -350,13 +351,6 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
           <span class="tb-label">Overview</span>
         </button>
       )}
-      {/* Pick several photos, to put in an album at once (lib/ui/select-photos.ts). */}
-      {hasPhotos && !STATIC && (
-        <button type="button" class="tb-button" id="select-btn" data-cmdk="Select" data-cmdk-keywords="choose, several, album" aria-pressed="false" aria-label="Select" title="Select">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.4 12.3 2.5 2.5 4.8-5.3"/></svg>
-          <span class="tb-label">Select</span>
-        </button>
-      )}
       <a class="tb-button tb-get" id="get-app" href="/get" aria-label="Get the app" title="Get the app">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>
         <span class="tb-label">Get the app</span>
@@ -368,6 +362,8 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
         </button>
       )}
     </span>
+    {/* Pick several photos, to put in an album or save at once (lib/ui/select-photos.ts). From ⌘K alone. */}
+    {hasPhotos && !STATIC && <button type="button" id="select-btn" data-cmdk="Select" data-cmdk-keywords="choose, several, album" data-cmdk-always aria-pressed="false" hidden>Select</button>}
     {hasPhotos && (
       <div class="cf-tray" id="cf-tray" hidden>
         <div class="cf-tray-head">
@@ -400,7 +396,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
         ))}
       </nav>
     )}
-    {/* An open album's controls, on the Mac (lib/ui/album-edit.ts). The home page has Cover alone. */}
+    {/* An open album's controls, on the Mac (lib/ui/album-edit.ts). */}
     {hasPhotos && !STATIC && (
       <div class="album-actions">
         <label class="album-public"><input type="checkbox" class="switch" id="album-public" /><span>Public</span></label>

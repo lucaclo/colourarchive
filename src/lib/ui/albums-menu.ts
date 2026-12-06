@@ -1,5 +1,6 @@
 // The brand menu (replica/albums/plan.md): the top-left "Colour Archive"
-// opens a menu of All photos, each album, and on the Mac "New album", which turns
+// opens a menu of All photos, each album, and on the Mac Cover (album-edit.ts) and
+// "New album", which turns
 // into a name field in place; Enter makes the album and opens it (album-open.ts).
 // index.astro renders the list. All photos is #to-top, so the page's own script
 // still scrolls it back to the top; this module only opens, closes and steers

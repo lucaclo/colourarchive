@@ -115,7 +115,10 @@ test('#190 words left over go to the picture search, within the facts', async ()
 test('#191 Select: three photos into an album; Shift picks a run; Escape leaves', async () => {
   const coast = await post({ op: 'create', name: 'Coast', photos: ids(40, 41) });
   const p = await page('/');
-  await p.click('#select-btn');
+  assert.ok(await p.locator('#select-btn').isHidden(), 'from ⌘K alone');
+  await p.keyboard.press('Meta+k');
+  await p.keyboard.type('select');
+  await p.keyboard.press('Enter');
   const f = p.locator('.archive .frame');
   const run = photos.slice(0, 3).map((x) => x.id);
   await f.nth(0).click();
@@ -128,7 +131,7 @@ test('#191 Select: three photos into an album; Shift picks a run; Escape leaves'
   assert.deepEqual((await albums())[0].photos, [...ids(40, 41), ...run]);
   await p.keyboard.press('Escape');
   await p.locator('#select-bar').waitFor({ state: 'hidden' });
-  assert.equal(await p.evaluate(() => document.activeElement?.id), 'select-btn');
+  assert.equal(await p.evaluate(() => (document.activeElement as HTMLElement)?.dataset.id), run[0], 'focus is where the run began');
   // The brand menu's count follows without a reload.
   await until(async () => /4/.test((await p.locator('.bm-album').first().textContent()) ?? ''), 'the menu’s count');
   await f.nth(0).click();
@@ -426,7 +429,8 @@ test('#202 the home page’s cover is black until a photo is picked; a tap opens
   const p = await page('/');
   const cover = p.locator('#cover-photo');
   const pick = async (n: number) => {
-    await p.click('#album-cover');
+    await p.click('#brand');
+    await p.getByRole('menuitem', { name: 'Cover', exact: true }).click();
     await p.getByRole('dialog', { name: 'Cover' }).getByRole('radio').nth(n).click();
   };
   assert.ok(await cover.isHidden());

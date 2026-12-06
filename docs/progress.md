@@ -10,8 +10,6 @@
 ## Next
 - Albums, Round 16 and two feedback fixes merged from `albums-main` (3 Dec, Luca's word). The
   `albums` and `albums-main` worktrees can go.
-- Albums in place (branch `albums-in-place`, not committed): when merged, close feedback
-  `2026-12-04-0926-92b7` with `npm run feedback -- done …`.
 - Still open from Round 16: Save on a real iPhone (#192).
 - Space on a focused photo in the Archive opens it and also starts the slideshow (older than
   Round 16): the key reaches the page's own shortcut too.
@@ -56,9 +54,11 @@
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
 
+- 2026-12-04 · cover-in-menu · Cover moved into the "Colour Archive" menu, Select's button removed
+  (still in ⌘K), Insights' Year bars no longer cover the years.
 - 2026-12-04 · albums-in-place · Luca's feedback on albums: one opens in place on the Archive, with
   no chapters and its cover behind its name (picked, or random by day). The home page lost its album
-  covers, and Cover picks its backdrop, black until then. Not committed.
+  covers, and Cover picks its backdrop, black until then. Merged as #204, app v0.2.25.
 - 2026-12-03 · albums-main · Round 16, all 13 issues (#190–#202): search by facts, Select, Save,
   "Not in an album", albums from a search, a colour, Add & remove and ⌘K, suggested names, Sort,
   Undo, album slideshow and colour strip, the cover's photo of the day. Unit 2511, check, lint, plain,

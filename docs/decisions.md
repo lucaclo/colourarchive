@@ -9,8 +9,9 @@ from this session; if you do, say which line and why. Add new ones with the date
   album's own page; `/album/<slug>` still works as a link. Its cover is the one picked, else
   one of its photos at random, another each day. Albums never take a photo off the Archive.
 - 2026-12-04 · The home page has no album covers: albums open from the "Colour Archive" menu and
-  ⌘K. Cover picks the photo behind its title; until then it is black. Replaces the photo of the
-  day (#202). The colour strip of #200 went with the album page.
+  ⌘K. Cover, in that menu, picks the photo behind its title; until then it is black. Replaces
+  the photo of the day (#202). The colour strip of #200 went with the album page.
+- 2026-12-04 · Select (#191) has no button: it starts from ⌘K, so not on a phone.
 - 2026-12-03 · Search answers facts first (#190): month, year, camera, lens, film or digital,
   genre and chapter narrow the archive exactly; only words left over go to the picture
   search. A film photo never matches a date or a camera, since its file only knows the

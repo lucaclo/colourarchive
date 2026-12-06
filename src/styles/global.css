@@ -1014,6 +1014,8 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
    items each bar began wherever its own label ended, so Camel's full bar sat
    shorter than Blue's and the comparison the chart exists for was lost. */
 .insights .stat li:has(> .barwrap) { display: grid; grid-template-columns: 0.9rem minmax(4.5rem, 9rem) 1fr 2rem; }
+/* The years have no colour dot. */
+.insights .stat li:has(> .barwrap):not(:has(> .sw)) { grid-template-columns: minmax(4.5rem, 9rem) 1fr 2rem; }
 .insights .barwrap { flex: 2 1 auto; height: 6px; background: color-mix(in oklab, var(--fg) 8%, transparent); border-radius: 999px; overflow: hidden; }
 .insights .bar {
   display: block; height: 100%; width: 0; background: var(--fg); border-radius: 999px;
@@ -2448,14 +2450,12 @@ html.mm-open, html.mm-open body { overflow: hidden; }
 .in-album :is(.cover-spectrum, .spectrum, .progress-rail) { display: none; }
 .empty-album .scroll-hint { display: none; }
 .in-album .archive > :not(.album-collage, .archive-empty) { display: none !important; }
-html:not(.in-album) :is(.album-collage, .album-actions > :not(#album-cover)) { display: none; }
+html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
 .in-album .cover h1 { max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; }
 
-/* Its controls, on the Mac, under its name. The home page has Cover. */
+/* Its controls, on the Mac, under its name. */
 .album-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-1); }
 .album-actions .btn[hidden], .select-bar .btn[hidden] { display: none; }
-/* Clear of the chapter strip, whose segments take a thumb 44px down from the line. */
-@media (pointer: coarse) { html:not(.in-album) .album-actions { margin-top: 24px; } }
 .album-public {
   display: inline-flex; align-items: center; gap: 0.5rem; min-height: var(--hit); padding: 0 0.6rem; cursor: pointer;
   font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500; color: var(--secondary);
