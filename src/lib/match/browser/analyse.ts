@@ -8,6 +8,7 @@ import {
   type TextureSource,
 } from '../texture-core';
 import { ANALYSIS_VERSION, NO_MASKS, type BaselineMode, type PhotoAnalysis } from '../types';
+import { isRawFilename } from '../../raw-formats';
 
 // The offline fallback: measure a photo on this device, with no server and no
 // models.
@@ -29,8 +30,6 @@ import { ANALYSIS_VERSION, NO_MASKS, type BaselineMode, type PhotoAnalysis } fro
 
 /** Matches SAMPLE_EDGE on the server so sampling density is comparable. */
 const SAMPLE_EDGE = 4000;
-
-const RAW_EXT = /\.(arw|srf|sr2|cr2|cr3|crw|nef|nrw|raf|orf|rw2|pef|dng|erf|dcr|mrw|mos|rwl|iiq|srw|3fr|fff)$/i;
 
 export class BrowserAnalysisError extends Error {}
 
@@ -93,7 +92,7 @@ export async function analyseInBrowser(
   requested: BaselineMode = 'native',
 ): Promise<PhotoAnalysis> {
   const baseline: BaselineMode = requested === 'export' ? 'export' : 'native';
-  if (RAW_EXT.test(filename)) {
+  if (isRawFilename(filename)) {
     throw new BrowserAnalysisError(
       'RAW files need the Mac, which decodes them with macOS Image I/O. Export a JPEG from Lightroom with every slider reset. That is the more accurate baseline anyway.',
     );

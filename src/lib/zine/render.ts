@@ -6,7 +6,7 @@
  * Sizes are in units of one-hundredth of a page's width, so a page reads the
  * same at 120px on screen as at 870px in print.
  */
-import { panelRect, isFlipped, spreadsFor, canMerge, sheetOf, panelOf, SHEET_PANELS, COVER_PANEL, BACK_PANEL, type Spread } from './imposition';
+import { panelRect, isFlipped, spreadsFor, canMerge, sheetOf, panelOf, SHEET_PANELS, COVER_PANEL, BACK_PANEL, PAPER, NO_EDGES, panelInsets, type Edges, type Spread } from './imposition';
 import { fontOf, inkOf, toneOf, type ZineDoc, type PageDoc, type CoverDoc, type MergeDoc, type PhotoRef, type TextStyle, type FrameStyle, type Tone } from './doc';
 
 type Ctx = CanvasRenderingContext2D;
@@ -353,9 +353,20 @@ export function drawGutter(ctx: Ctx, x: number, y: number, h: number) {
  * and then cut into its two pages, so a merged photo runs across the fold
  * correctly; every other panel is one page. The top row is turned upside down.
  */
-export function drawSheet(ctx: Ctx, doc: ZineDoc, W: number, H: number, o: RenderOpts, guides = false, sheet = 0) {
+/**
+ * The flat sheet as it prints. `edges` is what the printer can't reach, in mm
+ * (B2): pages on the sheet's outer edge are laid out again inside it, so
+ * nothing is clipped, while the folds stay at exact quarters of the paper and
+ * a spread stays flush to its fold.
+ */
+export function drawSheet(ctx: Ctx, doc: ZineDoc, W: number, H: number, o: RenderOpts, guides = false, sheet = 0, edges: Edges = NO_EDGES) {
   const pw = W / 4;
   const ph = H / 2;
+  const pxPerMM = W / PAPER[doc.paper].widthMM;
+  const inset = (panel: number): Edges => {
+    const e = panelInsets(panel, edges);
+    return { t: e.t * pxPerMM, r: e.r * pxPerMM, b: e.b * pxPerMM, l: e.l * pxPerMM };
+  };
   ctx.fillStyle = PAPER_TONE;
   ctx.fillRect(0, 0, W, H);
 
@@ -379,12 +390,19 @@ export function drawSheet(ctx: Ctx, doc: ZineDoc, W: number, H: number, o: Rende
   const done = new Set<number>();
   for (const s of spreadsFor(doc.format)) {
     if (!canMerge(s) || sheetOf(s.left) !== sheet || sheetOf(s.right) !== sheet) continue;
-    place(panelOf(s.left), (c) => drawSpread(c, doc, s, 0, 0, pw, ph, o));
-    place(panelOf(s.right), (c) => drawSpread(c, doc, s, -pw, 0, pw, ph, o));
+    const a = inset(panelOf(s.left));
+    const b = inset(panelOf(s.right));
+    const top = Math.max(a.t, b.t);
+    const h = ph - top - Math.max(a.b, b.b);
+    const w = pw - Math.max(a.l, b.r); // each page narrower by the wider outer edge, so both stay one size
+    place(panelOf(s.left), (c) => drawSpread(c, doc, s, pw - w, top, w, h, o));
+    place(panelOf(s.right), (c) => drawSpread(c, doc, s, -w, top, w, h, o));
     done.add(panelOf(s.left)).add(panelOf(s.right));
   }
   for (let panel = 0; panel < SHEET_PANELS; panel++) {
-    if (!done.has(panel)) place(panel, (c) => drawPage(c, doc, base + panel, 0, 0, pw, ph, o));
+    if (done.has(panel)) continue;
+    const e = inset(panel);
+    place(panel, (c) => drawPage(c, doc, base + panel, e.l, e.t, pw - e.l - e.r, ph - e.t - e.b, o));
   }
 
   if (guides) {
@@ -403,4 +421,49 @@ export function drawSheet(ctx: Ctx, doc: ZineDoc, W: number, H: number, o: Rende
     ctx.beginPath(); ctx.moveTo(pw, ph); ctx.lineTo(pw * 3, ph); ctx.stroke();
     ctx.restore();
   }
+}
+
+/**
+ * The printer test sheet (B2): a ruler off the middle of each edge, a mark
+ * every millimetre from 1 to 15, numbered every other. Printed at 100%, the
+ * first mark that shows on each side is what that side's printer can't reach.
+ */
+export function drawTestSheet(ctx: Ctx, W: number, H: number, widthMM: number) {
+  const mm = W / widthMM;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#111111';
+  ctx.strokeStyle = '#111111';
+  ctx.lineWidth = Math.max(1, mm * 0.15);
+  ctx.textBaseline = 'middle';
+  ctx.font = `${Math.round(mm * 3)}px system-ui, sans-serif`;
+  // A ruler off the middle of each edge: a mark every mm, long at 5, 10, 15, numbered there.
+  // `along` runs parallel to the edge, `d` is the distance in from it.
+  const sides: { name: string; pt: (d: number, along: number) => [number, number] }[] = [
+    { name: 'Top', pt: (d, a) => [W / 2 + a, d] },
+    { name: 'Bottom', pt: (d, a) => [W / 2 + a, H - d] },
+    { name: 'Left', pt: (d, a) => [d, H / 2 + a] },
+    { name: 'Right', pt: (d, a) => [W - d, H / 2 + a] },
+  ];
+  for (const s of sides) {
+    for (let d = 1; d <= 15; d++) {
+      const long = d % 5 === 0;
+      const [x1, y1] = s.pt(d * mm, -(long ? 6 : 3.5) * mm);
+      const [x2, y2] = s.pt(d * mm, (long ? 6 : 3.5) * mm);
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      if (long) {
+        const [lx, ly] = s.pt(d * mm, 9 * mm);
+        ctx.textAlign = 'center';
+        ctx.fillText(String(d), lx, ly);
+      }
+    }
+    const [nx, ny] = s.pt(24 * mm, 0);
+    ctx.textAlign = 'center';
+    ctx.fillText(s.name, nx, ny);
+  }
+  ctx.textAlign = 'center';
+  ctx.font = `${Math.round(mm * 4)}px system-ui, sans-serif`;
+  ctx.fillText('Print at 100%', W / 2, H / 2 - 4 * mm);
+  ctx.font = `${Math.round(mm * 3)}px system-ui, sans-serif`;
+  ctx.fillText('On each side, count the marks in to the first one that printed: that many mm', W / 2, H / 2 + 3 * mm);
 }

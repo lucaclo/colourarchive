@@ -152,8 +152,11 @@ import { WindowGeometry, createWindowLayer, footprintSeed } from './window-layer
 import { nightCameraConstraintsFor } from './night-camera';
 import { isAfterDark, lightWord, morningRows, nextLight, phaseRows, readableTitle } from '../glance';
 import { monthGrid, monthTitle, shiftMonth } from '../calendar';
-import { bearingsFor, skyDays, skyMarks, type SkyEvent, type SkyMark } from '../sky-week';
+import { bearingsFor, skyDays, skyMarks, type ModelCloud, type SkyEvent, type SkyMark } from '../sky-week';
 import { disablePush, enablePush, isMuted, pushOn, pushSupported, syncPush, testPush, toggleMuted } from './push-client';
+import { keptOrder, lightSpots, lightWords, type NextLight } from '../kept-light';
+import { spotKey } from '../push-plan';
+import { knownPicture, satellitePicture } from './kept-picture';
 import {
   MINUTES_PER_DAY,
   PHASE_LABEL,
@@ -321,6 +324,7 @@ import {
   fetchForecastDirect,
   fetchHistoricalWeatherDirect,
   fetchHorizonPairDirect,
+  fetchModelCloud,
   fetchExposureDirect,
   fetchPhotosDirect,
   fetchSpaceWeatherDirect,
@@ -357,6 +361,8 @@ import {
 import { getScoutJson, type Place } from './scout-api';
 import { createSearchBox } from './search-box';
 import { pace } from './pacing';
+import { sunHereLabel, sunHereSpans, sunTickGradient, sunTicks, type SunSpan } from '../sun-here';
+import { keyMoments, stepTime } from '../time-keys';
 // Alignment, aurora, go-tonight, sweep-export, month-grid and ar-camera are
 // all loaded lazily — see `lazyFoldPanel` and each construction site below —
 // so only their types are imported here.
@@ -698,6 +704,8 @@ export async function startScout(): Promise<void> {
   let gateBearing = 0;
   let skyline: Skyline | null = null;
   let spotWindows: ReturnType<typeof lightWindows> = [];
+  /** The pin's direct sun, merged out of `spotWindows`: the tile's words and the bar's ticks. */
+  let sunSpans: SunSpan[] = [];
   /** Tomorrow morning's rows, shown in place of today's once it's dark. */
   let tomorrowRows: SunEventRow[] = [];
   /** The day's main rows, kept for the glance and the half-day filter. */
@@ -962,7 +970,7 @@ export async function startScout(): Promise<void> {
         // timing run: the count of buildings in the vector tiles says nothing
         // about how many survived the collection box, and a measurement taken
         // before the set finished populating reads as a speed-up.
-        shadows: () => ({ castable: castable.length, stats: shadowStats }),
+        shadows: () => ({ castable: castable.length, stats: shadowStats, pinShade: { ...pinShade } }),
         // The join, as numbers: what each hotspot's light was computed to be at
         // the minute the slider is on, and what it was computed *from*. The
         // basis is the half worth checking — a spot outside the collected box
@@ -3615,6 +3623,10 @@ export async function startScout(): Promise<void> {
   /* ── Building shadows ────────────────────────────────────────────────── */
 
   let shadowStats = { cast: 0, estimated: 0, longestM: 0, tooFar: false, omitted: 0 };
+  /** Which shadows cover the pin now: from recorded heights, from estimated ones (S2). */
+  let pinShade = { known: false, guessed: false };
+  /** A shadow counts at the pin where the map draws it on the ground (above this, metres). */
+  const PIN_EYE_M = 0.3;
   /** The footprints near the centre, kept for the skyline. */
   let nearby: Array<{ ring: Ring; height: number; estimated: boolean }> = [];
   /**
@@ -4043,7 +4055,17 @@ export async function startScout(): Promise<void> {
       // elevation are worth keeping alongside it rather than recomputed once
       // per candidate building that survives the prune.
       const prismInfo: Array<{ bounds: Bounds; baseElevM: number; darkness: number }> = [];
+      // Is the pin shaded only by heights nobody recorded (S2)? Then its tile says so.
+      let shadeKnown = false;
+      let shadeGuessed = false;
+      const notePin = (shadow: Parameters<typeof shadowCeilingAt>[0], estimated: boolean) => {
+        if (!centre) return;
+        const ceiling = shadowCeilingAt(shadow, centre.lon, centre.lat);
+        if (ceiling == null || ceiling < PIN_EYE_M) return;
+        if (estimated) shadeGuessed = true; else shadeKnown = true;
+      };
       for (const prism of result.prisms) {
+        notePin(prism, prism.estimated);
         // Issue #51: the ceiling castShadow returns is relative to the
         // building's own base — exactly right for its shape, silent about
         // where that base actually sits. Re-based here, once per building
@@ -4055,8 +4077,10 @@ export async function startScout(): Promise<void> {
         const baseElevM = groundElevationAt(prism.anchorLon, prism.anchorLat);
         const absoluteCeilings = prism.ceilings.map((c) => baseElevM + c);
         const groundM = prism.ring.map(([lon, lat]) => groundElevationAt(lon, lat));
+        // A storey-count guess casts a lighter, hatched shadow (S2): it must not
+        // read with a recorded height's confidence. Its wall curtain stays plain.
         const darkness = shadowDarkness(prism.lengthM, now.altitude);
-        geometry.addShadow(prism.ring, absoluteCeilings, groundM, darkness);
+        geometry.addShadow(prism.ring, absoluteCeilings, groundM, prism.estimated ? darkness * 0.8 : darkness, prism.estimated);
         prismInfo.push({ bounds: ringBounds(prism.ring), baseElevM, darkness });
       }
 
@@ -4091,8 +4115,14 @@ export async function startScout(): Promise<void> {
             shadow.ceilings.map((c) => baseElevM + c),
             shadow.ring.map(([lon, lat]) => groundElevationAt(lon, lat)),
             shadowDarkness(shadow.lengthM, now.altitude) * (tree.estimated ? 0.7 : 0.95),
+            tree.estimated,
           );
+          notePin(shadow, tree.estimated);
         }
+      }
+      if (shadeGuessed !== pinShade.guessed || shadeKnown !== pinShade.known) {
+        pinShade = { guessed: shadeGuessed, known: shadeKnown };
+        renderGlance();
       }
 
       // Issue #51: wall curtains — one shaded band around each building's own
@@ -4443,6 +4473,8 @@ export async function startScout(): Promise<void> {
   function rebuildSpot() {
     if (!centre || !day) {
       spotWindows = [];
+      sunSpans = [];
+      timeInput.style.setProperty('--scout-ticks', 'none');
       skyline = null;
       renderSpot();
       return;
@@ -4460,6 +4492,12 @@ export async function startScout(): Promise<void> {
     // The shade mask over the slider track — the day's phases underneath, this
     // spot's own shadow over the top.
     timeInput.style.setProperty('--scout-shade', shadeOverlayGradient(spotWindows));
+    // Two ticks over it at the first and last direct sun, on the same scale.
+    sunSpans = sunHereSpans(spotWindows);
+    const ticks = sunTicks(sunSpans);
+    timeInput.style.setProperty('--scout-ticks', sunTickGradient(ticks));
+    timeInput.dataset.sunFirst = ticks.first == null ? '' : String(ticks.first);
+    timeInput.dataset.sunLast = ticks.last == null ? '' : String(ticks.last);
     renderSpot();
 
     // Every input the hotspots' own light depends on — the buildings, the
@@ -4539,6 +4577,9 @@ export async function startScout(): Promise<void> {
     return (structure?.blocking ?? hour.cloudCover ?? 0) >= 70 || Boolean(structure?.flat);
   }
 
+  /** How near the pin's next sun or shade has to be to take the tile's small line. */
+  const SOON_CHANGE_MINUTES = 60;
+
   function renderGlance() {
     const now = current();
     const instant = currentInstant();
@@ -4548,6 +4589,7 @@ export async function startScout(): Promise<void> {
     if (!day || !now || !instant) {
       for (const id of ['glance-head', 'tile-sky-v', 'tile-here-v']) set(id, '—');
       for (const id of ['glance-next', 'tile-sky-s', 'tile-here-s']) set(id, '');
+      delete $('tile-here-s').dataset.text;
       return;
     }
     const lookup = Math.min(minute, 1439);
@@ -4593,19 +4635,49 @@ export async function startScout(): Promise<void> {
     if (!here) {
       set('tile-here-v', '—');
       set('tile-here-s', '');
+      delete $('tile-here-s').dataset.text;
       return;
     }
     // The geometry says lit; a thick sky says there'll be no sun to speak of.
     // At 70% cover or more (or a low deck in front of the sun) the pin is
     // "Open to the sun": true either way, and not a promise of shadows.
     const overcast = overcastNow();
+    const shaded = !(now.altitude <= 0 || here.belowHorizon) && !here.lit;
     set('tile-here-v', now.altitude <= 0 || here.belowHorizon ? 'No sun' : here.lit ? (overcast ? 'Open to sun' : 'In sun') : 'In shade');
+    // S2: in shade only because of storey-count guesses, or in sun under an
+    // estimated tree's shadow (those never move the light windows): say so first.
+    const guess = shaded && pinShade.guessed && !pinShade.known ? 'Heights estimated\n'
+      : !shaded && here.lit && pinShade.guessed ? 'Estimated shade\n' : '';
+    // A change within the hour is the news; otherwise the pin's whole day.
     const change = nextChange(spotWindows, lookup);
-    set(
-      'tile-here-s',
-      change && change.inMinutes > 0
-        ? `${change.lit ? 'sun' : 'shade'} at ${formatMinute(day.dayStart, change.atMinute, timeZone)}`
-        : '',
+    if (change && change.inMinutes > 0 && change.inMinutes <= SOON_CHANGE_MINUTES) {
+      setWrapsBetweenTimes($('tile-here-s'), `${guess}${change.lit ? 'sun' : 'shade'} at ${formatMinute(day.dayStart, change.atMinute, timeZone)}`);
+    } else {
+      setWrapsBetweenTimes($('tile-here-s'), guess + sunHereLabel(sunSpans, day.dayStart, timeZone));
+    }
+  }
+
+  /**
+   * The tile is a third of the sheet wide, so "Sun here 07:05–18:41" takes
+   * two lines. It may break between words, never inside "07:05–18:41" (a
+   * line may otherwise end on the dash). Inline style: the spans are made
+   * here, out of reach of the page's scoped CSS.
+   */
+  function setWrapsBetweenTimes(el: HTMLElement, text: string) {
+    if (el.dataset.text === text) return;
+    el.dataset.text = text;
+    // A "\n" is a line of its own (S2's "Estimated shade" above the hours).
+    el.replaceChildren(
+      ...text.split('\n').flatMap((line, l) => [
+        ...(l ? [document.createElement('br')] : []),
+        ...line.split(/(\d\d:\d\d–\d\d:\d\d)/).map((part, i) => {
+          if (i % 2 === 0) return document.createTextNode(part);
+          const run = document.createElement('span');
+          run.style.whiteSpace = 'nowrap';
+          run.textContent = part;
+          return run;
+        }),
+      ]),
     );
   }
 
@@ -5448,6 +5520,8 @@ export async function startScout(): Promise<void> {
     $<HTMLElement>('timebar').hidden = false;
     $<HTMLElement>('edge-time').hidden = false;
     $('chip-clock').textContent = formatClock(now.date, timeZone);
+    // The bar reads as the time, not a count of minutes.
+    timeInput.setAttribute('aria-valuetext', formatClock(now.date, timeZone));
     $('sheet-zone').textContent = `${label.detail ? '' : ''}${formatZoneAbbreviation(now.date, timeZone)}`;
 
     // "Golden hour · 22 m left" — the countdown is what turns the slider from a
@@ -5790,8 +5864,11 @@ export async function startScout(): Promise<void> {
     const distanceM = horizonSampleDistanceM();
     let pin: WeatherReport | null = null;
     const gates = new Map<number, WeatherReport | null>();
-    await Promise.all(
-      bearingsFor(days).map(async (bearing) => {
+    // A second opinion on the cloud (S3): where two models split, the day says Unsure.
+    let models: ModelCloud[] | null = null;
+    await Promise.all([
+      fetchModelCloud(at.lat, at.lon).then((m) => { models = m; }, () => { models = null; }),
+      ...bearingsFor(days).map(async (bearing) => {
         try {
           const pair = STATIC
             ? await fetchHorizonPairDirect(at.lat, at.lon, bearing, distanceM)
@@ -5811,11 +5888,11 @@ export async function startScout(): Promise<void> {
           gates.set(bearing, null);
         }
       }),
-    );
+    ]);
     if (skyWeekLoading !== key) return;
     skyWeekLoading = '';
     if (centre?.lat !== at.lat || centre?.lon !== at.lon) return;
-    const marks = skyMarks(days, pin, gates, distanceM);
+    const marks = skyMarks(days, pin, gates, distanceM, event, models);
     skyWeek = { key, event, marks: new Map(marks.map((m) => [m.iso, m])) };
     const whenOf = new Map(days.map((d) => [d.iso, +d.when]));
     recordSkyReadings(marks.map((m) => ({ iso: m.iso, event, when: whenOf.get(m.iso) ?? 0, verdict: m.verdict, note: m.note })));
@@ -5843,14 +5920,27 @@ export async function startScout(): Promise<void> {
           button.setAttribute('aria-pressed', String(iso === isoDate));
           if (iso === today) button.setAttribute('aria-current', 'date');
           const sky = skyWeek?.marks.get(iso);
-          if (sky && sky.verdict !== 'blocked') {
+          const what = skyWeek?.event === 'sunrise' ? 'Sunrise' : 'Sunset';
+          const said: string[] = [];
+          const titled: string[] = [];
+          if (sky?.unsure) {
+            // Two models far apart: no verdict worth a mark of confidence.
+            button.dataset.sky = 'unsure';
+            said.push(`${what.toLowerCase()} unsure, the forecasts disagree`);
+            titled.push(`${what}: unsure, the forecasts disagree about the cloud`);
+          } else if (sky && sky.verdict !== 'blocked') {
             button.dataset.sky = sky.verdict;
-            const what = skyWeek!.event === 'sunrise' ? 'Sunrise' : 'Sunset';
-            button.title = `${what}: ${sky.note}`;
-            button.setAttribute(
-              'aria-label',
-              `${formatDayLabel(iso, timeZone)}, ${what.toLowerCase()} ${sky.verdict === 'lit' ? 'sky may colour' : 'clear, little cloud to catch it'}`,
-            );
+            said.push(`${what.toLowerCase()} ${sky.verdict === 'lit' ? 'sky may colour' : 'clear, little cloud to catch it'}`);
+            titled.push(`${what}: ${sky.note}`);
+          }
+          if (sky?.mist) {
+            button.dataset.mist = '';
+            said.push('mist likely');
+            titled.push('Mist likely');
+          }
+          if (said.length) {
+            button.title = titled.join(' · ');
+            button.setAttribute('aria-label', `${formatDayLabel(iso, timeZone)}, ${said.join(', ')}`);
           }
           button.addEventListener('click', () => {
             setDate(iso);
@@ -5862,9 +5952,13 @@ export async function startScout(): Promise<void> {
       }),
     );
     const key = $<HTMLElement>('cal-sky');
-    const shown = !!skyWeek && [...skyWeek.marks.values()].some((m) => m.verdict !== 'blocked' && m.iso.startsWith(calMonth));
+    const inMonth = skyWeek ? [...skyWeek.marks.values()].filter((m) => m.iso.startsWith(calMonth)) : [];
+    const shown = inMonth.some((m) => m.verdict !== 'blocked' || m.unsure || m.mist);
     key.hidden = !shown;
     if (shown) $('cal-sky-what').textContent = skyWeek!.event === 'sunrise' ? 'Sunrise' : 'Sunset';
+    // Only the marks this month uses are in the key.
+    $('cal-sky-unsure').hidden = !inMonth.some((m) => m.unsure);
+    $('cal-sky-mist').hidden = !inMonth.some((m) => m.mist);
   }
 
   /** Hang the calendar off the chip: below it if it fits, else above. */
@@ -9707,6 +9801,12 @@ export async function startScout(): Promise<void> {
 
   let keptSpots: SavedSpot[] = [];
 
+  /** Issue #173: each kept spot's next good light, by spot key, as the Mac's
+   *  cache last answered; and whether this open of the list has asked yet. */
+  let keptLights: Record<string, NextLight | null> = {};
+  let keptAsked = false;
+  const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
   /** The last few places opened, for the empty search: newest first. Names
    *  and coordinates only, in this browser. */
   interface RecentPlace { name: string; lat: number; lon: number; timeZone: string }
@@ -9890,6 +9990,47 @@ export async function startScout(): Promise<void> {
     $('kept-push-say').textContent = (await testPush()) ? 'Sent. It should arrive in a moment.' : 'The Mac couldn’t send it.';
   });
 
+  /** One request for every kept spot's next good light, from the Mac's cache,
+   *  which never calls the forecast for a spot read in the last three hours.
+   *  The published build has no Mac to ask (#171). Quiet when it fails. */
+  function askKeptLights() {
+    if (STATIC) return;
+    fetch('/api/scout/next-light', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ spots: lightSpots(keptSpots, deviceZone) }),
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`next light ${r.status}`))))
+      .then((answer: { lights?: Record<string, NextLight | null> }) => {
+        if (!answer?.lights || typeof answer.lights !== 'object') return;
+        keptLights = { ...keptLights, ...answer.lights };
+        renderKept();
+      })
+      .catch((err) => console.warn('[scout] next light', err));
+  }
+
+  /** The 40 px picture at a kept row's leading edge: its first reference
+   *  photo, or a satellite crop at the pin. The box holds its size, so the
+   *  row doesn't move when the picture arrives; a failed one stays the box. */
+  function keptPicture(spot: SavedSpot, key: string): HTMLElement {
+    const box = document.createElement('span');
+    box.className = 'kept-pic';
+    const img = document.createElement('img');
+    img.alt = '';
+    img.decoding = 'async';
+    img.addEventListener('error', () => img.remove());
+    const show = (url: string | null | undefined) => {
+      if (!url) return;
+      img.src = url;
+      box.append(img);
+    };
+    const photo = spot.photos?.[0]?.url;
+    if (photo) show(photo);
+    else if (knownPicture(key) !== undefined) show(knownPicture(key));
+    else void satellitePicture(key, spot.lat, spot.lon).then(show);
+    return box;
+  }
+
   function renderKept() {
     renderPush();
     const box = $<HTMLElement>('kept');
@@ -9906,6 +10047,12 @@ export async function startScout(): Promise<void> {
     $<HTMLElement>('locate-icon').hidden = empty || !searchBox.isOpen() || !canLocate;
     const wanted = (keptSpots.length > 0 || recents.length > 0) && empty;
     box.hidden = !wanted;
+    // Once per open of the list, not on every render.
+    if (!wanted || keptSpots.length === 0) keptAsked = false;
+    else if (!keptAsked) {
+      keptAsked = true;
+      askKeptLights();
+    }
     if (!wanted) return;
     $<HTMLElement>('kept-head').hidden = keptSpots.length === 0;
     list.hidden = keptSpots.length === 0;
@@ -9927,10 +10074,21 @@ export async function startScout(): Promise<void> {
       }),
     );
 
+    // Spots with a lit sunrise or sunset to come first, soonest at the top;
+    // the rest in kept order. `data-spot` stays the index into keptSpots.
+    const now = Date.now();
+    const keys = keptSpots.map((spot) => spotKey(spot.lat, spot.lon));
+    const lights = keys.map((key) => {
+      const light = keptLights[key];
+      return light && light.when > now ? light : null;
+    });
     list.replaceChildren(
-      ...keptSpots.map((spot, index) => {
+      ...keptOrder(lights).map((index) => {
+        const spot = keptSpots[index];
+        const light = lights[index];
         const li = document.createElement('li');
         li.dataset.spot = String(index);
+        li.append(keptPicture(spot, keys[index]));
 
         const body = document.createElement('span');
         body.className = 'result-body';
@@ -9943,9 +10101,11 @@ export async function startScout(): Promise<void> {
         const detail = document.createElement('span');
         detail.className = 'dt';
         // The lens and the note are why you kept it. Reading the coordinate
-        // back tells you nothing you did not know from the name.
+        // back tells you nothing you did not know from the name. With a next
+        // good light, it leads, and the coordinate goes.
         detail.textContent = [
-          spot.frame ? describeFrame(spot.frame) : formatCoords({ lat: spot.lat, lon: spot.lon }),
+          light ? lightWords(light, spot.timeZone || deviceZone, now) : '',
+          spot.frame ? describeFrame(spot.frame) : light ? '' : formatCoords({ lat: spot.lat, lon: spot.lon }),
           spot.note?.split('\n')[0],
         ]
           .filter(Boolean)
@@ -11385,6 +11545,21 @@ export async function startScout(): Promise<void> {
      on the page — except while typing, where an arrow key means something else
      entirely. */
 
+  /**
+   * Where a plain arrow takes the time: one step, stopping on sunrise, sunset,
+   * the golden and blue hour edges and the pin's first and last sun, and a
+   * minute at a time within twenty minutes of sunrise and sunset.
+   */
+  function arrowMinute(direction: number): number {
+    if (!day) return minute + direction;
+    const { stops, fineAround } = keyMoments(day.times, sunSpans);
+    return stepTime(minute, direction, { stops, fineAround, coarse: ARROW_STEP_MINUTES });
+  }
+
+  /** An arrow's step away from sunrise and sunset: a minute, as it was. */
+  const ARROW_STEP_MINUTES = 1;
+  const ARROW_DIRECTION: Record<string, number> = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 };
+
   const TIME_KEYS: Record<string, number> = {
     ArrowLeft: -1,
     ArrowRight: 1,
@@ -11413,8 +11588,11 @@ export async function startScout(): Promise<void> {
       event.preventDefault();
       handsOnTheClock();
       // Shift makes the small step an hour and the big step four, so the whole
-      // day is a few presses away without losing the minute underneath.
-      setMinute(minute + step * (event.shiftKey ? 60 : 1));
+      // day is a few presses away without losing the minute underneath. The
+      // small step stops on the day's key moments rather than passing them.
+      setMinute(
+        event.shiftKey || Math.abs(step) !== 1 ? minute + step * (event.shiftKey ? 60 : 1) : arrowMinute(step),
+      );
       return;
     }
 
@@ -11621,8 +11799,17 @@ export async function startScout(): Promise<void> {
   $('dock-body').addEventListener('scroll', closeCalendar, { passive: true });
 
   // A slider step is a minute, which is the right grain for golden hour but a
-  // tedious way to cross a day. Shift jumps an hour.
+  // tedious way to cross a day. Shift jumps an hour. A plain arrow takes the
+  // same path as the document's arrows, so both stop on the key moments.
   timeInput.addEventListener('keydown', (event) => {
+    const plain = ARROW_DIRECTION[event.key];
+    if (plain != null && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      event.preventDefault();
+      scrubbing = true;
+      handsOnTheClock();
+      setMinute(arrowMinute(plain));
+      return;
+    }
     if (!event.shiftKey) return;
     if (event.key === 'ArrowLeft') {
       event.preventDefault();

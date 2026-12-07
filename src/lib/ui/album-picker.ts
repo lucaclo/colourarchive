@@ -2,6 +2,8 @@
 // chapter; Cover takes one, of the album's own or for the home page, with one press. Built from the photos
 // already on the page. `data-modal` (modal.ts) keeps the focus inside.
 
+import { setBusy } from './busy';
+
 type Picker =
   | { /** Already in the album. */ has: string[]; add(ids: string[]): Promise<boolean> }
   | { from: string[]; cover: string | null; pick(id: string): Promise<unknown>; /** With None, which takes the cover away. */ clear?(): Promise<unknown> };
@@ -77,9 +79,14 @@ function wire() {
     if (!now || 'pick' in now) return;
     // In the Archive's order, after the photos already there.
     const ids = [...$('pk-body').querySelectorAll<HTMLElement>('.pk-item')].map((b) => b.dataset.id!).filter((id) => picked.has(id));
-    $<HTMLButtonElement>('pk-add').disabled = true;
-    if (await now.add(ids)) close();
-    else syncAdd();
+    const add = $<HTMLButtonElement>('pk-add');
+    setBusy(add, true);
+    try {
+      if (await now.add(ids)) close();
+      else syncAdd();
+    } finally {
+      setBusy(add, false);
+    }
   });
 }
 

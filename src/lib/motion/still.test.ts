@@ -62,6 +62,6 @@ test('a moving photo’s still reads as digital from its own EXIF, camera or not
     assert.equal(exif.software, 'Colour Archive moving photo');
     assert.equal(guessMedium(exif), 'digital');
   }
-  // Nothing else changed: no camera signature is still a film guess.
-  assert.equal(guessMedium({ software: 'Some editor' }), 'film');
+  // Nothing else changed: no camera signature is still no guess (#109).
+  assert.equal(guessMedium({ software: 'Some editor' }), undefined);
 });

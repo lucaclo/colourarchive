@@ -17,6 +17,9 @@ import { inferRolls, frameCaption, type Roll } from '../lib/rolls';
 import { readAlbums, resolveAlbums, viewOf } from '../lib/albums';
 import { readHomeCover } from '../lib/home-cover';
 import { notInAlbum } from '../lib/album-sets';
+import { MADE, notSeenLately, thisDay } from '../lib/resurface';
+import { bandBackground, colourCalendar } from '../lib/colour-calendar';
+import { readSeen } from '../lib/seen';
 import AlbumMenu from '../components/AlbumMenu.astro';
 
 // Prerenderable: `astro build` bakes a static snapshot of the archive (from the
@@ -65,12 +68,29 @@ const albums = resolveAlbums(everyAlbum.filter((a) => a.public || onRequest), ma
 const rankOf = new Map(manifest.chapters.flatMap((c) => c.photos).map((p, i) => [p.id, i] as const));
 const loose = new Set(onRequest && everyAlbum.length ? notInAlbum([...rankOf.keys()], everyAlbum) : []);
 const brandMenu = hasPhotos && (!STATIC || albums.length > 0);
-const opened = albums.find((a) => a.slug === Astro.props.album);
+// This day and Not seen lately (A3, lib/resurface.ts): rules, not picks, drawn
+// here when the page is asked for and opened in place like any album. Only on
+// the Mac (the record of what was opened stays there); hidden when empty; an
+// album of the person's own with the same address wins.
+const madeAlbum = (slug: string, name: string, ids: string[]) =>
+  albums.some((a) => a.slug === slug) || !ids.length
+    ? []
+    : resolveAlbums([{ slug, name, photos: ids, public: false, created: `made:${slug}`, updated: '' }], manifest);
+const archiveIds = [...rankOf.keys()];
+const madeAlbums = onRequest && hasPhotos
+  ? [
+      ...madeAlbum(MADE.thisDay, 'This day', thisDay(manifest.chapters.flatMap((c) => c.photos).map((p) => ({ id: p.id, capturedAt: p.medium === 'film' ? null : p.exif?.capturedAt })), new Date())),
+      ...madeAlbum(MADE.notSeen, 'Not seen lately', notSeenLately(archiveIds, await readSeen(), new Date())),
+    ]
+  : [];
+const opened = [...albums, ...madeAlbums].find((a) => a.slug === Astro.props.album);
 const photographs = (n: number) => `${n} photograph${n === 1 ? '' : 's'}`;
 const everything = `${photographs(manifest.count)} · ${manifest.chapters.length} chapter${manifest.chapters.length === 1 ? '' : 's'}`;
 
+// A photo with no medium yet (issue #109: nothing to guess from) counts in
+// neither, and shows under All only.
 const mediumCounts = { film: 0, digital: 0 };
-for (const ch of manifest.chapters) for (const p of ch.photos) mediumCounts[p.medium]++;
+for (const ch of manifest.chapters) for (const p of ch.photos) if (p.medium) mediumCounts[p.medium]++;
 const showMediumToggle = hasPhotos && mediumCounts.film > 0 && mediumCounts.digital > 0;
 
 // Genre dropdown: only offer genres that actually appear, and only when there
@@ -121,6 +141,13 @@ const insights = {
     .sort((a, b) => Number(a[0]) - Number(b[0])),
   maxChapter: Math.max(1, ...manifest.chapters.map((c) => c.photos.length)),
 };
+
+// Colour by month: a band per month, newest first, each photo a slice of its
+// own colour in the order it was taken. Months are the stored UTC month, as
+// the search reads them, so pressing a band finds exactly its count. Colours
+// lifted for the near-black page like the chapter swatches above.
+const calendar = colourCalendar(allPhotos.map((p) => ({ id: p.id, medium: p.medium, capturedAt: p.exif.capturedAt, oklch: p.oklch })))
+  .map((m) => ({ ...m, background: bandBackground(m.slices.map((s) => oklchCss({ ...s.oklch, L: Math.max(s.oklch.L, 0.5) }))) }));
 
 // Hue anchors the archive has never filled, or has barely filled — see
 // gaps.ts. Swatched at a fixed lightness/chroma rather than any real photo's,
@@ -218,6 +245,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
 <Layout title={opened ? `${opened.name} — ${SITE_TITLE}` : SITE_TITLE} accent={initialAccent} tab="archive">
   {/* Before anything is drawn, so the chapters never show (lib/ui/album-open.ts). */}
   {opened && <script is:inline>document.documentElement.classList.add('in-album');</script>}
+  {opened?.created.startsWith('made:') && <script is:inline>document.documentElement.classList.add('made-album');</script>}
   {/* A persistent 3px reading-progress rail across the very top edge — the
       archive's real chapter colours, dim until you've scrolled into or past
       them. Independent of the side/foot spectrum scrubber (that one jumps to
@@ -249,6 +277,15 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
               <button type="button" class="bm-item" id="to-top" role="menuitem" tabindex="-1">All photos</button>
               {albums.map((a) => (
                 <a class="bm-item bm-album" role="menuitem" tabindex="-1" href={`/album/${a.slug}`} data-slug={a.slug} data-album={JSON.stringify(viewOf(a))}>
+                  {a.cover
+                    ? <img class="bm-thumb" src={a.cover.derivatives[0]?.avif} alt="" width="28" height="28" loading="lazy" decoding="async" style={`--frame-bg:${oklchCss(a.cover.oklch)}`} />
+                    : <span class="bm-thumb" aria-hidden="true" />}
+                  <span class="bm-name">{a.name}</span>
+                  <span class="bm-count">{a.count}</span>
+                </a>
+              ))}
+              {madeAlbums.map((a) => (
+                <a class="bm-item bm-album bm-made" role="menuitem" tabindex="-1" href={`/album/${a.slug}`} data-slug={a.slug} data-album={JSON.stringify(viewOf(a))}>
                   {a.cover
                     ? <img class="bm-thumb" src={a.cover.derivatives[0]?.avif} alt="" width="28" height="28" loading="lazy" decoding="async" style={`--frame-bg:${oklchCss(a.cover.oklch)}`} />
                     : <span class="bm-thumb" aria-hidden="true" />}
@@ -487,7 +524,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
                     'data-location': p.exif.location ? `${p.exif.location.lat}, ${p.exif.location.lon}` : '',
                     // Issue #160: Scout, set to this photo's lens and moment.
                     'data-plan': planAgainQuery(p),
-                  } : { 'data-camera': FILM_CAMERA }; // film: label the real camera, hide scanner EXIF
+                  } : p.medium === 'film' ? { 'data-camera': FILM_CAMERA } : {}; // film: label the real camera, hide scanner EXIF
                   // Issue #105: what the lightbox's chapter menu needs — never
                   // baked into the published snapshot, which cannot move anything.
                   const moveAttrs = STATIC ? {} : {
@@ -794,6 +831,23 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
               <ul class="stat">
                 {insights.years.map(([k, n]) => (
                   <li><span class="lbl">{k}</span><span class="barwrap"><span class="bar" data-w={(n / Math.max(...insights.years.map((y) => y[1]))) * 100} /></span><span class="num">{n}</span></li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {calendar.length > 0 && (
+            <section class="cal">
+              <h3>By month <span class="only">digital</span></h3>
+              <ul class="stat cal-list">
+                {calendar.map((m) => (
+                  <li>
+                    <button type="button" class="cal-band" data-q={m.label} aria-label={`${m.label}, ${m.slices.length} ${m.slices.length === 1 ? 'photo' : 'photos'}`}>
+                      <span class="lbl">{m.label}</span>
+                      <span class="cal-strip" style={`background:${m.background}`} />
+                      <span class="num">{m.slices.length}</span>
+                    </button>
+                  </li>
                 ))}
               </ul>
             </section>
@@ -1411,6 +1465,23 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     ['shadow', 'Shadow headroom (estimated)'],
     ['location', 'Location'], ['oklch', 'Dominant colour'],
   ];
+  // A fact in Details is a search for it, put in the field the way search
+  // reads it back (lib/search-facts.ts): the camera and lens as the file
+  // writes them, the month and year it was taken, the chapter.
+  const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const factQuery = (key, v) => {
+    if (key === 'captured') return /^\d{4}-(0[1-9]|1[0-2])/.test(v) ? `${MONTH_NAMES[Number(v.slice(5, 7)) - 1]} ${v.slice(0, 4)}` : '';
+    return key === 'camera' || key === 'lens' || key === 'chapter' ? v : '';
+  };
+  const factButton = (q, label) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'fact-search';
+    b.dataset.q = q;
+    b.title = `Search ${q}`;
+    b.textContent = label;
+    return b;
+  };
   const mapLink = (coords) => {
     const [lat, lon] = coords.split(',').map((s) => s.trim());
     const a = document.createElement('a');
@@ -1456,7 +1527,11 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
         const sl = scoutLink(v);
         if (sl) dd.append(sl);
       } else {
-        dd.textContent = key === 'captured' ? new Date(v).toLocaleString() : v;
+        // In UTC, the calendar the search reads, so the date shown is the one searched.
+        const shown = key === 'captured' ? new Date(v).toLocaleString(undefined, { timeZone: 'UTC' }) : v;
+        const q = factQuery(key, v);
+        if (q) dd.append(factButton(q, shown));
+        else dd.textContent = shown;
       }
       body.append(dt, dd);
     }
@@ -1467,6 +1542,17 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       body.append(dt, dd);
     }
   };
+  // Pressing one puts the panel away: the photo it describes may not be in
+  // what the search leaves.
+  // The focus goes to the tray's first piece, the search's own answer.
+  body?.addEventListener('click', (e) => {
+    const fact = e.target.closest?.('.fact-search');
+    if (!fact) return;
+    const had = document.activeElement === fact;
+    panel.classList.remove('show'); panel.hidden = true;
+    searchFor(fact.dataset.q);
+    if (had) focusTray();
+  });
   addEventListener('keydown', (e) => {
     if (e.key !== 'i' || e.metaKey || e.ctrlKey || e.altKey || e.target.matches?.('input, textarea, select')) return;
     const lbEl = document.getElementById('lightbox');
@@ -1641,6 +1727,9 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     const target = e.target.closest?.('.frame, .chapter-gap');
     if (!target || target !== e.target) return;
     e.preventDefault();
+    // Stopped here: the page's own keys read Space as play the slideshow,
+    // and one key should do one thing.
+    e.stopPropagation();
     target.click();
   });
 
@@ -1689,9 +1778,25 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     const el = returnFocus; returnFocus = null;
     if (el && el.isConnected) el.focus({ preventScroll: true });
   };
+  // The page behind a full-screen overlay goes inert, so Tab, VoiceOver and a
+  // stray click can't reach it. Overlays that open over the viewer, the
+  // corner notes and live regions stay awake.
+  const AWAKE = 'script, style, template, #cmdk, dialog, [role="dialog"], [data-modal], #meta, #cursor-ring, astro-dev-toolbar, [role="status"], [role="alert"], [aria-live]';
+  let asleep = [];
+  const inertBehind = (root) => {
+    for (const el of document.body.children) {
+      if (el === root || el.inert || el.matches(AWAKE)) continue;
+      el.inert = true;
+      asleep.push(el);
+    }
+  };
+  const wakeBehind = () => { for (const el of asleep) el.inert = false; asleep = []; };
+  // checkVisibility also skips buttons hidden by visibility, which offsetParent
+  // counts as there: the old last stop was one of those, and Tab walked out.
+  const shown = (el) => (el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : el.offsetParent !== null);
   const trapTab = (e, root) => {
     if (e.key !== 'Tab') return;
-    const items = Array.from(root.querySelectorAll(FOCUSABLE)).filter((el) => el.offsetParent !== null);
+    const items = Array.from(root.querySelectorAll(FOCUSABLE)).filter(shown);
     if (!items.length) return;
     const first = items[0], last = items[items.length - 1];
     if (e.shiftKey && (document.activeElement === first || document.activeElement === root)) { e.preventDefault(); last.focus(); }
@@ -1702,11 +1807,18 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     // One quiet dot between facts, none before the first. The date is
     // written the British way like the rest of the app (16 Aug 2026, not
     // 8/16/2026), and a bare ISO number gets its name.
+    // Chapter, date, camera and lens are each a search for that fact.
     const d = f.dataset;
+    const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const fact = (key, shown) => {
+      const q = d[key] && factQuery(key, d[key]);
+      return q ? `<button type="button" class="fact-search" data-q="${esc(q)}" title="Search ${esc(q)}">${esc(shown)}</button>` : shown;
+    };
     const bits = [
-      !album && d.chapter,
-      d.captured && new Date(d.captured).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
-      d.camera, d.lens, d.focal, d.aperture, d.shutter,
+      !album && d.chapter && fact('chapter', d.chapter),
+      // In UTC, the calendar the search reads (factQuery, lib/search-facts.ts).
+      d.captured && fact('captured', new Date(d.captured).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })),
+      d.camera && fact('camera', d.camera), d.lens && fact('lens', d.lens), d.focal, d.aperture, d.shutter,
       d.iso && `ISO ${d.iso}`,
     ].filter(Boolean);
     const loc = d.location;
@@ -1729,6 +1841,21 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   lbCap?.addEventListener('pointerover', (e) => { const b = e.target.closest?.('.lb-swatch'); if (b) lbPointedHex = b.dataset.hex; });
   lbCap?.addEventListener('focusin', (e) => { const b = e.target.closest?.('.lb-swatch'); if (b) lbPointedHex = b.dataset.hex; });
   lbCap?.addEventListener('click', async (e) => {
+    const fact = e.target.closest?.('.fact-search');
+    if (fact) {
+      // Search it: close the photo, then narrow the archive to that fact.
+      const q = fact.dataset.q;
+      closeLightbox();
+      setTimeout(() => {
+        // The photo the viewer handed the focus back to may be one the
+        // search hides; then the tray's first piece takes it.
+        const back = document.activeElement?.closest?.('.frame');
+        const ids = readFacts(q).ids;
+        searchFor(q);
+        if (!back || (ids && !ids.includes(back.dataset.id))) focusTray();
+      }, 260);
+      return;
+    }
     const swatch = e.target.closest?.('.lb-swatch');
     if (swatch) {
       // Search it: close the photo and let the colour filter take over.
@@ -1868,12 +1995,21 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     lbImg.animate(kf, { duration: dir ? 280 : 700, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
   }
 
+  // Not seen lately (A3, lib/resurface.ts): the Mac notes a photo as opened
+  // once it has stayed on screen a moment, so arrowing past one doesn't count.
+  let seenTimer = 0;
+  function noteSeen(id) {
+    clearTimeout(seenTimer);
+    if (!id || lb.dataset.static === '1') return;
+    seenTimer = setTimeout(() => { if (!lb.hidden && frames[lbIndex]?.dataset.id === id) navigator.sendBeacon?.('/api/seen', new Blob([JSON.stringify({ id })], { type: 'application/json' })); }, 800);
+  }
   function showAt(i) {
     if (i < 0 || i >= frames.length) return;
     dropGhost();
     closeChapters();
     lbIndex = i;
     const f = frames[i];
+    noteSeen(f.dataset.id);
     const thumb = thumbOf(f);
     const full = f.dataset.full || thumb?.currentSrc || '';
     // Its box takes the new shape now, so the last photo mustn't show in it
@@ -1988,7 +2124,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       showNote('It needs a place to appear on the map.', { label: 'Place it in Scout', href: `/scout?place=${encodeURIComponent(id)}&then=share` });
       return;
     }
-    shareBtn.disabled = true;
+    window.caBusy?.setBusy(shareBtn, true);
     try {
       const res = await fetch('/api/scout/shared', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, shared: next }) });
       const d = await res.json();
@@ -2002,7 +2138,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     } catch {
       showNote('Couldn’t reach the Mac. Try again.');
     } finally {
-      shareBtn.disabled = false;
+      window.caBusy?.setBusy(shareBtn, false);
     }
   });
   const rollStrip = document.getElementById('lb-rollstrip');
@@ -2132,6 +2268,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     lbImg.classList.remove('pop-in');
     if (!flew) { void lbImg.offsetWidth; lbImg.classList.add('pop-in'); }
     captureFocus(lb, byKeyboard ? document.getElementById('lb-close') : lb);
+    inertBehind(lb);
     syncUrl(true);   // a history entry, so Back / edge-swipe closes the photo
   }
   // fromHistory: we're already unwinding the entry pushed on open. Otherwise go
@@ -2151,6 +2288,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     // which may be several arrow presses on from where you started.
     if (returnFocus?.classList?.contains('frame') && frames[lbIndex]) returnFocus = frames[lbIndex];
     lb.classList.remove('show');
+    wakeBehind();
     releaseFocus();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     // syncUrl once hidden, so the #photo hash clears — including the case where
@@ -2397,8 +2535,12 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   async function moveOpenPhoto(opt) {
     const f = frames[lbIndex];
     if (!f) return;
+    // One move at a time. The chosen chapter shows the work; the others say
+    // they're unavailable rather than going disabled, so focus stays put.
+    if (lbChapters.querySelector('.lbc-opt[aria-busy="true"]')) return;
     const opts = lbChapters.querySelectorAll('.lbc-opt');
-    opts.forEach((o) => { o.disabled = true; });
+    opts.forEach((o) => { if (o !== opt) o.setAttribute('aria-disabled', 'true'); });
+    window.caBusy?.setBusy(opt, true);
     try {
       const res = await fetch('/api/chapter', {
         method: 'POST', headers: { 'content-type': 'application/json' },
@@ -2419,7 +2561,8 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     } catch (err) {
       lbcStatus.textContent = `Couldn’t move it: ${err.message || 'the server did not answer'}.`;
     } finally {
-      opts.forEach((o) => { o.disabled = false; });
+      opts.forEach((o) => o.removeAttribute('aria-disabled'));
+      window.caBusy?.setBusy(opt, false);
     }
   }
   // Tapping anywhere else in the lightbox dismisses the menu, as a menu should.
@@ -3003,6 +3146,14 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   });
   document.getElementById('insights-close')?.addEventListener('click', closeInsights);
   insightsEl?.addEventListener('click', (e) => { if (e.target === insightsEl) closeInsights(); });
+  // A month's band: that month in the Archive, the focus on the tray's answer.
+  insightsEl?.addEventListener('click', (e) => {
+    const band = e.target.closest?.('.cal-band');
+    if (!band) return;
+    closeInsights();
+    searchFor(band.dataset.q);
+    focusTray();
+  });
 
   // ======================================================================
   //  Colour-spectrum scrubber: click a segment to jump to that chapter
@@ -3018,9 +3169,44 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     if (loose) applyLoose(false);
     scrollToY(0);
   });
+  let slidUntil = 0;
   document.getElementById('spectrum')?.addEventListener('click', (e) => {
+    if (performance.now() < slidUntil) return; // the end of a slide, not a tap
     const seg = e.target.closest('[data-jump]'); if (seg) jumpTo(seg.dataset.jump);
   });
+  // A finger can slide along the strip: chapters are as narrow as their photo
+  // count makes them, so the thumb doesn't have to land on one, it passes over
+  // it. Each chapter it crosses is jumped to at once, as an index list does.
+  const spectrumEl = document.getElementById('spectrum');
+  if (spectrumEl) {
+    let sliding = null;
+    const segAt = (e) => {
+      const r = spectrumEl.getBoundingClientRect();
+      const across = r.width > r.height;
+      const x = across ? Math.min(r.right - 1, Math.max(r.left + 1, e.clientX)) : r.left + r.width / 2;
+      const y = across ? r.top + r.height - 2 : Math.min(r.bottom - 1, Math.max(r.top + 1, e.clientY));
+      return document.elementFromPoint(x, y)?.closest('#spectrum [data-jump]') || null;
+    };
+    spectrumEl.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') return;
+      sliding = { id: e.pointerId, at: segAt(e)?.dataset.jump, moved: false };
+    });
+    spectrumEl.addEventListener('pointermove', (e) => {
+      if (!sliding || e.pointerId !== sliding.id) return;
+      const i = segAt(e)?.dataset.jump;
+      if (i == null || i === sliding.at) return;
+      sliding.at = i; sliding.moved = true;
+      const gap = gaps[Number(i)];
+      if (gap) { wakeChapter(Number(i)); window.scrollTo({ top: gap.offsetTop, behavior: 'auto' }); }
+    });
+    const endSlide = (e) => {
+      if (!sliding || e.pointerId !== sliding.id) return;
+      if (sliding.moved) slidUntil = performance.now() + 400;
+      sliding = null;
+    };
+    spectrumEl.addEventListener('pointerup', endSlide);
+    spectrumEl.addEventListener('pointercancel', endSlide);
+  }
   document.getElementById('cover-spectrum')?.addEventListener('click', (e) => {
     const seg = e.target.closest('[data-jump]'); if (seg) jumpTo(seg.dataset.jump);
   });
@@ -3146,6 +3332,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     tray.hidden = !on;
     trayAlbumOf(on ? ranked : [], on ? { colours: colours.join(' ') } : {});
     if (!on) { trayList.replaceChildren(); return; }
+    trayDots.setAttribute('aria-hidden', 'true');
     trayDots.replaceChildren(...colours.map((hex) => {
       const d = document.createElement('span');
       d.style.background = hex;
@@ -3219,13 +3406,17 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     tray.style.translate = down ? `0 ${down}px` : '';
   }
   addEventListener('resize', () => placeTray());
-  function renderTextTray({ q, matches, state }) {
+  function renderTextTray({ q, rest, pieces = [], matches, state, closest }) {
     if (!tray) return;
     tray.hidden = false;
-    trayAlbumOf(matches, { q });
+    // Pending: the photos are the last answer's, under the new query's
+    // pieces, so they carry no count and make no album until the answer.
+    const pending = state === 'pending';
+    trayAlbumOf(pending ? [] : matches, { q });
     const glass = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     glass.setAttribute('viewBox', '0 0 16 16');
     glass.setAttribute('class', 'cf-tray-glass');
+    glass.setAttribute('aria-hidden', 'true');
     const ring = document.createElementNS(glass.namespaceURI, 'circle');
     ring.setAttribute('cx', '6.5'); ring.setAttribute('cy', '6.5'); ring.setAttribute('r', '5');
     const handle = document.createElementNS(glass.namespaceURI, 'path');
@@ -3233,14 +3424,41 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     glass.append(ring, handle);
     // The query itself, beside the glass: a strip of photos alone doesn't say
     // what was asked, and Clear is always there to take the search away.
+    // Facts read (lib/search-facts.ts) come back as pieces, each taken out
+    // with a press; what's left is what the picture search was asked.
     const said = document.createElement('span');
     said.className = 'cf-tray-q';
-    said.textContent = q;
-    said.title = q;
-    trayDots.replaceChildren(glass, said);
-    trayCount.textContent = String(matches.length);
+    said.title = pieces.length ? rest || '' : q;
+    if (!pieces.length) said.textContent = q;
+    else if (rest) {
+      const like = document.createElement('span');
+      like.className = 'cf-tray-like';
+      like.textContent = 'looks like: ';
+      said.append(like, rest);
+    }
+    const facts = pieces.map((p) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cf-tray-fact';
+      b.dataset.without = p.without;
+      b.setAttribute('aria-label', `Remove ${p.label}`);
+      const x = document.createElement('span');
+      x.className = 'cf-tray-x';
+      x.setAttribute('aria-hidden', 'true');
+      x.textContent = '×';
+      b.append(p.label, x);
+      return b;
+    });
+    // A piece with the focus keeps it through the repaint, or hands it on.
+    const had = [...trayDots.querySelectorAll('.cf-tray-fact')].indexOf(document.activeElement);
+    trayDots.replaceChildren(glass, ...facts, ...(said.textContent ? [said] : []));
+    // The pieces are buttons: the row is hidden from screen readers only while it holds colour dots.
+    trayDots.removeAttribute('aria-hidden');
+    if (had >= 0) (facts[Math.min(had, facts.length - 1)] || trayClear).focus();
+    trayCount.textContent = pending ? '' : closest ? `Closest ${matches.length}` : String(matches.length);
     trayClear.hidden = false;
-    trayList.setAttribute('aria-label', `Best matches for ${q}`);
+    if (pending) { if (!matches.length) trayList.replaceChildren(); return; }
+    trayList.setAttribute('aria-label', `${closest ? 'Closest to' : 'Best matches for'} ${q}`);
     if (!matches.length) {
       const none = document.createElement('p');
       none.className = 'cf-tray-none';
@@ -3281,6 +3499,28 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     if (i < 0) return;
     e.preventDefault();
     all[Math.max(0, Math.min(all.length - 1, i + step))].focus();
+  });
+  // Taking a piece out searches the rest at once. The tray hands its focus
+  // on (renderTextTray); with the last piece gone the search ends there and
+  // then, with no glide to wait for, and the field has the focus. Only for
+  // the keyboard: a click or a tap shouldn't open the menu and its keyboard.
+  function dropFact(b, byKey) {
+    const had = document.activeElement === b && (byKey || b.matches(':focus-visible'));
+    const q = b.dataset.without || '';
+    searchFor(q, { glide: Boolean(q) });
+    if (had && !q) focusSearch();
+  }
+  trayDots?.addEventListener('click', (e) => {
+    const b = e.target.closest?.('.cf-tray-fact');
+    if (b) dropFact(b, false);
+  });
+  // Backspace or Delete on a piece takes it out, and goes no further.
+  trayDots?.addEventListener('keydown', (e) => {
+    const b = e.target.closest?.('.cf-tray-fact');
+    if (!b || (e.key !== 'Backspace' && e.key !== 'Delete')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dropFact(b, true);
   });
   trayClear?.addEventListener('click', () => {
     if (textTray && searchInput) { searchInput.value = ''; relayout(() => runSearch('')); searchInput.focus(); }
@@ -3423,7 +3663,8 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     if (li.dataset.genre !== genre) relayout(() => applyGenre(li.dataset.genre, li.dataset.label || li.textContent.trim()));
   });
   document.addEventListener('click', (e) => {
-    if (genreDrop && !genreDrop.contains(e.target)) closeGenre();
+    // A piece in the tray belongs to the search in the menu.
+    if (genreDrop && !genreDrop.contains(e.target) && !e.target.closest?.('.cf-tray-fact')) closeGenre();
   });
   // ⌘K and `/` reach the search field inside the closed menu: open it first.
   genreDrop?.addEventListener('cmdk-reveal', () => { if (genreMenu?.hidden) openGenre(); });
@@ -3457,9 +3698,38 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     new Promise((done) => addEventListener('searchfacts', done, { once: true })),
     new Promise((done) => setTimeout(done, 4000)),
   ]);
-  const readFacts = (q) => window.searchFacts?.(q) ?? { ids: null, rest: q };
+  const readFacts = (q) => window.searchFacts?.(q) ?? { ids: null, rest: q, pieces: [] };
+  // Typed on the cover, nothing of the archive is on screen to glide, so the
+  // narrowing lands this frame instead of after a transition no one sees.
+  function narrow(update) {
+    if ([...onScreen].some((f) => trackableSet.has(f))) relayout(update);
+    else update();
+  }
+  // A fact pressed in Details, or a piece taken out of the tray: into the
+  // field, and searched now.
+  function searchFor(q, { glide = true } = {}) {
+    if (!searchInput) return;
+    clearTimeout(searchTimer);
+    searchInput.value = q;
+    if (q) runSearch(q);
+    else if (glide) narrow(() => runSearch(''));
+    else runSearch('');
+  }
+  // The field lives in the Genres menu: open it to reach it.
+  function focusSearch() {
+    if (!searchInput) return;
+    if (!searchInput.checkVisibility() && genreDrop?.contains(searchInput)) genreDrop.dispatchEvent(new Event('cmdk-reveal'));
+    searchInput.focus({ preventScroll: true });
+  }
+  function focusTray() {
+    const first = tray && !tray.hidden ? tray.querySelector('.cf-tray-fact') : null;
+    if (first) first.focus({ preventScroll: true });
+    else focusSearch();
+  }
+  let ranQ = null;
   async function runSearch(q) {
     const token = ++searchToken;
+    ranQ = q;
     writeFilters();
     // A query hides inside the closed menu, so its button carries a dot.
     genreDrop?.classList.toggle('searching', Boolean(q));
@@ -3468,18 +3738,23 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       await factsReady;
       if (token !== searchToken) return;
     }
-    const { ids: known, rest } = readFacts(q);
+    const { ids: known, rest, pieces = [] } = readFacts(q);
     const within = known && new Set(known);
-    // Facts alone, or the published site, which has no picture search: at once.
-    if (!rest || STATIC_SITE) {
+    // Facts alone, facts that leave nothing (film has no date), or the
+    // published site, which has no picture search: at once.
+    const none = Boolean(known && !known.length);
+    if (!rest || none || STATIC_SITE) {
       searchBusy(false);
-      const found = rest ? [] : known;
-      textTray = { q: rest || q, matches: found.map((id) => ({ id })), state: 'none' };
+      const found = rest || none ? [] : known;
+      textTray = { q: rest && !none ? rest : q, rest, pieces, matches: found.map((id) => ({ id })), state: 'none' };
       paintTray();
-      relayout(() => applySearchIds(within ?? new Set()));
+      narrow(() => applySearchIds(within ?? new Set()));
       return;
     }
     searchBusy(true);
+    // While the picture search answers, the tray already says what was read.
+    // Its photos stay until the answer, as they were (renderTextTray › pending).
+    if (textTray) { textTray = { ...textTray, q, rest, pieces, state: 'pending', closest: false }; paintTray(); }
     let data;
     try {
       const res = await fetch(`/api/search?q=${encodeURIComponent(rest)}`);
@@ -3498,26 +3773,33 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     if (!data.ok || !data.ready) {
       if (data.ok === false && data.error) console.warn('[search]', data.error);
       // The facts still hold.
-      textTray = { q: rest, matches: [], state: data.ok ? 'reading' : 'failed' };
+      textTray = { q: rest, rest, pieces, matches: [], state: data.ok ? 'reading' : 'failed' };
       paintTray();
-      relayout(() => applySearchIds(within));
+      narrow(() => applySearchIds(within));
       return;
     }
     const matches = within ? data.matches.filter((m) => within.has(m.id)) : data.matches;
     const ids = new Set(matches.map((m) => m.id));
-    textTray = { q, matches };
+    // Best first, so when even the best is weak they are the closest, not hits.
+    textTray = { q, rest, pieces, matches, closest: Boolean(matches[0]?.weak) };
     paintTray();
-    relayout(() => applySearchIds(ids));
+    narrow(() => applySearchIds(ids));
   }
   // Enter puts the menu away so the answers in the row below it show.
   searchInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && genreDrop?.contains(searchInput)) closeGenre(); });
   searchInput?.addEventListener('input', (e) => {
     clearTimeout(searchTimer);
     const q = e.target.value.trim();
-    searchBusy(Boolean(q) && !STATIC_SITE && Boolean(readFacts(q).rest));
+    // All facts (2025, film, Sony): nothing to ask the Mac, so no wait.
+    if (q && !readFacts(q).rest) {
+      searchBusy(false);
+      if (q !== ranQ) runSearch(q);
+      return;
+    }
+    searchBusy(Boolean(q) && !STATIC_SITE);
     searchTimer = setTimeout(() => {
       if (q) runSearch(q);
-      else relayout(() => runSearch(''));
+      else narrow(() => runSearch(''));
     }, 350);
   });
 

@@ -1,3 +1,8 @@
+import { RAW_EXTENSIONS } from '../raw-formats';
+
+/** Picture and camera RAW extensions, which come off a name. */
+const EXTENSION = new RegExp(`\\.(jpe?g|png|webp|avif|heic|heif|tiff?|gif|${RAW_EXTENSIONS.join('|')})$`, 'i');
+
 /**
  * A photo's name as a person would say it, from the file name the workbench
  * was handed. Archive and board files carry a content hash
@@ -8,7 +13,7 @@
  */
 export function photoName(file: string): string {
   let s = file.trim().replace(/^.*[\\/]/, '');
-  s = s.replace(/\.(jpe?g|png|webp|avif|heic|heif|tiff?|gif|dng|arw|cr[23]|nef|raf|orf|rw2|pef|srw|3fr|iiq)$/i, '');
+  s = s.replace(EXTENSION, '');
   s = s.replace(/-(320|480|640|960|1024|1280|1600|2000|2048|2560)$/, '');
   s = s.replace(/[.\-_][0-9a-f]{8,}$/i, '');
   if (/^[0-9a-f]{12,}$/i.test(s)) return '';

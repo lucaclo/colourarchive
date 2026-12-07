@@ -333,7 +333,7 @@ export interface BookEditorChapter {
 
 /**
  * Every chapter's photos in curated order, marked rather than filtered —
- * what the editor itself shows, and what `/api/book`'s GET hands the client.
+ * what the editor itself shows.
  * Unlike `curatedChapters`, nothing here is ever dropped: an excluded photo
  * is still a photo the editor needs to offer back in.
  */

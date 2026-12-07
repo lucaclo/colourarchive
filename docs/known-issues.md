@@ -76,7 +76,7 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   kept looping, and a page a failed test left open starved every later Scout test under
   SwiftShader. Close contexts in `afterEach`, and include the pseudo-elements.
 - `POST /api/book` merges and is versioned since round 13: it needs the `version` from
-  GET or the page (`data-version` on `#book-savebar`), answers 409 when it's stale, and
+  the page (`data-version` on `#book-savebar`; no GET since #118), answers 409 when it's stale, and
   keeps `book.json.bak`. Still copy `book.json` before a test that saves the book.
 - `npm run check` or `npm run build` (both run `astro sync`) rewrites
   `node_modules/.vite/deps` under a running dev server. The server then 504s on deps
@@ -130,7 +130,17 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   shared recorder, so record in that route too.
 - A build from a worktree with `COLOUR_ARCHIVE_DATA` set compiles, then the publish
   stamp refuses ("would publish 282 broken images"): the worktree has no `public/img`.
-  Not a code fault; CI's build runs on the repo fixture.
+  Not a code fault; CI's build runs on the repo fixture. It happens with nothing set too.
+  `CI=true npm run build` builds as CI does (the missing images are a warning there).
+- `navigator.sendBeacon` with a string body sends `text/plain`, which the middleware refuses
+  as "Not valid JSON" (400), silently. Send `new Blob([JSON.stringify(x)], {type:'application/json'})`.
+- A probe that fills zine pages writes the throwaway's `zine.json` (and `.bak`). Put the pages
+  back to `null` after, or the next run starts from a filled zine and its counts are off.
+- While a builder is editing a shared file, Vite reloads every open page: a probe dies with
+  "Execution context was destroyed". Rerun it; it isn't the change.
+- `tests/round15-proof.e2e.ts` needs the Blurb profile and `E2E_PROOF_MARKED` set; without
+  them its three proof tests time out at ~80 s. Not caused by other changes.
+- Upload tiles still sending aren't `.cell`; a count of `.cell` misses them until they land.
 
 ## Type and alignment
 - `.page-head` heights are fractions of a px and `offsetHeight` rounds, so anything stuck
@@ -307,6 +317,13 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
 - Arrow keys step Scout's time from a document keydown handler. Anything else using
   arrows (standing, night free-look) needs a capture-phase listener and
   `stopImmediatePropagation`.
+- Scout ignores a `z` in the address. A probe that needs a zoom calls
+  `window.scout.map().jumpTo({center, zoom})` after load.
+- Estimated trees and buildings never move the "light windows" (first and last direct sun),
+  so the pin's shade note can't come from them: `notePin` reads `shadowCeilingAt` at the pin
+  (eye 0.3 m) and keeps known and guessed shade apart.
+- Estimated shadows are hatched in the fragment shader (negative darkness, `discard` on a
+  diagonal). The fallback 2D shadow layer has no shader and stays unhatched.
 
 ## Publishing
 - A public build still writes `dist/server`; only `dist/client` is published. Check

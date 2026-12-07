@@ -124,7 +124,7 @@ function replacedRow(result: IngestResult, id: string, manifest: Manifest): Made
     chapterKey: chapter.key,
     chapterName: chapter.name,
     swatch: oklchCss(photo.oklch),
-    medium: photo.medium,
+    medium: photo.medium ?? '', // none yet (#109)
     status: 'added',
     replaced: true,
     thumb: photo.derivatives[0]?.avif,

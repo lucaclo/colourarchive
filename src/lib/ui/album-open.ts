@@ -25,6 +25,7 @@ function albumAt(path: string): AlbumView | null {
 function draw() {
   document.documentElement.classList.toggle('in-album', Boolean(now));
   document.documentElement.classList.toggle('empty-album', now?.count === 0);
+  document.documentElement.classList.toggle('made-album', Boolean(now?.created.startsWith('made:')));
   document.title = now ? `${now.name} — ${TITLE}` : TITLE;
   document.getElementById('cover-title')!.textContent = now?.name ?? TITLE;
   for (const el of document.querySelectorAll<HTMLElement>('[data-count]')) {

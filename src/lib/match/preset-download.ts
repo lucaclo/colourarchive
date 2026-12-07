@@ -6,6 +6,7 @@
  */
 import { atGroupStrength } from './adjustments';
 import { buildPresetFiles } from './xmp';
+import { withMuted, type Move } from './mute';
 import { recordDownload } from './roundtrip-store';
 import type { getMatch } from './session';
 
@@ -16,8 +17,10 @@ export async function presetDownload(
   record: MatchRecord,
   groupStrength: GroupStrength,
   variant: 'full' | 'safe',
+  /** Moves switched off on the page (mute.ts): left out of the file too. */
+  muted: Move[] = [],
 ): Promise<{ filename: string; contents: string }> {
-  const adj = atGroupStrength(record.solution.restrained, record.solution.faithful, groupStrength);
+  const adj = withMuted(atGroupStrength(record.solution.restrained, record.solution.faithful, groupStrength), muted);
   // Extension first, THEN the archive's content-hash suffix — the hash is
   // never at the end of the string while ".jpg" is still attached, so doing
   // it the other way round leaves the hash in the name Lightroom displays.
@@ -27,7 +30,7 @@ export async function presetDownload(
   const files = buildPresetFiles(adj, {
     name,
     group: 'Colour Archive',
-    seed: `${record.id}:${groupStrength.light.toFixed(2)}:${groupStrength.colour.toFixed(2)}:${groupStrength.effects.toFixed(2)}`,
+    seed: `${record.id}:${groupStrength.light.toFixed(2)}:${groupStrength.colour.toFixed(2)}:${groupStrength.effects.toFixed(2)}${muted.length ? `:off=${[...muted].sort().join(',')}` : ''}`,
   });
 
   // buildPresetFiles returns the masked preset first when masks exist, and

@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import { provenance } from '../lib/provenance';
 import { readInspManifest, readInspStore } from '../lib/inspiration';
 import { readManifest } from '../lib/manifest';
 import { oklchCss } from '../lib/color';
@@ -14,6 +15,8 @@ import { creditLabel } from '../lib/photographers/kinds';
 import LightPlan from '../components/LightPlan.astro';
 import { readPhotographers } from '../lib/photographers/store';
 import { readInstagram } from '../lib/photographers/instagram-api';
+import { RAW_EXTENSIONS } from '../lib/raw-formats';
+import { RAW_MESSAGE } from '../lib/ingest-batch';
 
 export const prerender = false;
 
@@ -139,7 +142,8 @@ const accent = manifest.chapters[0]
 
     <section class="insp-add" id="insp-add" hidden={hasItems}>
       <form id="form">
-        <input id="file" type="file" accept="image/*" multiple hidden />
+        {/* The shared RAW list (#122), for the inline script, which can't import it. */}
+        <input id="file" type="file" accept="image/*" multiple hidden data-raw={RAW_EXTENSIONS.join(' ')} data-raw-message={RAW_MESSAGE} />
         <div class="drop" id="zone" tabindex="0" role="button" aria-label="Drop images or browse">
           <p class="drop-title">Drop pictures here, or <span class="link">choose some</span></p>
         </div>
@@ -230,9 +234,12 @@ const accent = manifest.chapters[0]
                             // The photographer when known (opens their sheet), else
                             // what came with it, else a question.
                             const who = creditOf(p.id);
-                            if (who) return <figcaption class="src"><button type="button" class="credit" data-ph={who.id}>{creditLabel(who.name)}</button></figcaption>;
+                            // Where it came from, when it was saved, when shot (I5).
+                            const prov = provenance(p);
+                            const from = prov && <span class="prov">{prov}</span>;
+                            if (who) return <figcaption class="src"><button type="button" class="credit" data-ph={who.id}>{creditLabel(who.name)}</button>{from}</figcaption>;
                             const said = p.source && !/^https?:\/\//i.test(p.source) ? p.source : '';
-                            return <figcaption class="src">{said}<button type="button" class="cell-who" data-ref={p.id} aria-label="Who took this?">Who?</button></figcaption>;
+                            return <figcaption class="src">{said}<button type="button" class="cell-who" data-ref={p.id} aria-label="Who took this?">Who?</button>{from}</figcaption>;
                           })()}
                         </figure>
                       );
@@ -674,7 +681,9 @@ const accent = manifest.chapters[0]
     background: linear-gradient(to top, color-mix(in oklab, #000 78%, transparent), transparent);
     opacity: 0; transition: opacity 160ms var(--ease);
   }
-  .insp-frame:hover .src { opacity: 1; }
+  .insp-frame:hover .src, .insp-frame:focus-within .src { opacity: 1; }
+  /* Where it came from (I5): a second, quieter line under the credit. */
+  .insp-frame .src .prov { display: block; color: color-mix(in oklab, #fff 68%, transparent); font-size: var(--t-caption-2); margin-top: 0.1rem; }
   /* The credit opens the photographer; "Who?" asks for one (Photographers.astro). */
   .insp-frame .src .credit {
     all: unset; cursor: pointer; text-decoration: underline; text-decoration-color: transparent;
@@ -1329,6 +1338,15 @@ const accent = manifest.chapters[0]
   :global(.mx-caveats) { display: flex; flex-direction: column; gap: 0.3rem; }
   :global(.mx-caveat) { margin: 0; font-family: var(--font-display); font-style: var(--title-style); font-size: var(--t-footnote); line-height: 1.4; color: var(--muted); }
   :global(.mx-caveat.warn) { color: #e0603a; }
+  /* Close light / Different light (I3) */
+  :global(.mx-fit) { margin: 0; font-size: var(--t-body); color: var(--fg); }
+  :global(.mx-fit.warn) { color: #e0603a; }
+  :global(.mx-fit-near) { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  :global(.mx-fit-near[hidden]) { display: none; }
+  :global(.mx-fit-label) { font-size: var(--t-footnote); color: var(--muted); margin-right: 0.25rem; }
+  :global(.mx-fit-ref) { inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: var(--surface-2); cursor: pointer; }
+  :global(.mx-fit-ref img) { inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }
+  :global(.mx-fit-ref:focus-visible) { outline: 2px solid var(--fg); outline-offset: 2px; }
 
   .mx-notes { display: grid; gap: 0.5rem; }
   :global(.mx-noterow) {
@@ -1356,6 +1374,11 @@ const accent = manifest.chapters[0]
     font-weight: 600;
   }
   :global(.mx-grouphead .tag) { font-size: var(--t-caption-2); letter-spacing: 0.1em; color: var(--muted); text-transform: none; }
+  /* A move's switch (I1) sits at the head's far end; off, the move's rows dim. */
+  :global(.mx-grouphead .mx-move-hit) { margin-left: auto; flex: none; align-self: center; display: inline-flex; align-items: center; padding: 4px; margin-block: -4px; cursor: pointer; }
+  @media (pointer: coarse) { :global(.mx-grouphead .mx-move-hit) { min-height: var(--hit); min-width: var(--hit); justify-content: flex-end; margin-block: calc((var(--hit) - 20px) / -2); } }
+  :global(.mx-group.mx-off > :not(.mx-grouphead)) { opacity: 0.4; }
+  :global(.mx-group.mx-off .mx-grouphead > span:first-child) { color: var(--muted); }
   :global(.mx-row) { display: flex; justify-content: space-between; gap: 1rem; font-size: var(--t-footnote); padding: 0.2rem 0; font-variant-numeric: tabular-nums; }
   :global(.mx-row + .mx-row) { border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent); }
   :global(.mx-row .k) { color: var(--muted); }
@@ -2115,13 +2138,16 @@ const accent = manifest.chapters[0]
     results.prepend(li);
   }
 
+  const RAW_EXTS = new Set((file.dataset.raw || '').split(' '));
+  const isRaw = (name) => { const dot = name.lastIndexOf('.'); return dot > 0 && RAW_EXTS.has(name.slice(dot + 1).toLowerCase()); };
+
   async function uploadFiles(list) {
     const all = Array.from(list);
     const files = all.filter((f) => f.type.startsWith('image/') || /\.(heic|heif|gif)$/i.test(f.name));
     // Anything filtered out is named. Dropping a PDF or a folder of RAWs used
     // to be indistinguishable from the page ignoring you.
     for (const f of all.filter((f) => !files.includes(f))) {
-      row({ filename: f.name, status: 'error', error: /\.(cr2|cr3|nef|arw|dng|raf|orf|rw2)$/i.test(f.name) ? 'Camera RAW isn’t supported. Export a JPEG first.' : 'Not an image' });
+      row({ filename: f.name, status: 'error', error: isRaw(f.name) ? file.dataset.rawMessage : 'Not an image' });
     }
     if (!files.length) {
       if (all.length) { statusEl.hidden = false; bar.style.width = '0%'; statusText.textContent = `Nothing added: ${all.length} file${all.length > 1 ? 's' : ''} can’t be read.`; }
@@ -2539,10 +2565,13 @@ const accent = manifest.chapters[0]
   import { lrTablesInBrowser } from '../lib/match/lr-tables-browser';
   import { swatchCss, type LrTables } from '../lib/match/lr-model';
   import { buildPresetFiles } from '../lib/match/xmp';
+  import { withMuted } from '../lib/match/mute';
+  import { lightFit, toneOf } from '../lib/match/light-fit';
   import { photoName, matchTitle } from '../lib/match/names';
   import { analyseInBrowser, analyseReferenceInBrowser } from '../lib/match/browser/analyse';
   import { DEFAULT_CALIBRATION } from '../lib/match/calibration';
   import { CAL_TARGETS } from '../lib/match/roundtrip';
+  import { setBusy } from '../lib/ui/busy';
   import { clampRefWeight, REF_WEIGHT_MAX, REF_WEIGHT_MIN } from '../lib/match/weights';
   import type { Adjustments, PointColorSwatch } from '../lib/match/adjustments';
   import type { PhotoAnalysis, RegionKey } from '../lib/match/types';
@@ -3259,7 +3288,10 @@ const accent = manifest.chapters[0]
    * for a real reason (bad file, missing reference), and falling back there
    * would replace a clear error with a worse measurement.
    */
+  // The photo last matched, so a reference nearer its light can be tried on it (I3).
+  let lastFile: File | null = null;
   async function analyse(file: File) {
+    lastFile = file;
     statusEl.innerHTML = '';
     const fd = new FormData();
     for (const r of refs) {
@@ -3436,6 +3468,7 @@ const accent = manifest.chapters[0]
       data.references.length > 1 ? `The reference, blended with ${data.references.length - 1} more` : 'The reference';
     startEl.hidden = true;
     resultEl.hidden = false;
+    muted.clear(); // a new match starts with every move on
 
     renderBadges(data);
     renderNotes(data.solution.notes);
@@ -3476,10 +3509,13 @@ const accent = manifest.chapters[0]
   const GROUP_LABEL: Record<GroupKey, string> = { light: 'Light', colour: 'Colour', effects: 'Effects' };
 
   let holding = false;   // the picture is being held for the original
+  // Moves switched off (I1, lib/match/mute.ts): out of the preview and the preset.
+  const muted = new Set<string>();
   function draw() {
     const t = Number(strengthEl.value) / 100;
     syncGroupSliders();
-    const adj = atGroupStrength(current.solution.restrained, current.solution.faithful, currentGroupStrength());
+    const full = atGroupStrength(current.solution.restrained, current.solution.faithful, currentGroupStrength());
+    const adj = withMuted(full, muted);
     const base =
       t === 0 ? 'No change' :
       t < 0.5 ? `${Math.round(t * 200)}% of the restrained grade` :
@@ -3487,18 +3523,29 @@ const accent = manifest.chapters[0]
       t === 1 ? 'Faithful: as close as the sliders can get' :
       `${Math.round((t - 0.5) * 200)}% of the way from restrained to faithful`;
     const overridden = GROUP_KEYS.filter((g) => groupOverride[g] !== null);
-    strengthLabel.textContent = overridden.length
+    strengthLabel.textContent = (overridden.length
       ? `${base} · ${overridden.map((g) => GROUP_LABEL[g]).join('/')} set independently`
-      : base;
+      : base) + (muted.size ? ` · ${muted.size} off` : '');
     if (preview) {
       const spec = deriveRenderSpec(adj, current.maskChannels ?? [], DEFAULT_CALIBRATION, previewTables);
       preview.render(spec, holding ? 1.01 : wipeEl.checked ? splitAt : -1);
     }
     placeDivider();
-    renderValues(adj);
+    // The panels show every move, the ones switched off dimmed, so each can come back.
+    renderValues(full);
   }
 
   strengthEl.addEventListener('input', draw);
+  // A move's switch: the panels are redrawn as innerHTML, so listen on the result.
+  resultEl.addEventListener('change', (e) => {
+    const sw = (e.target as HTMLElement).closest<HTMLInputElement>('input.mx-move');
+    if (!sw?.dataset.move) return;
+    if (sw.checked) muted.delete(sw.dataset.move); else muted.add(sw.dataset.move);
+    const move = sw.dataset.move;
+    draw();
+    // The panel was redrawn: keep focus on the same switch.
+    resultEl.querySelector<HTMLInputElement>(`input.mx-move[data-move="${CSS.escape(move)}"]`)?.focus({ preventScroll: true });
+  });
   const wipeCaption = () => (holding ? 'The original' : wipeEl.checked ? 'Left: original · Right: graded' : 'Yours, graded');
   wipeEl.addEventListener('change', () => {
     splitAt = 0.5;
@@ -3720,7 +3767,15 @@ const accent = manifest.chapters[0]
       }
     }
     if (data.local) caveats.unshift(['Measured on this device, so no masks', true]);
+    // One word before the numbers (I3, lib/match/light-fit.ts): does this
+    // reference's light suit your photo's?
+    const fit = data.reference && data.mine ? lightFit(data.reference, data.mine) : null;
+    const fitLine = fit
+      ? `<p class="mx-fit${fit.close ? '' : ' warn'}">${esc(fit.word)}${fit.how.length ? ` · the reference is ${esc(fit.how.join(' and '))}` : ''}</p>` +
+        `<div class="mx-fit-near" id="mx-fit-near" hidden></div>`
+      : '';
     $('mx-badges').innerHTML =
+      fitLine +
       `<div class="mx-stats">${stats
         .map(
           ([label, value, warn]) =>
@@ -3732,6 +3787,46 @@ const accent = manifest.chapters[0]
     const keep = $<HTMLButtonElement>('mx-keep');
     keep.disabled = Boolean(data.local);
     keep.textContent = data.local ? 'Keeping needs the Mac' : 'Keep this match';
+    if (fit && !fit.close && !data.local) void loadNearestLight(data, fit.distance);
+  }
+
+  // Different light: up to three references on the board whose light is
+  // nearer your photo's. Pressing one matches your same photo against it.
+  async function loadNearestLight(data: any, than: number) {
+    const tone = toneOf(data.mine);
+    if (!tone) return;
+    const q = new URLSearchParams({ key: String(tone.key), spread: String(tone.spread), than: String(than) });
+    for (const r of refs) q.append('not', r.id);
+    try {
+      const res = await fetch(`/api/match/nearest-light?${q}`);
+      const body = await res.json();
+      const box = document.getElementById('mx-fit-near');
+      if (!body?.ok || !body.near?.length || !box || current !== data) return;
+      box.replaceChildren(
+        Object.assign(document.createElement('span'), { className: 'mx-fit-label', textContent: 'Nearer your light' }),
+        ...body.near.map((n: { id: string; name: string; thumb: string | null }) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'mx-fit-ref';
+          b.dataset.ref = n.id;
+          b.setAttribute('aria-label', `Match with ${n.name.replace(/\.[0-9a-f]{16}(?=\.\w+$)/, '').replace(/\.\w+$/, '')}`);
+          if (n.thumb) b.append(Object.assign(document.createElement('img'), { src: n.thumb, alt: '', loading: 'lazy', decoding: 'async' }));
+          b.addEventListener('click', () => {
+            if (!lastFile) return;
+            const r = boardMatchRef(n.id);
+            refs = [{ id: n.id, url: r?.full ?? n.thumb ?? '', name: r?.name ?? n.name, weight: 1 }];
+            renderRefs();
+            startEl.hidden = false;
+            resultEl.hidden = true;
+            void analyse(lastFile);
+          });
+          return b;
+        }),
+      );
+      box.hidden = false;
+    } catch {
+      /* the word still stands without the suggestions */
+    }
   }
 
   function renderNotes(notes: Array<{ severity: string; panel: string; text: string }>) {
@@ -3754,11 +3849,15 @@ const accent = manifest.chapters[0]
   }
 
   // ── Values ─────────────────────────────────────────────────────────────
-  function group(title: string, rows: string[], hint?: string, tag?: string) {
+  function group(title: string, rows: string[], hint?: string, tag?: string, move?: string) {
     if (!rows.filter(Boolean).length) return '';
-    return `<div class="mx-group"><div class="mx-grouphead"><span>${esc(title)}</span>${
+    const off = move !== undefined && muted.has(move);
+    // A switch per move (I1): off shows the grade without it, and the preset leaves it out.
+    const sw = move === undefined ? '' :
+      `<label class="mx-move-hit"><input type="checkbox" class="switch mx-move" data-move="${esc(move)}"${off ? '' : ' checked'} aria-label="${esc(title)}" /></label>`;
+    return `<div class="mx-group${off ? ' mx-off' : ''}"><div class="mx-grouphead"><span>${esc(title)}</span>${
       tag ? `<span class="tag">${esc(tag)}</span>` : ''
-    }</div>${hint ? `<p class="mx-rowhint">${esc(hint)}</p>` : ''}${rows.filter(Boolean).join('')}</div>`;
+    }${sw}</div>${hint ? `<p class="mx-rowhint">${esc(hint)}</p>` : ''}${rows.filter(Boolean).join('')}</div>`;
   }
   const row = (k: string, v: string) => `<div class="mx-row"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`;
   const rowIf = (k: string, n: number, d = 0) => (Math.abs(n) < (d ? 0.005 : 0.5) ? '' : row(k, sig(n, d)));
@@ -3834,13 +3933,15 @@ const accent = manifest.chapters[0]
         ],
         undefined,
         'the real move',
+        'tone',
       ) +
       group(
         'Basic sliders',
         [rowIf('Contrast', a.contrast), rowIf('Highlights', a.highlights), rowIf('Shadows', a.shadows), rowIf('Whites', a.whites), rowIf('Blacks', a.blacks)],
         'Use these or the curve, not both.',
         'either / or',
-      );
+      // They describe the curve, so Light's switch dims them too.
+      ).replace('class="mx-group"', muted.has('tone') ? 'class="mx-group mx-off"' : 'class="mx-group"');
 
     // ── Colour ───────────────────────────────────────────────────────────
     const active = HSL_BANDS.filter((b) => {
@@ -3859,7 +3960,7 @@ const accent = manifest.chapters[0]
                })
                .join('')}
            </div>`,
-        ])
+        ], undefined, undefined, 'mixer')
       : '';
 
     // Point Color: one row per swatch, in the mixer's columns, with the colour
@@ -3877,6 +3978,8 @@ const accent = manifest.chapters[0]
              </div>`,
           ],
           'In the preset. Each picks out its colour by itself, so there’s no mask to draw.',
+          undefined,
+          'pointColor',
         )
       : '';
 
@@ -3918,12 +4021,12 @@ const accent = manifest.chapters[0]
          </div>
          ${gradeStats ? `<div class="mx-gradestats">${gradeStats}</div>` : ''}
        </div>`,
-    ]);
+    ], undefined, undefined, 'grading');
 
     $('mx-colour').innerHTML =
       grading +
       `<div class="mx-two">
-         <div>${group('Saturation', [rowIf('Vibrance', a.vibrance), rowIf('Saturation', a.saturation)]) || ''}</div>
+         <div>${group('Saturation', [rowIf('Vibrance', a.vibrance), rowIf('Saturation', a.saturation)], undefined, undefined, 'saturation') || ''}</div>
          <div>${group(
            'White balance',
            [tempKelvinRowIf(a.temp), rowIf('Tint', a.tint)],
@@ -3943,14 +4046,15 @@ const accent = manifest.chapters[0]
       a.grainAmount > 0.5 ? row('Grain size', String(Math.round(a.grainSize))) : '',
       rowIf('Noise reduction', a.noiseReduction),
       a.sharpenAmount > 0.5 ? row('Sharpening', String(Math.round(a.sharpenAmount))) : '',
-    ]);
+    ], undefined, undefined, 'effects');
     const masks = a.masks
-      .map((m) =>
+      .map((m, i) =>
         group(
           m.label,
           [rowIf('Exposure', m.exposure, 2), rowIf('Temp', m.temp), rowIf('Tint', m.tint), rowIf('Saturation', m.saturation)],
           m.rationale,
           m.kind === 'manual' ? 'mask · draw yourself' : `mask · auto (Select ${m.kind})`,
+          `mask:${i}`,
         ),
       )
       .join('');
@@ -4205,7 +4309,7 @@ const accent = manifest.chapters[0]
     const apply = t.closest<HTMLElement>('[data-cal-apply]')?.dataset.calApply;
     const reset = t.closest<HTMLElement>('[data-cal-reset]')?.dataset.calReset;
     if (!apply && !reset) return;
-    (t as HTMLButtonElement).disabled = true;
+    setBusy(t, true);
     try {
       const res = await fetch('/api/match/calibration', {
         method: 'POST', headers: { 'content-type': 'application/json' },
@@ -4216,6 +4320,8 @@ const accent = manifest.chapters[0]
       if (d.refused?.length) rt.error = 'That fit changed since this table was drawn. Look again before applying.';
     } catch {
       rt.error = 'Could not reach the Mac to change the calibration.';
+    } finally {
+      setBusy(t, false);
     }
     renderRoundTrip();
   });
@@ -4258,6 +4364,7 @@ const accent = manifest.chapters[0]
         effects: gs.effects.toFixed(2),
         variant,
       });
+      if (muted.size) q.set('off', [...muted].join(','));
       saveAs(`/api/match/preset?${q.toString()}`, '');
       // The download is recorded server-side as it is served; pick it up so
       // the Check tab can offer it.
@@ -4266,7 +4373,7 @@ const accent = manifest.chapters[0]
     }
     // Offline: build the preset here. xmp.ts is isomorphic, so this is the same
     // writer the server uses — not a second implementation.
-    const adj = atGroupStrength(current.solution.restrained, current.solution.faithful, gs);
+    const adj = withMuted(atGroupStrength(current.solution.restrained, current.solution.faithful, gs), muted);
     const clean = (s: string) => s.replace(/\.[^.]+$/, '').replace(/\.[0-9a-f]{8,}$/i, '');
     const files = buildPresetFiles(adj, {
       name: `${clean(current.myName)} as ${clean(current.referenceName)}`.slice(0, 60),
@@ -4283,7 +4390,7 @@ const accent = manifest.chapters[0]
 
   $('mx-keep').addEventListener('click', async (e) => {
     const btn = e.currentTarget as HTMLButtonElement;
-    btn.disabled = true;
+    setBusy(btn, true);
     try {
       const res = await fetch('/api/match/keep', {
         method: 'POST',
@@ -4292,10 +4399,12 @@ const accent = manifest.chapters[0]
       });
       const d = await res.json();
       btn.textContent = d.ok ? 'Kept' : 'Could not keep';
+      btn.disabled = true;   // a final state: kept, or refused
       if (d.ok) void loadKept();   // the library on the page behind this panel
     } catch {
       btn.textContent = 'Could not keep';
-      btn.disabled = false;
+    } finally {
+      setBusy(btn, false);
     }
   });
 </script>

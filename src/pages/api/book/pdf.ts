@@ -23,8 +23,8 @@ export const POST: APIRoute = async ({ url }) => {
   // The cover spread is one page: no progress to stream (issue #140).
   if (url.searchParams.get('cover') === '1') {
     try {
-      const { name, spineMM } = await buildCoverPdf({ trim, bleed, spineMM: Number(url.searchParams.get('spine')) || undefined });
-      return new Response(JSON.stringify({ ok: true, href: `/api/book/pdf?file=${encodeURIComponent(name)}`, spineMM }), { headers: { 'content-type': 'application/json' } });
+      const { name, spineMM, pdfx } = await buildCoverPdf({ trim, bleed, spineMM: Number(url.searchParams.get('spine')) || undefined });
+      return new Response(JSON.stringify({ ok: true, href: `/api/book/pdf?file=${encodeURIComponent(name)}`, spineMM, pdfx }), { headers: { 'content-type': 'application/json' } });
     } catch (err) {
       console.error('[book/pdf] cover failed', err);
       return new Response(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : String(err) }), { status: 500, headers: { 'content-type': 'application/json' } });
@@ -37,8 +37,8 @@ export const POST: APIRoute = async ({ url }) => {
         try { controller.enqueue(encoder.encode(JSON.stringify(obj) + '\n')); } catch { /* client went away */ }
       };
       try {
-        const { name, check } = await buildBookPdf({ trim, bleed }, (p) => send({ type: 'progress', ...p }));
-        send({ type: 'done', ok: true, href: `/api/book/pdf?file=${encodeURIComponent(name)}`, check });
+        const { name, check, pdfx } = await buildBookPdf({ trim, bleed }, (p) => send({ type: 'progress', ...p }));
+        send({ type: 'done', ok: true, href: `/api/book/pdf?file=${encodeURIComponent(name)}`, check, pdfx });
       } catch (err) {
         console.error('[book/pdf] failed', err);
         send({ type: 'done', ok: false, error: err instanceof Error ? err.message : String(err) });

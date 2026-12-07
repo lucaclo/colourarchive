@@ -22,7 +22,7 @@ import { RESOLUTIONS } from './astrophoto';
 import { FOCAL_LENGTHS } from './frame';
 
 export interface KitPhoto {
-  medium: 'film' | 'digital';
+  medium?: 'film' | 'digital';
   camera?: string;
   lens?: string;
   /** "35mm", as EXIF gives it. */

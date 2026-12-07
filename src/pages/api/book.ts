@@ -1,37 +1,14 @@
 import type { APIRoute } from 'astro';
-import { readManifest } from '../../lib/manifest';
-import { readBookState, saveBookCuration, orderedChaptersWithExclusions } from '../../lib/book';
+import { saveBookCuration } from '../../lib/book';
 
 export const prerender = false;
 
-// The book editor's own read/write — issue #82. GET returns every chapter's
-// photos in curated order (excluded ones included, marked, so the editor can
-// offer them back in rather than only ever removing) alongside the manifest's
-// own chapters, and the file's version. POST merges a save into the file
-// (fields absent keep their saved value) only when it names the version on
-// disk: a stale tab gets 409 and the current version, and nothing is written.
-// See saveBookCuration in src/lib/book.ts.
-
-export const GET: APIRoute = async () => {
-  try {
-    const [manifest, { curation, version }] = await Promise.all([readManifest(), readBookState()]);
-    const chapters = orderedChaptersWithExclusions(manifest.chapters, curation).map((ch) => ({
-      key: ch.key,
-      name: ch.name,
-      photos: ch.photos.map((p) => ({
-        id: p.id,
-        avif: p.derivatives[0]?.avif,
-        filename: p.filename,
-        excluded: p.excluded,
-      })),
-    }));
-
-    return json({ ok: true, chapters, version });
-  } catch (err) {
-    console.error('[book] failed', err);
-    return json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 500);
-  }
-};
+// The book editor's save — issue #82. The editor reads the book when its page
+// is rendered (with the file's version in `#book-savebar`'s data-version), so
+// there is no GET here (#118). POST merges a save into the file (fields absent
+// keep their saved value) only when it names the version on disk: a stale tab
+// gets 409 and the current version, and nothing is written. See
+// saveBookCuration in src/lib/book.ts.
 
 export const POST: APIRoute = async ({ request }) => {
   let body: unknown;

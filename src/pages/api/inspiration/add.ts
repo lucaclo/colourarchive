@@ -2,10 +2,9 @@ import type { APIRoute } from 'astro';
 import { addInspiration, fetchImageFromUrl } from '../../../lib/inspiration';
 import { defaultChapterName, oklchCss } from '../../../lib/color';
 import { autoCredit } from '../../../lib/photographers/credit';
+import { isRawFilename } from '../../../lib/raw-formats';
 
 export const prerender = false;
-
-const RAW_EXT = /\.(cr2|cr3|nef|arw|dng|raf|orf|rw2|pef|srw|x3f)$/i;
 
 // Add reference images to the inspiration board — by file upload OR by URL
 // (the app is local, so it fetches the remote image and saves a copy). A free
@@ -29,7 +28,7 @@ export const POST: APIRoute = async ({ request }) => {
       const files = form.getAll('images').filter((f): f is File => f instanceof File);
       if (files.length === 0) return json({ ok: false, error: 'No images' }, 400);
       for (const f of files) {
-        if (RAW_EXT.test(f.name)) { results.push({ filename: f.name, status: 'unsupported', error: 'Camera RAW isn’t supported. Export a JPEG first.' }); continue; }
+        if (isRawFilename(f.name)) { results.push({ filename: f.name, status: 'unsupported', error: 'Camera RAW isn’t supported. Export a JPEG first.' }); continue; }
         const buf = Buffer.from(await f.arrayBuffer());
         results.push(await ingest(buf, f.name, source, { typed: source }));
       }

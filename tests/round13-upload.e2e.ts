@@ -169,7 +169,8 @@ test('desk: one upload of a photo, its duplicate and a text file → "1 added ·
     assert.equal((await o.page.locator('#status-text').textContent())?.trim(), '1 added · 2 not added');
     const notAdded = await o.page.locator('#not-added li').allTextContents();
     assert.equal(notAdded.length, 2);
-    assert.ok(notAdded.some((t) => t.includes('Already in the archive')), `a duplicate says so: ${notAdded}`);
+    // U3 (round 18): and names the copy it matches.
+    assert.ok(notAdded.some((t) => new RegExp(`Already in: ${stamp}-[ab]$`).test(t)), `a duplicate says so: ${notAdded}`);
     assert.ok(notAdded.some((t) => t.includes('Not a picture we can read')), `the text file says so: ${notAdded}`);
 
     const added = ours();
@@ -179,7 +180,8 @@ test('desk: one upload of a photo, its duplicate and a text file → "1 added ·
     assert.ok((await row.locator('img.th').getAttribute('src'))?.includes(id), 'the row shows that photo’s own thumbnail');
     assert.equal(await row.locator('.nb').count(), 0, 'not the neighbours’ thumbnails');
     assert.match((await row.locator('.fn').textContent()) ?? '', new RegExp(`^${stamp}-[ab]\\.jpg$`), 'the name without the hash');
-    assert.equal((await row.locator('.note').textContent())?.trim(), 'Very small (150 × 100)');
+    // A copy left by an earlier run that died would add "· Near duplicate of …".
+    assert.match((await row.locator('.note').textContent())?.trim() ?? '', /^Very small \(150 × 100\)( · Near duplicate of .+)?$/);
 
     const view = o.page.locator('a.btn#view-archive');
     assert.ok(await view.isVisible());

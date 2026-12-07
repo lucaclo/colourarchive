@@ -25,6 +25,7 @@
     "mobile": "tsx scripts/mobile.ts",
     "remote": "tsx scripts/remote.ts",
     "a11y": "tsx scripts/a11y.ts",
+    "feel": "tsx scripts/feel.ts",
     "export:sequence": "tsx scripts/export-sequence.ts",
     "export:print": "tsx scripts/export-print.ts",
     "fonts": "tsx scripts/fetch-fonts.ts",

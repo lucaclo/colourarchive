@@ -25,9 +25,11 @@ push.json
 # Where photos were taken (Scout) — private, never published
 photos.locations.json
 photos.gps.json
+photos.seen.json
 photos.shared.json
 photos.places-dismissed.json
 photos.sky-readings.json
+scout.next-light.json
 photos.rolls.json
 # Albums: their names and photos stay private (src/lib/albums.ts)
 albums.json

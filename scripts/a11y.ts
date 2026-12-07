@@ -62,6 +62,21 @@ const STEPS: Step[] = [
   { name: 'Inspiration · add', path: '/inspiration/add' },
   { name: 'Scout', path: '/scout?at=55.935,-3.2375&tz=Europe/London&n=Edinburgh' },
   { name: 'Scout · cards', path: '/scout/cards' },
+  {
+    // Two public places kept in this browser, and the empty search that lists them (#173).
+    name: 'Scout · kept spots', path: '/scout?at=22.2759,114.1455&tz=Asia/Hong_Kong&n=Victoria%20Peak', expect: '#kept-list',
+    open: async (page) => {
+      await page.evaluate(() => localStorage.setItem('scout-spots.v1', JSON.stringify([
+        { name: 'Victoria Peak', lat: 22.27594, lon: 114.14551, timeZone: 'Asia/Hong_Kong', savedAt: 2 },
+        { name: 'Repulse Bay', lat: 22.2364, lon: 114.1966, timeZone: 'Asia/Hong_Kong', savedAt: 1 },
+      ])));
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForTimeout(1500);
+      await page.locator('#search-button').tap();
+      await page.locator('#place').fill('');
+      await page.waitForTimeout(1200);
+    },
+  },
   { name: 'Book', path: '/book' },
   { name: 'Book · view', path: '/book/view' },
   { name: 'Magazine', path: '/book/zine' },

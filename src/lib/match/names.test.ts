@@ -44,3 +44,10 @@ test('photoName turns a web slug back into words, with its credit', () => {
   assert.equal(photoName('illuminated-gas-station-ballyscanlon.7871b3fe5a94c54a.jpeg'), 'Illuminated gas station ballyscanlon');
   assert.equal(photoName('Fan-Ho-1.1adaf557fb6801ff.avif'), 'Fan-Ho-1');
 });
+
+// Every RAW extension in the shared list comes off a name (#122).
+test('photoName takes any camera RAW extension off', () => {
+  for (const f of ['DSC0001.NRW', 'IMG_0001.x3f', 'DSC0001.sr2', 'P1000001.crw', 'L1000001.erf']) {
+    assert.equal(photoName(f), f.slice(0, f.lastIndexOf('.')), f);
+  }
+});

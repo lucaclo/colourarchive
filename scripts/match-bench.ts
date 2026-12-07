@@ -17,6 +17,8 @@
 // the smallest difference anyone sees side by side). Tone is the mean gap
 // along the histogram in 0..255 levels.
 
+import { lightFit } from '../src/lib/match/light-fit';
+import { appendFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -221,6 +223,8 @@ async function main() {
       });
     }
     const c = (a: Adjustments) => closeness(simulate(a, sample, t), target);
+    // BENCH_ROWS=<file>: one line per pair with the light fit, for setting light-fit.ts's limits.
+    if (process.env.BENCH_ROWS) { const lf = lightFit(ref, mine); appendFileSync(process.env.BENCH_ROWS, JSON.stringify({ kind, distance: lf?.distance, how: lf?.how, untouched: c(identityAdjustments()), refined: refined.predicted!.faithful }) + '\n'); }
     rows.push({
       kind,
       untouched: c(identityAdjustments()),

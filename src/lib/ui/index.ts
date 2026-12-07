@@ -4,9 +4,19 @@ import { startSegments } from './segments';
 import { startPageHeads } from './page-head';
 import { startModals } from './modal';
 import { startBackdrops } from './backdrop';
+import { startOnce } from './once';
+import { isBusy, setBusy, startBusy } from './busy';
+import { startAnnounce } from './announce';
 
 startPress();
 startSegments();
 startPageHeads();
 startModals();
 startBackdrops();
+startOnce();
+startBusy();
+startAnnounce();
+// For the pages' is:inline scripts, which can't import: by the time anyone
+// presses a button, this module has run.
+declare global { interface Window { caBusy?: { setBusy: typeof setBusy; isBusy: typeof isBusy } } }
+window.caBusy = { setBusy, isBusy };

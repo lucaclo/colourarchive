@@ -10,7 +10,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { rankByTextQuery, relevantByLift, queryPrompt, MIN_LIFT } from './textSearch.ts';
+import { rankByTextQuery, relevantByLift, queryPrompt, MIN_LIFT, CLOSEST_BELOW, isWeak } from './textSearch.ts';
 import type { Photo } from './types.ts';
 
 let n = 0;
@@ -93,5 +93,15 @@ describe('relevantByLift', () => {
   });
   it('words a query the way CLIP was trained on', () => {
     assert.equal(queryPrompt(' boat. '), 'a photo of boat.');
+  });
+});
+
+describe('isWeak', () => {
+  it('calls a match that clears the floor but lifts little only the closest', () => {
+    assert.ok(CLOSEST_BELOW > MIN_LIFT);
+    assert.equal(isWeak(MIN_LIFT), true);
+    assert.equal(isWeak(0.019), true);
+    assert.equal(isWeak(0.023), false);
+    assert.equal(isWeak(0.06), false);
   });
 });

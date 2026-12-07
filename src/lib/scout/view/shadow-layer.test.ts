@@ -273,3 +273,14 @@ describe('ShadowGeometry', () => {
     });
   });
 });
+
+describe('estimated shadows (S2)', () => {
+  it('carry their darkness negated, so the shader can hatch them', () => {
+    const geometry = new ShadowGeometry((lon, lat, z) => [lon, lat, z]);
+    const ring: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]];
+    geometry.addShadow(ring, [10, 10, 10, 10, 10], [0, 0, 0, 0, 0], 0.4, true);
+    geometry.addShadow(ring, [10, 10, 10, 10, 10], [0, 0, 0, 0, 0], 0.4);
+    const darks = [...geometry.shadowVertices()].filter((_, i) => i % 6 === 5).map((d) => Math.round(d * 100) / 100);
+    assert.deepEqual([...new Set(darks)], [-0.4, 0.4]);
+  });
+});

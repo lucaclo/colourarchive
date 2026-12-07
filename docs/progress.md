@@ -8,6 +8,11 @@
   network-dependent); worth a look.
 
 ## Next
+- Round 18 (`replica/round-18/`, branch `round-18`, uncommitted): read `after.md`, then commit
+  and open a PR on Luca's word. Try on a real iPhone and iPad: Review's swipe down (U2), the
+  printer test sheet on the home printer (B2), the bands in Insights (A4). Open calls: keep
+  Insights' "On this day" beside the This day album, or drop one; a coarser arrow step for
+  Scout (S5 does nothing until then); pair RAWs in the iCloud inbox too.
 - Round 17, the photo viewer (`replica/round-17/plan.md`): try it on a real iPhone, iPad and
   trackpad: touch feel, Safari's own pinch (`gesture*` events), the trackpad's tail after a swipe.
 - Older than Round 17, found in its review: Tab leaves the viewer after Close (the trap's
@@ -16,8 +21,6 @@
 - Albums, Round 16 and two feedback fixes merged from `albums-main` (3 Dec, Luca's word). The
   `albums` and `albums-main` worktrees can go.
 - Still open from Round 16: Save on a real iPhone (#192).
-- Space on a focused photo in the Archive opens it and also starts the slideshow (older than
-  Round 16): the key reaches the page's own shortcut too.
 - Releases are still ad hoc signed (v0.2.22, `codesign -d -r-` says `cdhash`): #167's two
   repository secrets were never added, so the iCloud inbox is still refused.
 - Other worktrees hold uncommitted work nobody has shipped: `agent-af87a027e2ca8c6a0`
@@ -58,6 +61,12 @@
 
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
+
+- 2026-12-07 · round-18 · Round 18, research-led, every area: one press does one thing and the busy
+  look waits 1 s (Q1–Q7); Match switches per move, provenance, Close/Different light; search facts
+  as pieces and Closest; This day and Not seen lately; By month in Insights; zine With the facing
+  page and Printer edges; Scout Sun here, Mist/Unsure, hatched estimated shadows; Add & remove
+  tiles at once, Review, Already in: and RAW with its JPEG. Numbers in `replica/round-18/after.md`.
 
 - 2026-12-06 · cover-in-menu · Round 17, the photo viewer: one gesture engine (the next photo
   follows the finger, flicks, pinch and trackpad, zoom with edges), nothing over the photo,
