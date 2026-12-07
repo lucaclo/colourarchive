@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getMatch } from '../../../lib/match/session';
 import { presetDownload, strengthFromParams } from '../../../lib/match/preset-download';
+import { mutedFromParam } from '../../../lib/match/mute';
 
 export const prerender = false;
 
@@ -28,7 +29,8 @@ export const GET: APIRoute = async ({ url }) => {
       );
     }
 
-    const chosen = await presetDownload(record, groupStrength, variant);
+    // Moves switched off on the page stay out of the file (round 18, I1).
+    const chosen = await presetDownload(record, groupStrength, variant, mutedFromParam(url.searchParams.get('off')));
     return new Response(chosen.contents, {
       status: 200,
       headers: {

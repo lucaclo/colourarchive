@@ -55,8 +55,10 @@ export interface Photo {
   palette?: import('./colour-search').Swatch[];
   autoChapter: string; // computed chapter key (before overrides)
   chapter: string; // effective chapter key (after overrides)
-  autoMedium: Medium; // guessed film|digital (before overrides)
-  medium: Medium; // effective film|digital (after overrides)
+  // Issue #109: absent when there was nothing to guess from (no camera EXIF,
+  // no scanner hint: a screenshot or a paste), until it is set by hand.
+  autoMedium?: Medium; // guessed film|digital (before overrides)
+  medium?: Medium; // effective film|digital (after overrides)
   autoGenre?: Genre; // CLIP-guessed genre (before overrides); optional for legacy records
   genre?: Genre; // effective genre (after overrides)
   placeholder: string; // tiny blurred data URI

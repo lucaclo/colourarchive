@@ -4,6 +4,54 @@ Settled calls, newest first within each section. Don't re-open one without a rea
 from this session; if you do, say which line and why. Add new ones with the date.
 
 ## Product
+- 2026-12-07 · Round 18: **This day** and **Not seen lately** are rules drawn on the Mac when the
+  page is asked for, and they open in place like albums (`/album/this-day`, `/album/not-seen-lately`).
+  This day is the day and month in earlier years, a week either side. Not seen lately is photos not
+  opened in the viewer for 90 days, longest ago first, then never-opened ones spread across the
+  archive, at most 24. Opening a photo counts after 0.8 s on screen, recorded in
+  `photos.seen.json` (git-ignored, never published). Each row hides when empty. They don't exist
+  on the published copy. Nothing is picked by a model, and the home page never changes.
+- 2026-12-07 · Style Match says **Close light** or **Different light** before the numbers, from the
+  two photos' key (median luminance, limit 0.16) and spread (p95−p5, limit ×1.5). Set from 16
+  real bench pairs: refined ΔE 3.86 within the limits against 5.29 beyond them, a thin sample.
+  When the light is different, up to 3 board references in nearer light are offered, each
+  rematching the same photo. It is a word, never a block.
+- 2026-12-07 · Exposure and white balance were already carried as shifts relative to your photo
+  (solve.ts: log ratio of mid-tones; WB through Colour Grading, keeping the RAW's as-shot Kelvin).
+  Round 18's I2 built nothing. Skin is held back at Restrained (×0.35 on skin masks and point
+  colours), so I4 was skipped. Gap: global wheels and the orange mixer band still reach skin.
+- 2026-12-07 · Zine picker: filling one page of a spread, **With the facing page** comes first: the
+  3 nearest in colour and 1 rhyme (same shape, other colour, from the Book's rhymes). It never
+  offers a photo already in the zine.
+- 2026-12-07 · Zine **Printer edges**: a test sheet with a mm ruler off each edge, and four numbers
+  kept per device (localStorage). Pages on the sheet's outer edges are laid out again inside them.
+  Folds stay at exact quarters, and spreads stay flush to their fold. Creep is not compensated:
+  two nested sheets of ~0.1 mm paper shift by ~0.2–0.4 mm, under a home printer's ~1 mm error.
+- 2026-12-07 · Scout's week of sky: **Mist** (dawn only, air within 2 °C of its dew point, wind
+  ≤ 10 km/h known, never assumed) and **Unsure** (ECMWF and GFS total cloud 50+ points apart at
+  the hour) are their own marks: a level line, and a dashed ring in place of the verdict. Still
+  no sunset score.
+- 2026-12-07 · Scout: the "At the pin" tile reads "Sun here 07:05–18:41" unless sun or shade
+  changes within 60 minutes. The time bar shows ticks at the first and last direct sun. Arrows
+  already stepped 1 minute, so S5's key-moment stops change nothing until a coarser step is
+  chosen (`ARROW_STEP_MINUTES`).
+- 2026-12-07 · Scout: shadows from estimated heights (buildings without a recorded height, trees)
+  are hatched, recorded ones solid; an estimated building's shadow is also drawn at 0.8 of the
+  darkness. The "At the pin" tile adds "Estimated shade" (lit, a guessed shadow at the pin) or
+  "Heights estimated" (in shade, and all of it guessed), read at 0.3 m above the ground.
+- 2026-12-07 · Add & remove: after a batch lands, **Review** shows the new photos one at a time.
+  ← → move, ↓ (a swipe down on touch) puts one Out to Removed, never deleted, and moves on.
+  Z or ⌘Z brings the whole run back. Counts only, no other words.
+- 2026-12-07 · Insights **By month**: a row per month, newest first, at most 60, each a band of its
+  photos' colours in capture order (lifted to L ≥ 0.5 like the chapter swatches). Buckets by the
+  UTC month and counts every photo that isn't film, the same rules as search, so a band's number
+  is what pressing it finds ("March × 2023 × 3"). Insights' "On this day" overlaps A3's This day;
+  both kept for now.
+- 2026-12-07 · Add & remove: a file already in the archive under any name reads "Already in:
+  DSC06225" and links to it. A RAW whose picture of the same name is in the batch or the archive
+  reads "With DSC06225" and is counted neither way. Names pair as the archive saves them (accents
+  folded, spaces to -). If that picture doesn't go in, the RAW is refused with it. The iCloud
+  inbox still refuses every RAW: it sees one file at a time.
 - 2026-12-04 · An album opens in place on the Archive (Luca's feedback): its name takes
   "Colour Archive"'s place, its photos the chapters', with no chapters in it. Replaces the
   album's own page; `/album/<slug>` still works as a link. Its cover is the one picked, else
@@ -137,6 +185,46 @@ from this session; if you do, say which line and why. Add new ones with the date
   sharpening, NR.
 
 ## Design
+- 2026-11-23 · No medium guess: a photo with no camera EXIF has no medium until it is
+  set on Add & remove ("— medium"). It counts in totals only, never as digital or film
+  (#109).
+- 2026-11-23 · Uploads stop at 250 MB a file (a 16-bit TIFF of a 33 MP frame is about
+  200 MB), refused before reading, on the page, the endpoint and the iCloud inbox (#113).
+  Camera RAW names come from one list, `src/lib/raw-formats.ts` (#122). Clips for moving
+  photos are not held to it (they go to the maker).
+- 2026-12-07 · A new arrival that looks like a photo already in the archive (same shot or
+  burst, any name) is added and says "Near duplicate of DSC0123" on its row (#111). The
+  pairwise test lives on in `near-duplicate.ts`; the Book's duplicate groups stay gone.
+- 2026-11-24 · The Book's Blurb files are PDF/X-3:2002 (#170): PDF 1.3, every image on an
+  embedded sRGB v2 profile (`icc-srgb.ts`, built in code; libvips's is v4), and Blurb's
+  own profile as the output intent (one CMYK profile, GRACoL 2006 based; Blurb's guide
+  names no condition and its preset's link is dead). The profile is downloaded once into
+  `.book-print/` and never committed; without it the files are plain PDFs and say so.
+- 2026-11-24 · Proof (#170): sRGB → Blurb CMYK through libvips (perceptual: sharp offers no
+  other intent), back through the profile's colorimetric table (A2B1) evaluated in
+  `proof.ts`, so the paper's black (L* 9.4) shows. Not the issue's relative + black-point
+  compensation, which sharp can't do. A page is marked when, over its photographs, more
+  than 15% moves past ΔE2000 8 ("Blues shift on paper"), or more than 25% is detail
+  darker than the paper's black ("Shadows close up on paper"). On the 116-page book:
+  6 pages, all shadows. Proofs are cached by what the page shows and the profile.
+- 2026-11-23 · The Book's Blurb sizes are Blurb's real exports, not the names (10 × 8 in
+  is a 9.5 × 8 in page): page bleed on the top, bottom and outside edge only, page 1 on
+  the right, and the cover on Blurb's ImageWrap board with a 22 pt wrap and the spine from
+  Blurb's own table by page count (`BLURB_SPINE_PT`, read 2026-11-23). Other sizes keep
+  bleed all round and the spine estimate (#169).
+- 2026-11-23 · The Book: a photo's note prints in the paper under its plate, left-aligned,
+  in the openers' serif italic, at most three lines (`captionPlacements` in
+  `book-pages.ts`, shared by the PDF and the spread view, which draws grey lines). The top
+  photo of a stacked pair has its note above it. Full-bleed pages print no note (#117).
+- 2026-11-23 · The Book: moving a photo to another chapter has the same Undo note as
+  Leave out ("Moved to Blue: DSC0123") (#116). Ported in round 18; #115's duplicate-group
+  half dropped, as the Book has no duplicate groups since 2026-12-02.
+- 2026-11-24 · Scout's kept list (#173): spots with a lit sunrise or sunset in the next
+  three days come first, soonest at the top, the rest in kept order; the line leads with
+  "Thu sunset · lit", then the frame and the note (the coordinates go). The light comes from the Mac's cache (`scout.next-light.json`),
+  read with push's own `readingFor` at most every 3 h for spots asked about in the last
+  14 days, so opening the list never calls the forecast. Each row has a 40 px picture:
+  the first reference photo, else one satellite tile at the pin.
 - 2026-12-04 · Photo viewer (Round 17, `replica/round-17/plan.md`): no control stands over the
   photo. The tools sit in a band above it, or at the foot up to 900 px wide; Details and Same
   roll lift the photo. On touch, a tap leaves only the photo.

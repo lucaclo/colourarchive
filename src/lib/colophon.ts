@@ -6,7 +6,7 @@
  */
 
 export interface ColophonPhoto {
-  medium: 'film' | 'digital';
+  medium?: 'film' | 'digital';
   camera?: string;
   lens?: string;
   capturedAt?: string;
@@ -50,7 +50,8 @@ function list(xs: string[], max = 4, rest = 'others'): string {
 
 export function colophonLines(photos: ColophonPhoto[], places: string[] = []): string[] {
   const film = photos.filter((p) => p.medium === 'film').length;
-  const digital = photos.length - film;
+  // A photo with no medium set counts in the total only (#109).
+  const digital = photos.filter((p) => p.medium === 'digital').length;
   const lines: string[] = [];
   const count = [digital && `${digital} digital`, film && `${film} on film`].filter(Boolean).join(', ');
   lines.push(`${photos.length} photograph${photos.length === 1 ? '' : 's'}${count ? `, ${count}` : ''}.`);

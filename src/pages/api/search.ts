@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { readStore } from '../../lib/manifest';
 import { clipEmbedText } from '../../lib/clip';
-import { relevantByLift, queryPrompt, BASELINE_PROMPT } from '../../lib/textSearch';
+import { relevantByLift, queryPrompt, BASELINE_PROMPT, isWeak } from '../../lib/textSearch';
 import { oklchCss } from '../../lib/color';
 
 export const prerender = false;
@@ -41,6 +41,8 @@ export const GET: APIRoute = async ({ url }) => {
       h: r.photo.height,
       swatch: oklchCss(r.photo.oklch),
       score: Math.round(r.lift * 1000) / 1000,
+      // Only the closest, not what was asked (textSearch.ts › CLOSEST_BELOW).
+      weak: isWeak(r.lift),
     }));
 
     return json({ ok: true, ready: true, candidateCount: embeddedCount, matches: rows });

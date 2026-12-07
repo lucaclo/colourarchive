@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PANELS, SPREADS, SLIDES, PAPER, isFlipped, panelRect, pageAspect, sheetPixels, sheetPoints,
-  MAX_CANVAS_PIXELS, COVER_PANEL, BACK_PANEL,
+  MAX_CANVAS_PIXELS, COVER_PANEL, BACK_PANEL, cleanEdges, panelInsets,
 } from './imposition';
 import { jpegToPdf } from './pdf';
 
@@ -167,4 +167,22 @@ describe('jpegsToPdf', () => {
     offsets.forEach((o, i) => assert.ok(text.slice(o).startsWith(`${i + 1} 0 obj`), `object ${i + 1}`));
     assert.match(text, /trailer\n<< \/Size 9 /);
   });
+});
+
+
+it('printer edges: only outer sides get one, and an upside-down panel turns them round', () => {
+  const e = { t: 4, r: 3, b: 6, l: 2 };
+  // Panel 4 (back cover): bottom row, left column, upright.
+  assert.deepEqual(panelInsets(4, e), { t: 0, b: 6, l: 2, r: 0 });
+  // Panel 7: bottom row, right column.
+  assert.deepEqual(panelInsets(7, e), { t: 0, b: 6, l: 0, r: 3 });
+  // Panel 0: top row, left column, printed upside down: sheet top at its foot, sheet left at its right.
+  assert.deepEqual(panelInsets(0, e), { t: 0, b: 4, l: 0, r: 2 });
+  // Panel 2: top row, a middle column: only the sheet's top, at its foot.
+  assert.deepEqual(panelInsets(2, e), { t: 0, b: 4, l: 0, r: 0 });
+});
+
+it('printer edges are cleaned: halves of a mm, none negative, typos capped', () => {
+  assert.deepEqual(cleanEdges({ t: '3.3', r: -2, b: 99, l: 'x' }), { t: 3.5, r: 0, b: 15, l: 0 });
+  assert.deepEqual(cleanEdges(null), { t: 0, r: 0, b: 0, l: 0 });
 });

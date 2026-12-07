@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { saveOriginal, processPhoto, hashBuffer } from './ingest';
+import { saveOriginal, processPhoto, hashBuffer, slugName } from './ingest';
 import { PHOTOS_DIR } from './paths';
 import { addPhotos, readStore, readOverrides } from './manifest';
 import { defaultChapterName, oklchCss } from './color';
@@ -12,6 +12,9 @@ import { MIN_CHAPTER_PHOTOS, chapterDna, scoreAgainstChapter } from './match/cha
 import type { LookSignature } from './match/resemble';
 import { borderlineOf, type Borderline } from './borderline';
 import { addGpsLocations } from './photo-locations';
+import { isRawFilename } from './raw-formats';
+import { isNearDuplicate } from './near-duplicate';
+import { embeddingDistance } from './similar';
 
 // One batch of originals into the archive: save each untouched, run the
 // pipeline in parallel, append to the manifest in one write. Shared by the
@@ -19,9 +22,16 @@ import { addGpsLocations } from './photo-locations';
 // inbox lands exactly as one dropped on Add & remove would.
 
 // Camera RAW is not decodable by this sharp/libvips build — reject it clearly
-// rather than failing with a cryptic error mid-batch.
-export const RAW_EXT = /\.(cr2|cr3|nef|arw|dng|raf|orf|rw2|pef|srw|x3f)$/i;
+// rather than failing with a cryptic error mid-batch. Which names count as RAW
+// is the shared list in raw-formats.ts (issue #122).
 export const RAW_MESSAGE = 'Camera RAW isn’t supported. Export to JPEG or TIFF first.';
+
+/** Issue #113: past this a file is refused before it is read. Above the
+ *  largest single frame anyone exports here (a 16-bit TIFF of a 33 MP frame is
+ *  about 200 MB); what it catches is a video or a scan chosen by mistake, which
+ *  used to be buffered whole, three at once. MB as Finder counts them. */
+export const MAX_UPLOAD_BYTES = 250_000_000;
+export const TOO_BIG_MESSAGE = 'Too big: over 250 MB';
 const CONCURRENCY = Math.max(2, Math.min(8, os.cpus().length - 2));
 
 /** Why a file wasn't added, in plain words for the upload rows and the inbox
@@ -43,6 +53,8 @@ export type IngestResult = {
   filename: string; id: string; chapterKey: string; chapterName: string;
   swatch: string; medium: 'film' | 'digital' | ''; status: 'added' | 'skipped' | 'unsupported' | 'error';
   error?: string;
+  /** Skipped: the name of the photo it is the same as (U3), e.g. 'DSC01234'. */
+  match?: string;
   /** Added, but worth a word: e.g. 'Very small (30 × 30)'. */
   note?: string;
   // Enough for the client to add the photo to its manage grid immediately —
@@ -60,8 +72,9 @@ export type IngestResult = {
 
 /** One file to ingest: its name, and how to read its bytes. Reading is
  *  deferred so a big batch is never all in memory at once. `motion`: the
- *  still of a moving photo, with its loops already rendered (lib/motion). */
-export type IngestItem = { name: string; read: () => Promise<Buffer>; motion?: Motion };
+ *  still of a moving photo, with its loops already rendered (lib/motion).
+ *  `size`, when the caller knows it, lets a file over the ceiling be refused unread. */
+export type IngestItem = { name: string; read: () => Promise<Buffer>; motion?: Motion; size?: number };
 
 /**
  * Photos (by content hash) some batch is adding right now. The page sends
@@ -70,8 +83,10 @@ export type IngestItem = { name: string; read: () => Promise<Buffer>; motion?: M
  * kept one while both rows said "added" and an original stayed behind with no
  * entry. Claimed synchronously after hashing, released once the batch's store
  * write is done, so the second copy comes back as a duplicate instead.
+ * Each hash maps to the name its copy is being saved under, so the second
+ * copy can say which photo it is the same as (U3).
  */
-const inFlight = new Set<string>();
+const inFlight = new Map<string, string>();
 
 /** Ingest `items`, one result per item in the same order. One bad file never
  *  sinks the batch: it comes back as `error` and the rest carry on. */
@@ -85,14 +100,17 @@ export async function ingestBatch(items: IngestItem[]): Promise<IngestResult[]> 
 }
 
 async function ingestClaiming(items: IngestItem[], claimed: Set<string>): Promise<IngestResult[]> {
-  const existing = new Set((await readStore()).map((p) => p.id));
-  const inStore = async (id: string) => existing.has(id) || (await readStore()).some((p) => p.id === id);
+  const existing = new Map((await readStore()).map((p) => [p.id, p]));
+  const inStore = async (id: string) => existing.get(id) ?? (await readStore()).find((p) => p.id === id);
   const overrides = await readOverrides();
   const chapterLabel = (key: string) => overrides.chapters?.[key] ?? defaultChapterName(key);
 
   const processed = await mapPool(items, CONCURRENCY, async (file): Promise<{ result: IngestResult; photo?: Photo; savedNew?: string }> => {
-    if (RAW_EXT.test(file.name)) {
+    if (isRawFilename(file.name)) {
       return { result: { filename: file.name, id: '', chapterKey: '', chapterName: '', swatch: '', medium: '', status: 'unsupported', error: RAW_MESSAGE } };
+    }
+    if (file.size !== undefined && file.size > MAX_UPLOAD_BYTES) {
+      return { result: { filename: file.name, id: '', chapterKey: '', chapterName: '', swatch: '', medium: '', status: 'unsupported', error: TOO_BIG_MESSAGE } };
     }
     // What saveOriginal wrote, so a failure after it can take its own file
     // back out — never one that was already on disk.
@@ -104,15 +122,20 @@ async function ingestClaiming(items: IngestItem[], claimed: Set<string>): Promis
       // second original and reported as added. Also when another copy is being
       // added at this moment (see `inFlight`); claimed before any await.
       const hash = hashBuffer(buf);
-      const duplicate = { result: { filename: file.name, id: hash, chapterKey: '', chapterName: '', swatch: '', medium: '' as const, status: 'skipped' as const } };
-      if (inFlight.has(hash)) return duplicate;
-      inFlight.add(hash);
+      // U3: the line names the photo it matches, under whatever name it came.
+      const duplicate = (match: string) => ({ result: { filename: file.name, id: hash, chapterKey: '', chapterName: '', swatch: '', medium: '' as const, status: 'skipped' as const, match } });
+      const other = inFlight.get(hash);
+      if (other !== undefined) return duplicate(other);
+      // The name saveOriginal will give it, as photoStem reads it back.
+      inFlight.set(hash, slugName(path.basename(file.name, path.extname(file.name)) || 'photo'));
       claimed.add(hash);
-      if (await inStore(hash)) return duplicate;
+      const stored = await inStore(hash);
+      if (stored) return duplicate(photoStem(stored));
       const { id, filename, existed } = await saveOriginal(buf, file.name);
       saved = { filename, existed };
-      if (existed && existing.has(id)) {
-        return { result: { filename, id, chapterKey: '', chapterName: '', swatch: '', medium: '', status: 'skipped' } };
+      const kept = existed ? existing.get(id) : undefined;
+      if (kept) {
+        return { result: { filename, id, chapterKey: '', chapterName: '', swatch: '', medium: '', status: 'skipped', match: photoStem(kept) } };
       }
       const photo = await processPhoto(buf, id, filename);
       // A moving photo's still is digital, whatever its EXIF suggests.
@@ -126,7 +149,7 @@ async function ingestClaiming(items: IngestItem[], claimed: Set<string>): Promis
           chapterKey: photo.chapter,
           chapterName: chapterLabel(photo.chapter),
           swatch: oklchCss(photo.oklch),
-          medium: photo.medium,
+          medium: photo.medium ?? '',
           status: 'added',
           thumb: photo.derivatives[0]?.avif,
           placeholder: photo.placeholder,
@@ -164,9 +187,59 @@ async function ingestClaiming(items: IngestItem[], claimed: Set<string>): Promis
       throw err;
     }
     attachPlacement(processed, manifest.chapters);
+    // A note, never a reason to fail: the photos are already in.
+    await attachNearDuplicates(processed, photos, manifest.chapters).catch((e) => console.warn('[ingest] near-duplicate check skipped', e?.message));
     await attachChapterFits(processed, photos, manifest.chapters);
   }
   return processed.map((p) => p.result);
+}
+
+/** The name a photo was given: its file name without the hash saveOriginal
+ *  adds, and without the extension. */
+export const photoStem = (p: { id: string; filename: string }): string =>
+  p.filename.replace(`.${p.id}`, '').replace(/\.[^.]+$/, '');
+
+/**
+ * Issue #111: the note for a new arrival that looks like the same shot as a
+ * photo already in the archive, naming the closest such photo. The test is
+ * duplicates.ts's own, the one the Book groups bursts by; `archive` is what
+ * the new photo is held against (with its embeddings).
+ */
+export function nearDuplicateNote(photo: Photo, archive: Photo[]): string | undefined {
+  let closest: Photo | undefined;
+  let best = Infinity;
+  for (const p of archive) {
+    if (p.id === photo.id || !isNearDuplicate(photo, p)) continue;
+    const d = embeddingDistance(photo.embedding, p.embedding);
+    if (d < best) { best = d; closest = p; }
+  }
+  return closest ? `Near duplicate of ${photoStem(closest)}` : undefined;
+}
+
+/**
+ * Each just-added photo against the photos already in the chapter it landed
+ * in: per chapter, as the Book's duplicate groups are, since a real burst
+ * shares its dominant colour. The manifest strips embeddings, so they come
+ * from the store, as on the Book page. Added either way: which frame to keep
+ * is a choice for whoever is looking.
+ */
+async function attachNearDuplicates(
+  processed: Array<{ result: IngestResult; photo?: Photo }>,
+  newPhotos: Photo[],
+  chapters: { key: string; photos: Photo[] }[],
+): Promise<void> {
+  const newIds = new Set(newPhotos.map((p) => p.id));
+  const vectors = new Map((await readStore()).map((p) => [p.id, { embedding: p.embedding, clipEmbedding: p.clipEmbedding }] as const));
+  const chapterOf = new Map<string, Photo[]>();
+  for (const ch of chapters) for (const p of ch.photos) chapterOf.set(p.id, ch.photos);
+  for (const entry of processed) {
+    if (entry.result.status !== 'added' || !entry.photo) continue;
+    const archive = (chapterOf.get(entry.photo.id) ?? [])
+      .filter((p) => !newIds.has(p.id))
+      .map((p) => ({ ...p, ...vectors.get(p.id) }));
+    const note = nearDuplicateNote(entry.photo, archive);
+    if (note) entry.result.note = entry.result.note ? `${entry.result.note} · ${note}` : note;
+  }
 }
 
 /** How many of a chapter's photos to show beside a new arrival. */

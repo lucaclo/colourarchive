@@ -120,6 +120,9 @@
 *, *::before, *::after { box-sizing: border-box; }
 
 html, body { margin: 0; padding: 0; }
+/* Tab and find-in-page stop short of the floating tab bar, never under it
+   (WCAG 2.4.11, focus not obscured). */
+html { scroll-padding-bottom: calc(var(--tabbar-space) + 0.5rem); }
 
 :root {
   /* Whisper, baked in: warm selenium-toned near-black + a soft paper white —
@@ -1060,6 +1063,24 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 }
 .insights .gap-link:hover, .insights .gap-link:focus-visible { color: var(--accent-mix); }
 
+/* Colour by month: each row a button, the month's photos as slices of their
+   own colour on one line with the years' label and count columns. */
+.insights .cal-list { gap: 0.15rem; }
+.insights .cal-list li { min-height: 0; }
+.insights .cal-band {
+  display: grid; grid-template-columns: minmax(4.5rem, 9rem) 1fr 2rem; align-items: center; gap: 0.7rem;
+  width: 100%; min-height: max(1.9rem, 24px); padding: 0; margin: 0; border: 0; background: none;
+  color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--r-xs);
+}
+.insights .cal-strip { display: block; height: 0.7rem; border-radius: 2px; min-width: 0; }
+.insights .cal-band:focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; }
+@media (hover: hover) {
+  .insights .cal-band:hover .lbl { color: var(--accent-mix); }
+}
+@media (max-width: 640px) {
+  .insights .cal-band { min-height: var(--hit); }
+}
+
 /* Issue #62 — gear-aware presets: each row carries a second line (the trend
    sentence), so it needs its own layout rather than `.stat`'s single-line one. */
 .insights .gear-stat { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
@@ -1639,6 +1660,20 @@ a.lb-tool { text-decoration: none; }
 .lb-swatch:focus-visible { outline: 2px solid var(--mark); outline-offset: -2px; }
 .lb-hex { display: block; min-height: 1.2em; font-family: var(--font-data); font-size: var(--t-caption); color: var(--secondary); }
 .meta a, .lb-caption a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+/* A fact in Details or the caption searches the archive for it (index.astro):
+   the words as they were, with a quiet dotted line to say they can be pressed. */
+.fact-search {
+  position: relative; appearance: none; border: 0; background: none; padding: 0; margin: 0;
+  font: inherit; color: inherit; text-align: inherit; cursor: pointer;
+  text-decoration: underline dotted var(--muted); text-underline-offset: 3px;
+}
+.fact-search:hover { text-decoration-style: solid; text-decoration-color: currentColor; }
+.fact-search:focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; border-radius: var(--r-xs); }
+.meta.show .fact-search { pointer-events: auto; }
+@media (max-width: 640px) {
+  /* A finger's reach, from a line of small type. */
+  .fact-search::after { content: ''; position: absolute; inset: calc((1lh - var(--hit)) / 2) -2px; }
+}
 .meta .meta-scout-link { display: block; margin-top: 0.25rem; }
 .lb-hint {
   position: fixed; left: 50%; bottom: 1.4rem; transform: translateX(-50%);
@@ -1912,7 +1947,8 @@ body.has-tabbar .offline-pill { bottom: calc(var(--tabbar-space) + 0.25rem); }
   /* The capsule already makes the 36px target; the field inside it needn't. */
   .tb-search .search-box input:not([type='range']):not([type='checkbox']) { min-height: 0; }
 
-  .spectrum { height: 26px; }
+  /* 36 px to aim at (the app's phone floor); the mask still shows a 5 px line. */
+  .spectrum { height: 36px; touch-action: none; }
 }
 /* The narrowest phones (375 px): four tabs, Add & remove and Feedback only
    fit with a little less padding round each tab. */
@@ -1989,7 +2025,7 @@ body.has-tabbar .offline-pill { bottom: calc(var(--tabbar-space) + 0.25rem); }
 .cf-tray-head { flex: 0 0 auto; display: grid; grid-template-columns: auto auto; align-items: center; justify-items: start; gap: var(--sp-1) 0.6rem; }
 .cf-tray-clear[hidden] + .cf-tray-clear { grid-column: 1 / -1; }
 .cf-tray-dots { display: flex; gap: 3px; }
-.cf-tray-dots span:not(.cf-tray-q) { width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 1px var(--glass-edge); }
+.cf-tray-dots > span:not(.cf-tray-q) { width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 1px var(--glass-edge); }
 .cf-tray-count { font-family: var(--font-data); font-size: var(--t-caption); color: var(--secondary); }
 .cf-tray-clear {
   appearance: none; border: 0; background: none; cursor: pointer; min-height: 28px; padding: 0;
@@ -2017,15 +2053,36 @@ body.has-tabbar .offline-pill { bottom: calc(var(--tabbar-space) + 0.25rem); }
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 600; color: var(--fg);
 }
+/* The facts a search read, each a piece that takes itself out (index.astro). */
+.cf-tray-dots:has(.cf-tray-fact) { flex-wrap: wrap; max-width: min(22rem, 62vw); row-gap: var(--sp-1); }
+.cf-tray-head:has(.cf-tray-fact) { row-gap: var(--sp-2); }
+.cf-tray-fact {
+  position: relative; appearance: none; cursor: pointer; flex: none;
+  display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 7px 0 9px;
+  border: 1px solid var(--glass-edge); border-radius: var(--r-pill); background: none;
+  font-family: var(--font-ui); font-size: var(--t-caption); font-weight: 600; color: var(--fg); white-space: nowrap;
+}
+.cf-tray-x { color: var(--secondary); font-weight: 400; }
+.cf-tray-fact:hover .cf-tray-x { color: var(--fg); }
+.cf-tray-fact:focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; }
+.cf-tray-like { color: var(--secondary); font-weight: 400; }
+.cf-tray-dots:has(.cf-tray-fact) .cf-tray-q { max-width: 100%; }
 .cf-tray-none { flex: 1 1 auto; min-width: 0; margin: 0; align-self: center; font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--secondary); white-space: normal; }
 /* No answer: the sentence says it, so the 0 above it goes, Clear sits beside
    the glass, and the fade meant for a scrolling row of photos comes off. */
 .cf-tray:has(.cf-tray-none) .cf-tray-head { display: flex; align-items: center; gap: var(--sp-2); }
 .cf-tray:has(.cf-tray-none) .cf-tray-count { display: none; }
 .cf-tray-list:has(.cf-tray-none) { -webkit-mask: none; mask: none; }
+/* Beside pieces the sentence takes its own line when the row runs out. */
+.cf-tray:has(.cf-tray-fact):has(.cf-tray-none) { flex-wrap: wrap; row-gap: var(--sp-1); }
 @media (max-width: 600px) {
   .cf-tray { padding: var(--sp-1) var(--sp-2); gap: var(--sp-2); }
   .cf-tray-item img { height: 56px; }
+}
+@media (max-width: 640px) {
+  /* A piece takes a finger: its reach grows to the phone's target, inside the row gaps. */
+  .cf-tray-fact::after { content: ''; position: absolute; inset: calc((26px - var(--hit)) / 2) -2px; }
+  .cf-tray-dots:has(.cf-tray-fact) { row-gap: var(--sp-2); }
 }
 
 /* --- The viewer on a phone, and an iPad upright --------------------------- */
@@ -2525,6 +2582,8 @@ html.mm-open, html.mm-open body { overflow: hidden; }
 .empty-album .scroll-hint { display: none; }
 .in-album .archive > :not(.album-collage, .archive-empty) { display: none !important; }
 html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
+/* This day and Not seen lately are rules, not albums of yours: nothing to edit, only Save (lib/resurface.ts). */
+.made-album :is(.album-public, #album-add, #album-cover, #album-edit, #album-sort) { display: none !important; }
 .in-album .cover h1 { max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; }
 
 /* Its controls, on the Mac, under its name. */
@@ -2795,8 +2854,18 @@ html.selecting .archive .frame { cursor: pointer; }
 
 /* Save (lib/ui/save-photos.ts): busy while the Mac makes the files, then "Share"
    on a phone if the tap has gone cold. */
-.btn[aria-busy='true'], .lb-tool[aria-busy='true'] { cursor: progress; animation: searchBusy 900ms ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .btn[aria-busy='true'], .lb-tool[aria-busy='true'] { animation: none; opacity: 0.5; } }
+/* Busy (lib/ui/busy.ts): nothing for the first second, then a small ring in
+   place of the label. The button keeps its size, its place and its focus. */
+[aria-busy='true']:is(button, a, [role='button']) { cursor: progress; }
+.is-slow[aria-busy='true'] { position: relative; color: transparent !important; }
+.is-slow[aria-busy='true'] > :not(.busy-ring) { visibility: hidden; }
+.busy-ring {
+  position: absolute; inset: 0; margin: auto; width: 0.95em; height: 0.95em; min-width: 12px; min-height: 12px;
+  border-radius: 50%; border: 1.5px solid var(--busy-c, currentColor); border-right-color: transparent;
+  animation: busySpin 800ms linear infinite; pointer-events: none;
+}
+@keyframes busySpin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .busy-ring { animation: none; border-right-color: color-mix(in oklab, var(--busy-c, currentColor) 30%, transparent); } }
 .btn.is-ready svg { display: none; }
 
 /* The cover's photograph, the open album's or the home page's (lib/ui/cover-photo.ts), under

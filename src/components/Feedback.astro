@@ -153,6 +153,7 @@ const REPO = import.meta.env.PUBLIC_FEEDBACK_REPO || FEEDBACK_REPO;
   } from '../lib/feedback';
   import { checkToken, fileIssue, GitHubError } from '../lib/feedback-github';
   import { PictureError, preparePicture, type Picture } from '../lib/feedback-image';
+  import { isBusy, setBusy } from '../lib/ui/busy';
 
   /** A reason this sheet wrote, fit to show; anything else the browser throws stays in the console. */
   class SendError extends Error {}
@@ -266,9 +267,9 @@ const REPO = import.meta.env.PUBLIC_FEEDBACK_REPO || FEEDBACK_REPO;
     noteEl.readOnly = sending;
     where.textContent = pageLabel(location.pathname + location.search);
     const empty = !cleanNote(noteEl.value) && !pictures.length;
-    sendBtn.disabled = sending || empty;
-    sendBtn.textContent = sending ? 'Sending' : 'Send';
-    sendBtn.setAttribute('aria-busy', String(sending));
+    // Busy, not disabled, while sending: focus stays on Send.
+    sendBtn.disabled = empty && !sending;
+    if (isBusy(sendBtn) !== sending) setBusy(sendBtn, sending);
     saveBtn.disabled = sending;
     saveBtn.textContent = sending ? 'Checking' : 'Save';
   }
@@ -400,9 +401,14 @@ const REPO = import.meta.env.PUBLIC_FEEDBACK_REPO || FEEDBACK_REPO;
     };
   }
 
+  // One key per note sent, kept across a retry so the Mac keeps it once (api/feedback.ts).
+  let sendKey = '';
   async function sendToMac(note: string) {
+    // randomUUID needs a secure page; the hex of 16 random bytes doesn't.
+    if (!sendKey) sendKey = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
     const form = new FormData();
     form.set('note', note);
+    form.set('key', sendKey);
     for (const [k, v] of Object.entries(context())) form.set(k, v);
     pictures.forEach((p, i) => form.append('image', p.blob, `${i + 1}.${IMAGE_TYPES[p.type]}`));
     let res: Response;
@@ -415,6 +421,7 @@ const REPO = import.meta.env.PUBLIC_FEEDBACK_REPO || FEEDBACK_REPO;
       const reply = await res.json().catch(() => null);
       throw new SendError(typeof reply?.error === 'string' ? reply.error : `The Mac answered ${res.status}`);
     }
+    sendKey = '';
   }
 
   async function sendToGitHub(note: string) {

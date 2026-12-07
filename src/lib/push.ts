@@ -23,6 +23,7 @@ import { skyDays } from './scout/sky-week';
 import { isoDateIn } from './scout/daylight';
 import { pushMessage, pushPlans, type PushPlan, type PushSpot } from './scout/push-plan';
 import { recordReadings } from './sky-readings';
+import { refreshNextLight } from './next-light';
 
 export interface PushSubscriptionJSON { endpoint: string; keys: { p256dh: string; auth: string } }
 interface Device { subscription: PushSubscriptionJSON; spots: PushSpot[]; addedAt: string }
@@ -90,12 +91,14 @@ export function unsubscribe(endpoint: string): Promise<void> {
   });
 }
 
-/** The horizon reading for one plan, as the calendar would give it. */
-async function readingFor(spot: PushSpot, plan: PushPlan) {
+/** The horizon reading for one plan, as the calendar would give it. Also
+ *  the kept list's (next-light.ts), which passes a `fetchPair` that reuses
+ *  one forecast per bearing within a pass. */
+export async function readingFor(spot: PushSpot, plan: PushPlan, fetchPair: typeof fetchHorizonPair = fetchHorizonPair) {
   const [day] = skyDays(spot.lat, spot.lon, plan.iso, spot.timeZone, plan.event, 1);
   if (!day) return null;
   const distanceM = horizonSampleDistanceM();
-  const pair = await fetchHorizonPair(spot.lat, spot.lon, day.bearing, distanceM);
+  const pair = await fetchPair(spot.lat, spot.lon, day.bearing, distanceM);
   if (!pair.gate) return null;
   return horizonReading(hourAt(pair.gate, day.when), hourAt(pair.pin, day.when), day.bearing, distanceM);
 }
@@ -168,7 +171,10 @@ const CHECK_MS = 10 * 60_000;
 const g = globalThis as unknown as { __colourPush?: ReturnType<typeof setInterval> };
 export function startPush(): void {
   if (g.__colourPush || process.env.PUBLIC_STATIC === 'true') return;
-  g.__colourPush = setInterval(() => void checkPush(), CHECK_MS);
+  // Issue #173: the kept list's readings ride the same clock, whether or not
+  // any device has notifications on (refreshNextLight reads only what's due).
+  const tick = () => { void checkPush(); void refreshNextLight(); };
+  g.__colourPush = setInterval(tick, CHECK_MS);
   g.__colourPush.unref?.();
-  void checkPush();
+  tick();
 }

@@ -308,7 +308,9 @@ function groupChapters(photos: Photo[], overrides: Overrides): Array<{ key: stri
   for (const raw of photos) {
     const ov = overrides.photos?.[raw.id];
     const base = baseKeyOf(ov?.chapter ?? raw.autoChapter);
-    const medium = ov?.medium ?? raw.autoMedium ?? raw.medium ?? 'digital';
+    // No medium at all is a photo nothing could be guessed from (issue #109),
+    // left unset until it is set by hand, not called digital.
+    const medium = ov?.medium ?? raw.autoMedium ?? raw.medium;
     const genre = ov?.genre ?? raw.autoGenre ?? raw.genre;
     // Keep the heavy similarity signatures OUT of the rendered manifest.
     const { embedding, colourGrid, clipEmbedding, ...rest } = raw;

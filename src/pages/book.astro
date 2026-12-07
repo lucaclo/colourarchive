@@ -65,7 +65,7 @@ const accent = manifest.chapters[0]
         <nav class="ph-actions book-links" aria-label="The book elsewhere">
           {/* Icon and word; a phone keeps the icon (the word stays for
               VoiceOver), as on every page head. */}
-          <a href="/book/view" target="_blank" rel="noopener noreferrer" class="btn btn-ghost" data-cmdk="Share the book" data-cmdk-keywords="view, link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9.5H7A1.5 1.5 0 0 0 5.5 11v8A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 17 9.5h-1.5"/><path d="M12 3.5v10M8.75 6.75 12 3.5l3.25 3.25"/></svg><span class="btn-label">Share</span></a>
+          <a href="/book/view" target="_blank" rel="noopener noreferrer" class="btn btn-ghost" data-once data-cmdk="Share the book" data-cmdk-keywords="view, link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9.5H7A1.5 1.5 0 0 0 5.5 11v8A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 17 9.5h-1.5"/><path d="M12 3.5v10M8.75 6.75 12 3.5l3.25 3.25"/></svg><span class="btn-label">Share</span></a>
           <a href="/book/zine" class="btn btn-ghost"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5c-1.8-1.3-4.3-2-7-2v13c2.7 0 5.2.7 7 2 1.8-1.3 4.3-2 7-2v-13c-2.7 0-5.2.7-7 2Z"/><path d="M12 6.5v13"/></svg><span class="btn-label">Magazine</span></a>
           {/* Opens the Updates panel (components/Updates.astro). Here rather than
               in the Archive's top bar, where it was in the way. */}
@@ -100,11 +100,15 @@ const accent = manifest.chapters[0]
               {/* The next step for the soft pages: each one's suggested layout
                   (two-up, a border, full bleed) in one tap. */}
               <button type="button" class="book-cover-btn" id="book-soft-fix" hidden></button>
+              {/* Issue #170: the book on Blurb's paper, shown in Spreads. */}
+              <button type="button" class="book-cover-btn" id="book-proof" hidden={TRIMS[trimId].service !== 'Blurb'}>Proof</button>
               <button type="button" class="book-pdf" id="book-pdf">Make PDF</button>
               <div class="book-cover">
                 <label class="book-poprow"><span>Spine</span><span><input type="number" class="field" id="book-spine" min="0" max="100" step="0.1" inputmode="decimal" aria-label="Spine width in millimetres" /> mm</span></label>
                 <button type="button" class="book-cover-btn" id="book-cover">Cover spread PDF</button>
-                <span class="book-cover-hint">Back, spine and front in one file. Use your printer’s spine width.</span>
+                <span class="book-cover-hint">Back, spine and front in one file.<span id="book-spine-hint"> Use your printer’s spine width.</span></span>
+                {/* Issue #170: once both PDF/X files are made this visit. */}
+                <a class="book-share-link book-upload" id="book-upload" href="https://www.blurb.com/pdf-to-book" target="_blank" rel="noopener" hidden>Upload to Blurb</a>
               </div>
               {/* Issue #147: sequence with small prints on the floor, then read the order back. */}
               <div class="book-cover">
@@ -137,6 +141,11 @@ const accent = manifest.chapters[0]
     </section>
 
     <section class="book-spreads" id="book-spreads" hidden aria-label="Spreads">
+      {/* Issue #170: the proof on Blurb's paper. */}
+      <div class="book-proofbar" id="book-proofbar" hidden>
+        <span>Proof</span>
+        <button type="button" id="book-proof-close" aria-label="Close proof">×</button>
+      </div>
       <div class="book-pagectl" id="book-pagectl" hidden>
         <span class="book-pagectl-name" id="book-pagectl-name"></span>
         <div class="book-seg" role="radiogroup" aria-label="Page layout" id="book-treatment">
@@ -146,6 +155,7 @@ const accent = manifest.chapters[0]
         </div>
         <button type="button" class="book-blank" id="book-blank" aria-pressed="false">Blank before</button>
         <span class="book-pagectl-note" id="book-pagectl-note"></span>
+        <span class="book-ppi" id="book-proof-note" hidden></span>
         <button type="button" class="book-rhymes-btn" id="book-rhymes-btn" aria-expanded="false" aria-controls="book-rhymes">Rhymes</button>
         <span class="book-ppi" id="book-ppi" hidden>
           <span id="book-ppi-text"></span>
@@ -590,7 +600,12 @@ const accent = manifest.chapters[0]
 
   undoBtn?.addEventListener('click', () => {
     if (!undoTarget) return;
-    for (const { cell, previous } of undoTarget) setExcluded(cell, previous);
+    // An entry either carries its own undo (a chapter move) or is a
+    // leave-out/include to flip back.
+    for (const entry of undoTarget) {
+      if (entry.undo) entry.undo();
+      else setExcluded(entry.cell, entry.previous);
+    }
     markDirty();
     clearTimeout(undoTimer);
     undoBar.hidden = true;
@@ -653,11 +668,28 @@ const accent = manifest.chapters[0]
     const toList = document.querySelector(`[data-chapter-list="${CSS.escape(select.value)}"]`);
     if (!toList || !cell) return;
     const pill = select.closest('.book-move-pill');
-    if (pill) pill.dataset.label = select.selectedOptions[0]?.textContent ?? '';
+    // Where it was, for Undo (#116): its list, the photo after it, and the
+    // chapter its pill named.
+    const fromList = cell.parentElement;
+    const nextCell = cell.nextElementSibling;
+    const fromKey = fromList?.dataset.chapterList ?? '';
+    const fromLabel = pill?.dataset.label ?? fromSection?.dataset.name ?? '';
+    const toLabel = select.selectedOptions[0]?.textContent ?? '';
+    if (pill) pill.dataset.label = toLabel;
     toList.appendChild(cell);
     updateChapterCount(fromSection);
     updateChapterCount(cell.closest('.book-chapter'));
     updateTotalCount();
+    showUndo([{ undo: () => {
+      const toSection = cell.closest('.book-chapter');
+      if (nextCell && nextCell.parentElement === fromList) fromList.insertBefore(cell, nextCell);
+      else fromList?.appendChild(cell);
+      select.value = fromKey;
+      if (pill) pill.dataset.label = fromLabel;
+      updateChapterCount(toSection);
+      updateChapterCount(fromSection);
+      updateTotalCount();
+    } }], `Moved to ${toLabel}: ${cell.dataset.stem || cell.dataset.id}`);
     markDirty();
   });
 
@@ -826,7 +858,8 @@ const accent = manifest.chapters[0]
 
   async function postSave() {
     const startVersion = version;
-    saveBtn.disabled = true;
+    // Busy, not disabled, so a Save pressed by keyboard keeps focus.
+    window.caBusy?.setBusy(saveBtn, true);
     saveText.textContent = 'Saving…';
     const chapters = {};
     const excluded = [];
@@ -864,6 +897,7 @@ const accent = manifest.chapters[0]
         // Nothing changed while this POST was in flight — the archive now
         // matches what's on screen.
         dirty = false;
+        saveBtn.disabled = true; // nothing left to save
         saveText.textContent = 'Saved';
         setTimeout(() => { if (!dirty) savebar.hidden = true; }, 1600);
       } else {
@@ -884,6 +918,8 @@ const accent = manifest.chapters[0]
       // reschedules it) or the visible button — either way there is no
       // silent dead end.
       return false;
+    } finally {
+      window.caBusy?.setBusy(saveBtn, false);
     }
   }
   saveBtn?.addEventListener('click', () => {
@@ -955,7 +991,8 @@ const accent = manifest.chapters[0]
     if (!noteEditCell) return;
     const id = noteEditCell.dataset.id;
     const text = noteEditText.value;
-    noteEditSave.disabled = true;
+    if (window.caBusy?.isBusy(noteEditSave)) return;
+    window.caBusy?.setBusy(noteEditSave, true);
     noteEditError.hidden = true;
     try {
       const res = await fetch('/api/notes', {
@@ -971,7 +1008,7 @@ const accent = manifest.chapters[0]
       noteEditError.textContent = err.message || 'Save failed.';
       noteEditError.hidden = false;
     } finally {
-      noteEditSave.disabled = false;
+      window.caBusy?.setBusy(noteEditSave, false);
     }
   });
 
@@ -986,9 +1023,11 @@ const accent = manifest.chapters[0]
   // The spread view and the print PDF. Pages come from book-pages.ts, the
   // same pagination /api/book/pdf prints from, read off the list view's DOM
   // so an unsaved reorder or exclusion shows up here straight away.
-  import { TRIMS, checkPages, isTrimId, padToEven, paginate, placements, spreads, type Page, type PageChapter, type Treatment, type TrimId, withColophon, printCheck, printFlagMessage, estimateSpineMM, type PrintFlag } from '../lib/book-pages';
+  import { TRIMS, captionPlacements, CAPTION_CHAR_EM, checkPages, sideOf, isTrimId, padToEven, paginate, placements, spreads, type Page, type PageChapter, type Treatment, type TrimId, withColophon, printCheck, printFlagMessage, spineMMFor, type PrintFlag } from '../lib/book-pages';
   import { meanTone, pageTone, pickRhymes, spreadJumps, type Tone } from '../lib/book-rhythm';
   import { holdToSpeak } from '../lib/voice-note';
+  import { isBusy, setBusy } from '../lib/ui/busy';
+  import type { ProofMark } from '../lib/proof';
 
   // Voice notes (issue #149): the words land in the note for a look, then Save.
   {
@@ -1045,6 +1084,9 @@ const accent = manifest.chapters[0]
   const thumbs = new Map<string, string>();
   const inks = new Map<string, string>();
   const names = new Map<string, string>();
+  // Each photo's note, read with the chapters: the print sets it under the
+  // plate (#117), so the spread shows where, as grey lines.
+  const notesOf: Record<string, string> = {};
   function readChapters(): PageChapter[] {
     const out: PageChapter[] = [];
     for (const section of document.querySelectorAll<HTMLElement>('.book-chapter')) {
@@ -1054,6 +1096,8 @@ const accent = manifest.chapters[0]
         const id = cell.dataset.id!;
         thumbs.set(id, cell.querySelector('img')?.getAttribute('src') || '');
         names.set(id, cell.dataset.stem || id);
+        if (cell.dataset.note) notesOf[id] = cell.dataset.note;
+        else delete notesOf[id];
         photos.push({ id, width: +(cell.dataset.w || 3), height: +(cell.dataset.h || 2) });
       }
       inks.set(section.dataset.chapter!, section.dataset.ink || '#0a0a0a');
@@ -1085,14 +1129,47 @@ const accent = manifest.chapters[0]
   const softHead = document.getElementById('book-soft-head');
   const softList = document.getElementById('book-soft-list');
   const spineIn = document.getElementById('book-spine') as HTMLInputElement | null;
+  const coverHint = document.getElementById('book-spine-hint');
   const softFix = document.getElementById('book-soft-fix') as HTMLButtonElement | null;
+
+  // Issue #170: the last proof on Blurb's paper, by page number from 1, kept
+  // while the book is as it was proofed; and whether Spreads is showing it.
+  let proof: Map<number, { src: string; marks: ProofMark[] }> | null = null;
+  let proofOn = false;
+  // Bumped by every change, so a proof of an older book is dropped.
+  let bookEpoch = 0;
+  const proofBtn = document.getElementById('book-proof') as HTMLButtonElement | null;
+  const proofBar = document.getElementById('book-proofbar');
+  const proofClose = document.getElementById('book-proof-close') as HTMLButtonElement | null;
+  const proofNote = document.getElementById('book-proof-note');
+  // Upload to Blurb, once the pages and the cover have both come back PDF/X
+  // this visit, by size.
+  const uploadLink = document.getElementById('book-upload');
+  const pdfxMade = { pages: new Set<string>(), cover: new Set<string>() };
+  const syncUpload = () => { if (uploadLink) uploadLink.hidden = !(pdfxMade.pages.has(state.trim) && pdfxMade.cover.has(state.trim)); };
+  window.addEventListener('book:pdfx', (e) => {
+    const { kind, trim, pdfx } = (e as CustomEvent<{ kind: 'pages' | 'cover'; trim: string; pdfx: unknown }>).detail;
+    if (pdfx === 'made') pdfxMade[kind].add(trim);
+    syncUpload();
+  });
+
   function updateCheck() {
     const all = pages();
     flags = printCheck(all, TRIMS[state.trim]);
-    if (spineIn && !spineIn.dataset.touched) spineIn.value = String(estimateSpineMM(all.length));
+    // Blurb's own width for a Blurb size (#169); the estimate for the rest.
+    if (spineIn && !spineIn.dataset.touched) spineIn.value = String(Math.round(spineMMFor(TRIMS[state.trim], all.length) * 10) / 10);
+    if (coverHint) coverHint.hidden = TRIMS[state.trim].service === 'Blurb';
+    if (proofBtn) proofBtn.hidden = TRIMS[state.trim].service !== 'Blurb';
+    syncUpload();
     if (softEl && softHead && softList) {
-      softEl.hidden = flags.length === 0;
-      softHead.textContent = `${flags.length} ${flags.length === 1 ? 'photo' : 'photos'} may print soft`;
+      // The pages the proof marked join the soft ones (#170).
+      const marked = [...(proof ?? [])].filter(([, p]) => p.marks.length).map(([n, p]) => ({ n, reason: p.marks.map((m) => m.reason).join(' · ') }));
+      softEl.hidden = flags.length === 0 && marked.length === 0;
+      const soft = `${flags.length} ${flags.length === 1 ? 'photo' : 'photos'} may print soft`;
+      const change = marked.length === 1 ? 'changes' : 'change';
+      softHead.textContent = !marked.length ? soft
+        : flags.length ? `${soft}, ${marked.length} ${change} on paper`
+        : `${marked.length} ${marked.length === 1 ? 'page' : 'pages'} ${change} on paper`;
       const fixable = flags.filter((f) => f.fix);
       if (softFix) {
         softFix.hidden = fixable.length === 0;
@@ -1100,15 +1177,26 @@ const accent = manifest.chapters[0]
           ? `Use the suggested layout${fixable.length === 1 ? '' : 's'}`
           : `Use the suggested layouts for ${fixable.length}`;
       }
-      softList.replaceChildren(...flags.map((f) => {
+      const items = flags.map((f) => {
         const li = document.createElement('li');
         const b = document.createElement('button');
         b.type = 'button';
         b.dataset.softPage = String(f.page);
         b.textContent = `p. ${f.page + 1} · ${names.get(f.id) ?? f.id} · ${f.ppi} ppi${f.fix ? ` → ${f.fix.treatment === 'pair' ? 'two-up' : f.fix.treatment}` : ''}`;
         li.append(b);
-        return li;
-      }));
+        return { page: f.page, li };
+      });
+      for (const m of marked) {
+        const li = document.createElement('li');
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.dataset.softPage = String(m.n - 1);
+        b.dataset.proofMark = '1';
+        b.textContent = `p. ${m.n} · ${m.reason}`;
+        li.append(b);
+        items.push({ page: m.n - 1, li });
+      }
+      softList.replaceChildren(...items.sort((a, b) => a.page - b.page).map((x) => x.li));
     }
     if (!check) return;
     const c = checkPages(all.length, TRIMS[state.trim]);
@@ -1124,18 +1212,35 @@ const accent = manifest.chapters[0]
     el.className = 'bs-page';
     el.style.aspectRatio = `${trim.widthMM} / ${trim.heightMM}`;
     if (!page) { el.classList.add('bs-none'); return el; }
+    // Issue #170: in the proof, the page as Blurb's paper prints it, in place
+    // of the plates and note lines.
+    const proofed = proofOn && number !== null ? proof?.get(number) : undefined;
+    if (proofed) {
+      el.dataset.n = String(number);
+      const img = document.createElement('img');
+      img.className = 'bs-proof-img';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.alt = '';
+      img.src = proofed.src;
+      el.append(img);
+    }
     if (page.kind === 'opener') {
       el.classList.add('bs-opener');
       el.style.background = page.colour;
-      const t = document.createElement('span');
-      t.textContent = page.name;
-      t.style.color = inks.get(page.chapterKey) || '#0a0a0a';
-      el.append(t);
+      if (!proofed) {
+        const t = document.createElement('span');
+        t.textContent = page.name;
+        t.style.color = inks.get(page.chapterKey) || '#0a0a0a';
+        el.append(t);
+      }
     } else if (page.kind === 'colophon') {
       el.classList.add('bs-blank', 'bs-colophon');
-      const t = document.createElement('span');
-      t.textContent = 'Colophon';
-      el.append(t);
+      if (!proofed) {
+        const t = document.createElement('span');
+        t.textContent = 'Colophon';
+        el.append(t);
+      }
       el.title = 'Cameras, lenses, dates and places, from the photographs';
     } else if (page.kind === 'blank') {
       el.classList.add('bs-blank');
@@ -1147,7 +1252,7 @@ const accent = manifest.chapters[0]
       btn.dataset.first = first;
       btn.setAttribute('aria-pressed', String(first === selected));
       btn.setAttribute('aria-label', `Page ${number}: ${page.photos.map((p) => names.get(p.id)).join(' and ')}`);
-      if (page.note) btn.classList.add('bs-fallback');
+      if (page.note && !proofed) btn.classList.add('bs-fallback');
       const soft = flagsOn(page);
       if (soft.length) {
         // A quiet mark; the reason is in the page controls once tapped.
@@ -1157,7 +1262,7 @@ const accent = manifest.chapters[0]
         btn.append(mark);
         btn.setAttribute('aria-label', `${btn.getAttribute('aria-label')}, may print soft`);
       }
-      for (const pl of placements(page, trim)) {
+      for (const pl of proofed ? [] : placements(page, trim, number !== null ? sideOf(number) : undefined)) {
         const img = document.createElement('img');
         img.src = thumbs.get(pl.id) || '';
         img.alt = '';
@@ -1167,6 +1272,28 @@ const accent = manifest.chapters[0]
         img.style.height = pct(pl.box.h, trim.heightMM);
         el.append(img);
       }
+      for (const cap of proofed ? [] : captionPlacements(page, trim, notesOf)) {
+        cap.lines.forEach((line, i) => {
+          const bar = document.createElement('span');
+          bar.className = 'bs-cap';
+          bar.setAttribute('aria-hidden', 'true');
+          bar.style.left = pct(cap.x, trim.widthMM);
+          bar.style.top = pct(cap.y + i * cap.lead - cap.size * 0.62, trim.heightMM);
+          bar.style.width = pct(Math.min(cap.w, line.length * cap.size * CAPTION_CHAR_EM), trim.widthMM);
+          bar.style.height = pct(cap.size * 0.5, trim.heightMM);
+          el.append(bar);
+        });
+      }
+    }
+    if (proofed?.marks.length) {
+      // The soft pages' quiet badge, the reason's first word; the whole reason
+      // is in the page controls once tapped.
+      const mark = document.createElement('span');
+      mark.className = 'bs-mark';
+      mark.textContent = proofed.marks[0].reason.split(' ')[0];
+      el.append(mark);
+      if (page.kind === 'photo') el.setAttribute('aria-label', `${el.getAttribute('aria-label')}${proofed.marks.map((m) => `, ${m.reason}`).join('')}`);
+      else el.title = proofed.marks.map((m) => m.reason).join(' · ');
     }
     if (number !== null) {
       const n = document.createElement('span');
@@ -1317,6 +1444,12 @@ const accent = manifest.chapters[0]
     for (const r of ctl.querySelectorAll<HTMLInputElement>('input[name="book-treatment"]')) r.checked = r.value === t;
     blankBtn.setAttribute('aria-pressed', String(state.blankBefore.has(selected)));
     ctlNote.textContent = page.note ?? '';
+    // Issue #170: what the proof found on this page.
+    const marks = proofOn ? proof?.get(current.indexOf(page) + 1)?.marks ?? [] : [];
+    if (proofNote) {
+      proofNote.hidden = marks.length === 0;
+      proofNote.textContent = marks.map((m) => m.reason).join(' · ');
+    }
     const soft = flagsOn(page)[0];
     ppiBox.hidden = !soft;
     if (soft) {
@@ -1382,6 +1515,14 @@ const accent = manifest.chapters[0]
     const b = (e.target as Element).closest<HTMLElement>('[data-soft-page]');
     if (!b) return;
     const page = current[Number(b.dataset.softPage)];
+    // A page the proof marked (#170): show it in the proof.
+    if (b.dataset.proofMark && proof && page) {
+      if (page.kind === 'photo') selected = page.photos[0].id;
+      setPrintOpen(false);
+      showProof(false);
+      spreadList.querySelector<HTMLElement>(`[data-n="${Number(b.dataset.softPage) + 1}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
+    }
     if (!page || page.kind !== 'photo') return;
     selected = page.photos[0].id;
     (document.querySelector('[data-bookview="spreads"]') as HTMLElement | null)?.click();
@@ -1405,11 +1546,55 @@ const accent = manifest.chapters[0]
     for (const x of document.querySelectorAll('[data-bookview]')) x.setAttribute('aria-pressed', String(x === b));
     spreadsEl.hidden = !spreadsOn;
     if (list) list.hidden = spreadsOn;
+    if (!spreadsOn) setProofOn(false);
     render();
   });
-  // A reorder, exclusion or move in the list view.
-  window.addEventListener('book:changed', () => { if (!spreadsEl.hidden) render(); else updateCheck(); });
+  // A reorder, exclusion or move in the list view. A proof is of the book as
+  // it was, so it goes (#170).
+  window.addEventListener('book:changed', () => {
+    bookEpoch++;
+    proof = null;
+    setProofOn(false);
+    if (!spreadsEl.hidden) render(); else updateCheck();
+  });
   updateCheck();
+
+  // --- Proof view (#170) ----------------------------------------------------
+  function setProofOn(on: boolean) {
+    proofOn = on && !!proof;
+    if (proofBar) proofBar.hidden = !proofOn;
+  }
+  // The swap: at most a 200 ms fade, none with Reduce Motion.
+  function fadeSpreads() {
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) spreadList.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+  }
+  function showProof(focus: boolean) {
+    if (!proof) return;
+    setProofOn(true);
+    const toSpreads = document.querySelector<HTMLElement>('[data-bookview="spreads"]');
+    if (spreadsEl.hidden && toSpreads) toSpreads.click();
+    else render();
+    fadeSpreads();
+    if (focus) proofClose?.focus();
+  }
+  function closeProof() {
+    if (!proofOn) return;
+    setProofOn(false);
+    render();
+    fadeSpreads();
+    printOpen?.focus();
+  }
+  proofClose?.addEventListener('click', closeProof);
+  // Escape closes it, once nothing on top (the Print panel, the palette, the
+  // note editor) is what Escape is for. Capture, so the panel's own Escape
+  // hasn't closed the panel yet.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !proofOn) return;
+    if (printPop && !printPop.hidden) return;
+    if (document.querySelector('dialog[open], [data-modal]:not([hidden])')) return;
+    if (document.getElementById('book-noteedit')?.hidden === false) return;
+    closeProof();
+  }, true);
 
   // --- Print panel --------------------------------------------------------
   const printOpen = document.getElementById('book-print-open') as HTMLButtonElement | null;
@@ -1447,14 +1632,16 @@ const accent = manifest.chapters[0]
   }
 
   // --- Print PDF --------------------------------------------------------
+  // A Blurb file is PDF/X-3 on Blurb's profile; without the profile (offline
+  // the first time) it is a plain PDF, and says so (#170).
+  const noPdfxNote = (pdfx: unknown) => (pdfx === 'no-profile' ? [' Not PDF/X: Blurb’s profile didn’t download.'] : []);
   const pdfBtn = document.getElementById('book-pdf') as HTMLButtonElement | null;
   const pdfStatus = document.getElementById('book-pdf-status');
   const bleed = document.getElementById('book-bleed') as HTMLInputElement | null;
   pdfBtn?.addEventListener('click', async () => {
-    if (!pdfStatus) return;
-    pdfBtn.disabled = true;
-    const label = pdfBtn.textContent;
-    pdfBtn.textContent = 'Building…';
+    if (!pdfStatus || isBusy(pdfBtn)) return;
+    // The ring is in the button; the count beside it, where it is read aloud.
+    setBusy(pdfBtn, true);
     pdfStatus.textContent = '';
     try {
       // The PDF is built from what's saved, so save first, and build only once
@@ -1464,11 +1651,13 @@ const accent = manifest.chapters[0]
         new Promise<boolean>((r) => setTimeout(() => r(false), 5000)),
       ]);
       if (!saved) return;
+      const builtFor = state.trim;
       const res = await fetch(`/api/book/pdf?trim=${state.trim}&bleed=${bleed?.checked ? '1' : '0'}`, { method: 'POST' });
       if (!res.ok || !res.body) throw new Error('The server could not build it.');
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let buf = '';
       let href = '';
+      let pdfx: unknown = null;
       for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
@@ -1477,10 +1666,11 @@ const accent = manifest.chapters[0]
         while ((nl = buf.indexOf('\n')) >= 0) {
           const msg = JSON.parse(buf.slice(0, nl));
           buf = buf.slice(nl + 1);
-          if (msg.type === 'progress') pdfBtn.textContent = `Building… ${msg.done} of ${msg.total}`;
+          if (msg.type === 'progress') pdfStatus.textContent = `${msg.done} of ${msg.total}`;
           if (msg.type === 'done') {
             if (!msg.ok) throw new Error(msg.error || 'Build failed.');
             href = msg.href;
+            pdfx = msg.pdfx;
           }
         }
       }
@@ -1489,28 +1679,78 @@ const accent = manifest.chapters[0]
       a.href = href;
       a.textContent = 'Download';
       a.className = 'book-share-link';
-      pdfStatus.replaceChildren(a);
+      pdfStatus.replaceChildren(a, ...noPdfxNote(pdfx));
+      window.dispatchEvent(new CustomEvent('book:pdfx', { detail: { kind: 'pages', trim: builtFor, pdfx } }));
       a.click();
     } catch (err) {
       pdfStatus.textContent = err instanceof Error ? err.message : String(err);
     } finally {
-      pdfBtn.disabled = false;
-      pdfBtn.textContent = label;
+      setBusy(pdfBtn, false);
+    }
+  });
+
+  // --- Proof (#170) ---------------------------------------------------------
+  // Every page through Blurb's paper profile on the Mac, then the proof view.
+  // Saves first, as Make PDF does; the page stays usable while it counts.
+  proofBtn?.addEventListener('click', async () => {
+    if (!pdfStatus) return;
+    proofBtn.disabled = true;
+    const label = proofBtn.textContent;
+    proofBtn.textContent = 'Proofing…';
+    pdfStatus.textContent = '';
+    try {
+      const saved = await Promise.race([
+        w.bookSaveSettled ? w.bookSaveSettled() : Promise.resolve(true),
+        new Promise<boolean>((r) => setTimeout(() => r(false), 5000)),
+      ]);
+      if (!saved) return;
+      const epoch = bookEpoch;
+      const res = await fetch(`/api/book/proof?trim=${state.trim}`, { method: 'POST' });
+      if (!res.ok || !res.body) throw new Error('The server could not proof it.');
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buf = '';
+      let got: { n: number; src: string; marks: ProofMark[] }[] | null = null;
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += value;
+        let nl;
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const msg = JSON.parse(buf.slice(0, nl));
+          buf = buf.slice(nl + 1);
+          if (msg.type === 'progress') proofBtn.textContent = `Proofing… ${msg.done} of ${msg.total}`;
+          if (msg.type === 'done') {
+            if (!msg.ok) throw new Error(msg.error || 'Proof failed.');
+            got = msg.pages;
+          }
+        }
+      }
+      if (!got) throw new Error('Proof stopped early.');
+      if (epoch !== bookEpoch) throw new Error('The book changed. Proof again.');
+      proof = new Map(got.map((p) => [p.n, { src: p.src, marks: p.marks }]));
+      // Focus goes to the proof only if it was on the panel (or nowhere).
+      const focus = document.activeElement === document.body || !!printPop?.contains(document.activeElement);
+      setPrintOpen(false);
+      showProof(focus);
+    } catch (err) {
+      pdfStatus.textContent = err instanceof Error ? err.message : String(err);
+    } finally {
+      proofBtn.disabled = false;
+      proofBtn.textContent = label;
     }
   });
 </script>
 
 <script>
   // The cover spread (issue #140): one page, so a plain request.
+  import { setBusy } from '../lib/ui/busy';
   const coverBtn = document.getElementById('book-cover') as HTMLButtonElement | null;
   coverBtn?.addEventListener('click', async () => {
     const status = document.getElementById('book-pdf-status');
     const trim = (document.getElementById('book-trim') as HTMLSelectElement | null)?.value ?? '';
     const bleed = (document.getElementById('book-bleed') as HTMLInputElement | null)?.checked ? '1' : '0';
     const spine = (document.getElementById('book-spine') as HTMLInputElement | null)?.value ?? '';
-    coverBtn.disabled = true;
-    const label = coverBtn.textContent;
-    coverBtn.textContent = 'Building…';
+    setBusy(coverBtn, true);
     try {
       const data = await fetch(`/api/book/pdf?cover=1&trim=${encodeURIComponent(trim)}&bleed=${bleed}&spine=${encodeURIComponent(spine)}`, { method: 'POST' }).then((r) => r.json());
       if (!data.ok) throw new Error(data.error || 'The cover could not be built.');
@@ -1518,13 +1758,13 @@ const accent = manifest.chapters[0]
       a.href = data.href;
       a.textContent = 'Download cover';
       a.className = 'book-share-link';
-      status?.replaceChildren(a);
+      status?.replaceChildren(a, ...(data.pdfx === 'no-profile' ? [' Not PDF/X: Blurb’s profile didn’t download.'] : []));
+      window.dispatchEvent(new CustomEvent('book:pdfx', { detail: { kind: 'cover', trim, pdfx: data.pdfx } }));
       a.click();
     } catch (err) {
       if (status) status.textContent = err instanceof Error ? err.message : String(err);
     } finally {
-      coverBtn.disabled = false;
-      coverBtn.textContent = label;
+      setBusy(coverBtn, false);
     }
   });
 </script>
@@ -1532,13 +1772,12 @@ const accent = manifest.chapters[0]
 <script>
   // Sequence on the floor (issue #147): work prints out, the floor's order in.
   import { applyOrder } from '../lib/floor/detect';
+  import { setBusy } from '../lib/ui/busy';
 
   const status = () => document.getElementById('book-pdf-status');
   document.getElementById('book-workprints')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget as HTMLButtonElement;
-    btn.disabled = true;
-    const label = btn.textContent;
-    btn.textContent = 'Building…';
+    setBusy(btn, true);
     try {
       const d = await fetch('/api/book/floor?make=1', { method: 'POST' }).then((r) => r.json());
       if (!d.ok) throw new Error(d.error);
@@ -1552,8 +1791,7 @@ const accent = manifest.chapters[0]
       const s = status();
       if (s) s.textContent = err instanceof Error ? err.message : 'The work prints couldn’t be made.';
     } finally {
-      btn.disabled = false;
-      btn.textContent = label;
+      setBusy(btn, false);
     }
   });
 
@@ -1754,17 +1992,38 @@ const accent = manifest.chapters[0]
   button.bs-page { cursor: pointer; }
   .bs-page.bs-none { background: transparent; box-shadow: none; }
   .bs-page img { position: absolute; object-fit: cover; display: block; }
+  /* A note's lines, as the print sets them under the plate (#117). */
+  .bs-cap { position: absolute; background: #c9c4bb; border-radius: 1px; }
   .bs-page[aria-pressed='true'] { outline: 2px solid var(--mark); outline-offset: 2px; z-index: 1; }
   .bs-page:focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; z-index: 1; }
   .bs-opener { display: grid; place-items: center; }
   .bs-opener > span:not(.bs-num) { font-family: var(--font-display); font-style: italic; font-size: clamp(0.8rem, 2vw, 1.1rem); }
   .bs-fallback::after { content: ''; position: absolute; left: 10%; right: 10%; bottom: 4%; border-bottom: 1.5px dotted #0a0a0a; opacity: 0.6; }
   .bs-num { position: absolute; bottom: 2%; font-family: var(--font-data); font-size: 9px; color: #0a0a0a; opacity: 0.55; }
-  /* Issue #140: quiet, in the page's top corner; the reason is in the controls. */
-  .bs-soft {
+  /* Issue #140: quiet, in the page's top corner; the reason is in the controls.
+     #170's proof marks wear the same badge, under a soft one. */
+  .bs-soft, .bs-mark {
     position: absolute; top: 4%; right: 4%; padding: 1px 5px; border-radius: 999px;
     font-family: var(--font-data); font-size: 9px; line-height: 1.5; color: #fff; background: rgb(150 70 20 / 0.82);
   }
+  .bs-soft + .bs-mark { top: calc(4% + 17px); }
+  /* Issue #170: the proof view. The proofed page fills the page box. */
+  .bs-page .bs-proof-img { left: 0; top: 0; width: 100%; height: 100%; }
+  .book-proofbar {
+    display: flex; align-items: center; gap: var(--sp-1); width: max-content; min-height: 28px; margin: 0 0 var(--sp-4);
+    padding: 0 2px 0 var(--sp-3); border-radius: var(--r-pill); background: var(--fill);
+    font: 600 var(--t-footnote) var(--font-ui); color: var(--fg);
+  }
+  .book-proofbar[hidden] { display: none; }
+  .book-proofbar button {
+    appearance: none; border: 0; cursor: pointer; position: relative; width: 24px; height: 24px; padding: 0; border-radius: 50%;
+    background: none; color: var(--secondary); font: inherit; font-size: 1rem; line-height: 1;
+  }
+  .book-proofbar button::after { content: ''; position: absolute; inset: -6px; }
+  .book-proofbar button:hover { background: var(--fill-hover); color: var(--fg); }
+  .book-proofbar button:focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; }
+  .book-upload { display: flex; align-items: center; min-height: 2.25rem; justify-self: start; }
+  .book-upload[hidden] { display: none; }
   .bs-colophon > span:not(.bs-num) { font-family: var(--font-display); font-style: italic; font-size: 0.75rem; color: #6b665e; position: absolute; left: 12%; bottom: 14%; }
   .book-ppi { display: inline-flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; font-size: var(--t-caption); color: #e0a060; }
   .book-ppi[hidden] { display: none; }

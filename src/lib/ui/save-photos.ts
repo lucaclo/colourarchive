@@ -8,6 +8,7 @@
 
 import { isIOS } from '../install';
 import { showSaveNote } from './album-api';
+import { isBusy, setBusy } from './busy';
 
 interface SaveOptions {
   btn: HTMLButtonElement;
@@ -49,6 +50,7 @@ function download(file: File, name = file.name) {
 
 export function startSave(o: SaveOptions) {
   const { btn } = o;
+  btn.dataset.once = '';
   const label = btn.querySelector<HTMLElement>('.btn-label') ?? btn;
   const said = label.textContent ?? '';
   let ready: { key: string; files: File[] } | null = null;
@@ -82,12 +84,12 @@ export function startSave(o: SaveOptions) {
 
   btn.addEventListener('click', async () => {
     const ids = o.photos();
-    if (!ids.length || btn.getAttribute('aria-busy') === 'true') return;
+    if (!ids.length || isBusy(btn)) return;
     const key = ids.join();
     if (ready && ready.key !== key) reset();
     const sharing = isIOS(navigator.userAgent, navigator.maxTouchPoints) && typeof navigator.canShare === 'function';
     btn.style.minWidth = `${btn.offsetWidth}px`;
-    btn.setAttribute('aria-busy', 'true');
+    setBusy(btn, true);
     try {
       if (!sharing) {
         const file = await fetched(ids);
@@ -111,7 +113,7 @@ export function startSave(o: SaveOptions) {
       reset();
       showSaveNote('', 'Couldn’t save');
     } finally {
-      btn.removeAttribute('aria-busy');
+      setBusy(btn, false);
       if (!ready) btn.style.minWidth = '';
     }
   });

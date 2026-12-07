@@ -72,3 +72,34 @@ test('unknown words all reach the picture search, as typed', () => {
     assert.deepEqual(ask(q), [null, q], q);
   }
 });
+
+test('each fact read comes back as a piece, with the query without it', () => {
+  const pieces = (q: string) => readFacts(q, P).pieces.map((p) => [p.label, p.without]);
+  assert.deepEqual(pieces('2025 film sea'), [['2025', 'film sea'], ['Film', '2025 sea']]);
+  assert.deepEqual(pieces('august'), [['August', '']]);
+  assert.deepEqual(pieces('aug 2025'), [['August', '2025'], ['2025', 'aug']]);
+  assert.deepEqual(pieces('sony'), [['Sony', '']]);
+  assert.deepEqual(pieces('Sony a7C'), [['Sony a7C', '']]);
+  assert.deepEqual(pieces('SONY ILCE-7CM2'), [['SONY ILCE-7CM2', '']]);
+  assert.deepEqual(pieces('28 mm'), [['28mm', '']]);
+  assert.deepEqual(pieces('deep yellow street'), [['Deep Yellow', 'street'], ['Street', 'deep yellow']]);
+  assert.deepEqual(pieces('a boat on film, in August'), [['Film', 'a boat in August'], ['August', 'a boat on film']]);
+  assert.deepEqual(pieces('photos from 2025'), [['2025', '']]);
+  assert.deepEqual(pieces('2025 pictures of the sea'), [['2025', 'the sea']]);
+  assert.deepEqual(pieces('boats in May'), [['May', 'boats']]);
+  assert.deepEqual(pieces('temple'), []);
+});
+
+test('a camera, a lens, a month and a chapter as the Details write them are each one fact', () => {
+  for (const [q, ids] of [['SONY ILCE-7CM2', 'ae'], ['FE 35mm F2.8 ZA', 'a'], ['E PZ 16-50mm F3.5-5.6 OSS', 'b'], ['RICOH IMAGING COMPANY, LTD. RICOH GR IIIx', 'c'], ['GR LENS 26mm F2.8', 'c'], ['Leica Mini Zoom', 'd'], ['August 2025', 'e'], ['Deep Yellow', 'b'], ['Blue', 'ad']]) {
+    const f = readFacts(q, P);
+    assert.deepEqual([f.ids?.join(''), f.rest], [ids, ''], q);
+  }
+});
+
+test('small words after a fact go with it: "portrait of a dog" looks like "dog"', () => {
+  const photos = [{ id: 'p', genre: 'portrait' }] as unknown as FactPhoto[];
+  const r = readFacts('portrait of a dog', photos);
+  assert.equal(r.rest, 'dog');
+  assert.equal(r.pieces[0].without, 'a dog');
+});

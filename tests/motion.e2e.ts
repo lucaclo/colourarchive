@@ -116,7 +116,9 @@ test('Add & remove: a clip opens the maker; a stroke and Add make a moving photo
   const reply = o.page.waitForResponse((r) => r.url().endsWith('/api/motion/make'), { timeout: 180_000 });
   await add.click();
   await o.page.waitForSelector(`${DIALOG} .btn-primary[aria-busy="true"]`, { timeout: 5_000 });
-  assert.equal((await add.textContent())?.trim(), 'Making');
+  // Busy while it makes, never disabled: Add keeps its word and its focus (round 18, Q6).
+  assert.equal(await add.isDisabled(), false, 'busy, not disabled');
+  assert.equal((await add.textContent())?.trim(), 'Add');
   const body = await (await reply).json();
   assert.equal(body.ok, true, `made: ${JSON.stringify(body)}`);
   const [row] = body.results;

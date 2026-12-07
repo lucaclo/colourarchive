@@ -218,6 +218,7 @@ const credited = favourites.length ? [] : people
 
 <script>
   import { canFetch, creditLabel, linkLabel, type ProfileLink, type WorkItem } from '../lib/photographers/kinds';
+  import { setBusy } from '../lib/ui/busy';
 
   interface Person { id: string; name: string; favourite: boolean; links: ProfileLink[]; seenAt?: string }
   interface Item extends WorkItem { mark: 'pinned' | 'passed' | null; isNew: boolean }
@@ -586,10 +587,13 @@ const credited = favourites.length ? [] : people
     list.onclick = async (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-find]');
       if (!btn || !current) return;
-      btn.disabled = true;
-      const res = await act('link', { id: current.id, link: r.options[Number(btn.dataset.find)].link });
-      if (res.ok && res.photographer) { dirty = true; current = res.photographer; renderHead(current); sec.hidden = true; await loadWork(current.id, true); }
-      else btn.disabled = false;
+      setBusy(btn, true);
+      try {
+        const res = await act('link', { id: current.id, link: r.options[Number(btn.dataset.find)].link });
+        if (res.ok && res.photographer) { dirty = true; current = res.photographer; renderHead(current); sec.hidden = true; await loadWork(current.id, true); }
+      } finally {
+        setBusy(btn, false);
+      }
     };
   }
 
@@ -988,10 +992,14 @@ const credited = favourites.length ? [] : people
     if (!s) return;
     const card = t.closest('.ph-sugcard');
     if (fav) {
-      fav.disabled = true;
-      const r = await act('add', { link: s.link, name: s.name, favourite: true });
-      if (r.ok) { dirty = true; fav.textContent = '★ Favourite'; card?.classList.add('done'); void act('dismiss', { key: s.key }); }
-      else fav.disabled = false;
+      setBusy(fav, true);
+      try {
+        const r = await act('add', { link: s.link, name: s.name, favourite: true });
+        // Added stays added: the button ends disabled.
+        if (r.ok) { dirty = true; fav.textContent = '★ Favourite'; fav.disabled = true; card?.classList.add('done'); void act('dismiss', { key: s.key }); }
+      } finally {
+        setBusy(fav, false);
+      }
     } else {
       card?.remove();
       suggestions = suggestions.filter((x) => x.key !== key);

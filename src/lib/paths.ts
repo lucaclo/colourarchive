@@ -58,10 +58,15 @@ export const GPS_PATH = kept('photos.gps.json');
 // git-ignored like them; the places themselves are only ever published in the
 // built site's /scout-shared.json, for the photos named here.
 export const SHARED_PATH = kept('photos.shared.json');
+/** When each photo was last opened in the viewer, for Not seen lately (lib/resurface.ts). Never published. */
+export const SEEN_PATH = kept('photos.seen.json');
 // Place suggestions turned down with "Not here", so they aren't offered again.
 export const PLACE_DISMISSED_PATH = kept('photos.places-dismissed.json');
 // Every sky reading Scout gave for a kept spot, to check later (issue #143).
 export const SKY_READINGS_PATH = kept('photos.sky-readings.json');
+// Each kept spot's next three days of sunrise and sunset readings, for the
+// kept list's next good light (issue #173, next-light.ts). Private: places.
+export const NEXT_LIGHT_PATH = kept('scout.next-light.json');
 // Film roll names given by hand (issue #146). Private: a roll is often named
 // for where it was shot.
 export const ROLLS_PATH = kept('photos.rolls.json');

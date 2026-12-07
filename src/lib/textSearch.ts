@@ -53,6 +53,16 @@ export const MIN_LIFT = 0.014;
 /** Within a query, keep what lifts at least half as far as the best. */
 export const LIFT_SHARE = 0.5;
 
+// A match can clear MIN_LIFT and still not be what was asked. Best lifts on
+// the 110-photo test archive (round 18), checked by eye: "a horse" 0.015 (a
+// sailing boat), "shadow" 0.019 (a wave), "people" and "bicycle" 0.019 (there,
+// but small in the frame), "flowers" 0.020 (a garden); "car" 0.023, "tree"
+// 0.026, "night" 0.031 and everything above were what was asked. So when even
+// the best lifts less than this, the answer is shown as the closest there is.
+/** Below this lift a match is only the closest, not a hit. */
+export const CLOSEST_BELOW = 0.021;
+export const isWeak = (lift: number): boolean => lift < CLOSEST_BELOW;
+
 export interface LiftRow {
   photo: Photo;
   /** Similarity to the query prompt minus similarity to the baseline. */

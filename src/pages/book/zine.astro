@@ -52,7 +52,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
         </div>
         <button type="button" class="zn-btn" id="zn-colours" data-cmdk="Colours" data-cmdk-keywords="palette, wada">Colours</button>
         <button type="button" class="zn-btn" id="zn-preview" data-cmdk="Preview" data-cmdk-keywords="fold">Preview</button>
-        <button type="button" class="zn-btn zn-primary" id="zn-download" data-cmdk="Download PDF" data-cmdk-keywords="print, export">Download PDF</button>
+        <button type="button" class="zn-btn zn-primary" id="zn-download" data-once data-cmdk="Download PDF" data-cmdk-keywords="print, export">Download PDF</button>
       </div>
     </header>
 
@@ -70,7 +70,8 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     <footer class="zn-foot">
       <button type="button" class="zn-textbtn" id="zn-fold">How to fold</button>
       <button type="button" class="zn-textbtn" id="zn-frombook">Fill from book</button>
-      <button type="button" class="zn-textbtn" id="zn-jpg">JPG</button>
+      <button type="button" class="zn-textbtn" id="zn-jpg" data-once>JPG</button>
+      <button type="button" class="zn-textbtn" id="zn-edges" aria-haspopup="dialog">Printer edges</button>
       <button type="button" class="zn-textbtn zn-quiet" id="zn-reset">Start over</button>
     </footer>
   </main>
@@ -85,6 +86,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
       </label>
       <button type="button" class="zn-close" data-close aria-label="Close">×</button>
     </header>
+    <div class="zn-pickgrid zn-pickpair" id="zn-pickpair" hidden></div>
     <div class="zn-pickgrid" id="zn-pickgrid"></div>
   </dialog>
 
@@ -144,6 +146,24 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
         ))}
       </ol>
       <p class="zn-foldtip" id="zn-foldtip">Print at 100%, one side.</p>
+    </div>
+  </dialog>
+
+  <!-- What the printer can't reach (B2): read off the test sheet once; the pages keep clear of it. -->
+  <dialog class="zn-dialog zn-edgesdlg" id="zn-edgesdlg" aria-labelledby="zn-edges-title">
+    <header class="zn-dhead">
+      <h2 id="zn-edges-title">Printer edges</h2>
+      <button type="button" class="zn-close" data-close aria-label="Close">×</button>
+    </header>
+    <div class="zn-edgesbody">
+      <button type="button" class="zn-btn" id="zn-testsheet" data-once>Test sheet</button>
+      <fieldset class="zn-edgegrid">
+        <legend>Cut off, mm</legend>
+        <label class="e-t">Top <input type="number" inputmode="decimal" min="0" max="15" step="0.5" data-edge="t" /></label>
+        <label class="e-l">Left <input type="number" inputmode="decimal" min="0" max="15" step="0.5" data-edge="l" /></label>
+        <label class="e-r">Right <input type="number" inputmode="decimal" min="0" max="15" step="0.5" data-edge="r" /></label>
+        <label class="e-b">Bottom <input type="number" inputmode="decimal" min="0" max="15" step="0.5" data-edge="b" /></label>
+      </fieldset>
     </div>
   </dialog>
 
@@ -451,6 +471,8 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   }
   .zn-pickgrid :global(button:hover) { opacity: 0.85; }
   .zn-pickgrid :global(img) { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .zn-pickpair { padding-bottom: 0.2rem; }
+  .zn-pickpair[hidden] { display: none; }
 
   .zn-viewer { max-width: none; max-height: none; width: 100vw; height: 100dvh; border: 0; background: #0b0a09; }
   .zn-viewer .zn-dhead { background: transparent; border-bottom: 0; }
@@ -561,6 +583,19 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   }
 
   .zn-confirm { max-width: 24rem; padding: 1.2rem; }
+  .zn-edgesdlg { max-width: 22rem; }
+  .zn-edgesbody { padding: 1rem; display: grid; gap: 1rem; justify-items: center; }
+  .zn-edgegrid {
+    border: 0; margin: 0; padding: 0; display: grid; gap: 0.6rem 1rem;
+    grid-template-columns: auto auto auto; grid-template-areas: '. t .' 'l . r' '. b .'; justify-items: center;
+  }
+  .zn-edgegrid legend { font-size: var(--t-footnote); color: var(--secondary); margin-bottom: 0.6rem; text-align: center; width: 100%; }
+  .zn-edgegrid label { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; font-size: var(--t-footnote); color: var(--secondary); }
+  .zn-edgegrid .e-t { grid-area: t; } .zn-edgegrid .e-b { grid-area: b; } .zn-edgegrid .e-l { grid-area: l; } .zn-edgegrid .e-r { grid-area: r; }
+  .zn-edgegrid input {
+    inline-size: 4.5rem; min-block-size: var(--hit, 36px); padding: 0 0.5rem; font: inherit; font-size: 16px;
+    color: var(--fg); background: var(--surface-2); border: 1px solid var(--separator); border-radius: 8px;
+  }
   .zn-confirm h2 { margin: 0 0 0.4rem; font-family: var(--font-display); font-style: italic; font-weight: 500; font-size: 1.3rem; }
   .zn-confirm p { margin: 0 0 1.1rem; color: var(--secondary); font-size: var(--t-body); line-height: 1.5; }
   .zn-confirm-row { display: flex; justify-content: flex-end; gap: 0.6rem; }
@@ -629,19 +664,21 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
 
 <script>
   import {
-    PAPER, COVER_PANEL, BACK_PANEL, pageAspect, sheetPixels, sheetPoints, slidesFor, spreadsFor, readingOrder, pageNumber, canMerge, sheetsFor,
+    PAPER, COVER_PANEL, BACK_PANEL, cleanEdges, type Edges, pageAspect, sheetPixels, sheetPoints, slidesFor, spreadsFor, readingOrder, pageNumber, canMerge, sheetsFor,
     type PaperId, type Slide, type Spread, type ZineFormat,
   } from '../../lib/zine/imposition';
   import {
     freshDoc, reviveDoc, swapPages, moveSpread, mergeSpread, splitSpread, setFit, setFormat, applyCombination, photosInDoc, isEmpty, FONTS, INKS, TONES,
     type ZineDoc, type PhotoRef, type PageDoc, type CoverDoc, type MergeDoc, type TextStyle, type FrameStyle, type Fit,
   } from '../../lib/zine/doc';
-  import { drawPage, drawSpread, drawSheet, drawGutter, coverGeometry, photoBox, type RenderOpts } from '../../lib/zine/render';
+  import { drawPage, drawSpread, drawSheet, drawGutter, drawTestSheet, coverGeometry, photoBox, type RenderOpts } from '../../lib/zine/render';
   import { jpegsToPdf } from '../../lib/zine/pdf';
+  import { pairsFor } from '../../lib/zine/pair';
   import {
     isHex, hexToRgb, rgbToHex, hsvToRgb, rgbToHsv, nearestWada, readCover, RULE_LABEL, type CoverReading, combination, combinationsWith, dominantColours, rankCombinations, type Swatch,
   } from '../../lib/zine/colour';
   import { WADA_COLOURS, WADA_COMBINATIONS } from '../../lib/zine/wada';
+  import { setBusy } from '../../lib/ui/busy';
 
   interface ArchivePhoto { id: string; w: number; h: number; small: string; thumb: string; full: string }
   const data = JSON.parse(document.getElementById('zn-data')!.textContent || '{}') as {
@@ -1395,9 +1432,51 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
         : '<p>Nothing in the book yet. Use a photo from this device instead.</p>';
     }
     picker.showModal();
+    void showPairs(where);
   }
   const archiveById = new Map(data.chapters.flatMap((c) => c.photos).map((p) => [p.id, p] as const));
-  $('zn-pickgrid').addEventListener('click', (e) => {
+
+  // Give it company (B3, lib/zine/pair.ts): filling one page of a spread, the
+  // photos that go with the facing page come first. Arrives after the picker
+  // opens and never moves anything already under a finger: it fills the empty
+  // space above the book.
+  async function showPairs(where: string) {
+    const box = $('zn-pickpair');
+    box.hidden = true;
+    box.replaceChildren();
+    const [kind, key] = where.split('.');
+    const n = Number(key);
+    if (kind !== 'page' || n === COVER_PANEL || n === BACK_PANEL) return;
+    const sp = spreadsFor(doc.format).find((x) => x.left === n || x.right === n);
+    if (!sp || doc.merged[sp.id]?.on) return;
+    const facing = doc.pages[sp.left === n ? sp.right : sp.left]?.photo;
+    if (!facing || facing.kind !== 'archive') return;
+    const res = await fetch(`/api/similar?ref=${encodeURIComponent(facing.id)}`).then((r) => r.json()).catch(() => null);
+    if (pickFor !== where || !picker.open || !res?.ok || !res.ready) return;
+    const used = new Set(allRefs(doc).flatMap((r) => (r?.kind === 'archive' ? [r.id] : [])));
+    const { close, opposite } = pairsFor(res.matches as { id: string; comp: number; col: number }[], (id) => archiveById.has(id) && !used.has(id));
+    if (!close.length && !opposite) return;
+    const btn = (id: string, label: string) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.photo = id;
+      b.setAttribute('aria-label', label);
+      b.append(Object.assign(document.createElement('img'), { src: archiveById.get(id)!.small, alt: '', decoding: 'async' }));
+      return b;
+    };
+    const row = document.createElement('div');
+    row.className = 'zn-pickrow';
+    row.append(...close.map((r) => btn(r.id, 'Use this photo: close to the facing page')));
+    if (opposite) {
+      const b = btn(opposite.id, 'Use this photo: the facing page’s shape, in another colour');
+      b.classList.add('zn-opposite');
+      row.append(b);
+    }
+    box.append(Object.assign(document.createElement('h3'), { textContent: 'With the facing page' }), row);
+    box.hidden = false;
+  }
+
+  picker.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-photo]');
     const p = b && archiveById.get(b.dataset.photo!);
     if (!p) return;
@@ -1563,7 +1642,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     const sheets = sheetsFor(doc.format);
     viewSheet = Math.min(viewSheet, sheets - 1);
     const opts = { ...screenOpts(false), untitled: true };
-    if (sheet) drawSheet(ctx, doc, w, h, opts, true, viewSheet);
+    if (sheet) drawSheet(ctx, doc, w, h, opts, true, viewSheet, edges);
     else drawSlide(ctx, slides()[viewAt], w, h, opts, false);
     const which = sheets > 1 ? `${viewSheet === 0 ? 'Outside' : 'Inside'} sheet, ` : '';
     $('zn-viewlabel').textContent = sheet ? `${which}${PAPER[doc.paper].label}, as it prints` : slides()[viewAt].label;
@@ -2104,7 +2183,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
       const c = document.createElement('canvas');
       c.width = w;
       c.height = h;
-      drawSheet(c.getContext('2d')!, doc, w, h, { image: (r) => loaded.get(r.full) ?? null, hints: false }, false, sheet);
+      drawSheet(c.getContext('2d')!, doc, w, h, { image: (r) => loaded.get(r.full) ?? null, hints: false }, false, sheet, edges);
       const jpeg = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.92));
       c.width = c.height = 0;
       if (!jpeg) throw new Error('this browser couldn’t make the image');
@@ -2128,9 +2207,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   }
 
   async function download(kind: 'pdf' | 'jpg', btn: HTMLButtonElement) {
-    const label = btn.textContent;
-    btn.disabled = true;
-    btn.textContent = 'Making it…';
+    setBusy(btn, true);
     try {
       const sheets = await renderPrint();
       if (kind === 'jpg') {
@@ -2146,11 +2223,47 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     } catch (err) {
       toast(`Couldn’t make the file: ${(err as Error).message}.`);
     } finally {
-      btn.disabled = false;
-      btn.textContent = label;
+      setBusy(btn, false);
     }
   }
   $('zn-download').addEventListener('click', (e) => download('pdf', e.currentTarget as HTMLButtonElement));
+
+  // ── Printer edges (B2) ──────────────────────────────────────────────────
+  // Kept on this device, since the printer belongs to it, not to the zine.
+  const EDGES_KEY = 'zine.printer-edges';
+  let edges: Edges = (() => { try { return cleanEdges(JSON.parse(localStorage.getItem(EDGES_KEY) || 'null')); } catch { return cleanEdges(null); } })();
+  const edgeInputs = [...document.querySelectorAll<HTMLInputElement>('#zn-edgesdlg [data-edge]')];
+  const showEdges = () => { for (const i of edgeInputs) i.value = edges[i.dataset.edge as keyof Edges] ? String(edges[i.dataset.edge as keyof Edges]) : ''; };
+  $('zn-edges').addEventListener('click', () => { showEdges(); $<HTMLDialogElement>('zn-edgesdlg').showModal(); });
+  for (const input of edgeInputs) {
+    input.addEventListener('change', () => {
+      edges = cleanEdges(Object.fromEntries(edgeInputs.map((i) => [i.dataset.edge, i.value])));
+      try { localStorage.setItem(EDGES_KEY, JSON.stringify(edges)); } catch { /* still used this visit */ }
+      if (input.value !== '') input.value = String(edges[input.dataset.edge as keyof Edges]);
+      queueRender();
+    });
+  }
+  $('zn-testsheet').addEventListener('click', async (e) => {
+    const btn = e.currentTarget as HTMLButtonElement;
+    setBusy(btn, true);
+    try {
+      const { w, h } = sheetPixels(doc.paper);
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      drawTestSheet(c.getContext('2d')!, w, h, PAPER[doc.paper].widthMM);
+      const jpeg = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.92));
+      c.width = c.height = 0;
+      if (!jpeg) throw new Error('this browser couldn’t make the image');
+      const pt = sheetPoints(doc.paper);
+      const pdf = jpegsToPdf([{ jpeg: new Uint8Array(await jpeg.arrayBuffer()), pxW: w, pxH: h }], pt.w, pt.h);
+      saveBlob(new Blob([pdf], { type: 'application/pdf' }), `printer-test-${PAPER[doc.paper].label.toLowerCase()}.pdf`);
+    } catch (err) {
+      toast(`Couldn’t make the file: ${(err as Error).message}.`);
+    } finally {
+      setBusy(btn, false);
+    }
+  });
   $('zn-jpg').addEventListener('click', (e) => download('jpg', e.currentTarget as HTMLButtonElement));
 
   // ── Start ───────────────────────────────────────────────────────────────

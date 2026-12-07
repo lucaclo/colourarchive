@@ -6,6 +6,7 @@
 // renderOnRequest), so a new or private album opens at once there.
 import Archive from '../index.astro';
 import { readAlbums } from '../../lib/albums';
+import { MADE } from '../../lib/resurface';
 
 export const prerender = true;
 
@@ -19,7 +20,9 @@ const onRequest = import.meta.env.PUBLIC_STATIC !== 'true' && (import.meta.env.D
 const { slug } = Astro.params;
 const { albums } = await readAlbums();
 // No such album (or a private one on the published copy): Astro answers with the 404 page.
-if (!albums.some((a) => a.slug === slug && (a.public || onRequest))) return new Response(null, { status: 404 });
+// This day and Not seen lately (lib/resurface.ts) live only where the page is drawn on request.
+const made = onRequest && Object.values(MADE).includes(slug as never);
+if (!made && !albums.some((a) => a.slug === slug && (a.public || onRequest))) return new Response(null, { status: 404 });
 ---
 
 <Archive album={slug} />

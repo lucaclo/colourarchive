@@ -29,3 +29,13 @@ test('colophonLines: a long list ends "and others"', () => {
   const lenses = ['A', 'B', 'C', 'D', 'E'].map((lens) => ({ medium: 'digital' as const, lens }));
   assert.equal(colophonLines(lenses)[1], 'Lenses: A, B, C, D and others.');
 });
+
+// #109: a photo with no medium set is in the total but neither digital nor film.
+test('colophonLines counts a photo with no medium in the total only', () => {
+  const [first] = colophonLines([
+    { medium: 'digital', camera: 'SONY ILCE-7CM2' },
+    { medium: 'digital', camera: 'SONY ILCE-7CM2' },
+    { medium: undefined },
+  ]);
+  assert.equal(first, '3 photographs, 2 digital.');
+});

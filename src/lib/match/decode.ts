@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import type { BaselineMode } from './types';
+import { isRawFilename } from '../raw-formats';
 
 const run = promisify(execFile);
 
@@ -22,22 +23,9 @@ const run = promisify(execFile);
 //     a scan might be AdobeRGB. Comparing chroma across two different gamuts
 //     silently reports saturation differences that are really just tagging.
 
-/** Extensions macOS Image I/O decodes as RAW (confirmed against `sips --formats`
- *  on this machine). Anything here needs a decode step before sharp can read it. */
-const RAW_EXTS = new Set([
-  'arw', 'srf', 'sr2', 'axr', // Sony
-  'cr2', 'cr3', 'crw', // Canon
-  'nef', 'nrw', 'nefx', // Nikon
-  'raf', // Fuji
-  'orf', // Olympus
-  'rw2', // Panasonic
-  'pef', // Pentax
-  'dng', // Adobe
-  'erf', 'dcr', 'mrw', 'mos', 'rwl', 'iiq', 'srw', '3fr', 'fff', 'dxo', 'raw',
-]);
-
-export const isRawFilename = (filename: string): boolean =>
-  RAW_EXTS.has(path.extname(filename).replace('.', '').toLowerCase());
+// Which names need a decode step before sharp can read them: the shared RAW
+// list (issue #122), the same one upload and the browser path refuse by.
+export { isRawFilename };
 
 /** sRGB profile shipped with macOS. Absent on other platforms — we degrade to
  *  an untagged decode rather than failing, and flag it. */

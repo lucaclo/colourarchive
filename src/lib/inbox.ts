@@ -2,7 +2,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { INBOX_LOG_PATH } from './paths';
-import { RAW_EXT, RAW_MESSAGE, ingestBatch } from './ingest-batch';
+import { MAX_UPLOAD_BYTES, RAW_MESSAGE, ingestBatch } from './ingest-batch';
+import { isRawFilename } from './raw-formats';
 import { readStore } from './manifest';
 import { whileBusy } from './busy';
 
@@ -36,7 +37,7 @@ export type EntryKind = 'image' | 'raw' | 'placeholder' | 'ignore';
  *  a file it hasn't downloaded yet: not a file to read, but worth waiting for. */
 export function classifyEntry(name: string): EntryKind {
   if (name.startsWith('.')) return name.endsWith('.icloud') ? 'placeholder' : 'ignore';
-  if (RAW_EXT.test(name)) return 'raw';
+  if (isRawFilename(name)) return 'raw';
   if (IMAGE_EXT.test(name)) return 'image';
   return 'ignore';
 }
@@ -210,8 +211,10 @@ async function scanOnce(s: State): Promise<InboxLog> {
 
   const added: InboxAdded[] = [];
   if (todo.length > 0) {
-    const bufs = new Map<string, Buffer>();
+    const bufs = new Map<string, Buffer | null>();
     for (const name of todo) {
+      // Over the ceiling: never read; ingestBatch refuses it on its size (#113).
+      if (byName.get(name)!.size > MAX_UPLOAD_BYTES) { bufs.set(name, null); continue; }
       try {
         bufs.set(name, await fs.readFile(path.join(dir, name)));
       } catch {
@@ -220,7 +223,7 @@ async function scanOnce(s: State): Promise<InboxLog> {
       }
     }
     const items = [...bufs.keys()];
-    const results = await ingestBatch(items.map((name) => ({ name, read: async () => bufs.get(name)! })));
+    const results = await ingestBatch(items.map((name) => ({ name, size: byName.get(name)!.size, read: async () => bufs.get(name) ?? Buffer.alloc(0) })));
     const stored = new Set((await readStore()).map((p) => p.id));
     for (let i = 0; i < items.length; i++) {
       const name = items[i];

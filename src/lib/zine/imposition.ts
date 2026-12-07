@@ -212,3 +212,36 @@ export const FOLD_STEPS_16: readonly { title: string; body: string }[] = [
   { title: 'Hold the spine', body: 'Two staples or a few stitches through the spine keep them together. Sixteen pages.' },
 ];
 export const foldStepsFor = (format: ZineFormat) => (format === 16 ? FOLD_STEPS_16 : FOLD_STEPS);
+
+/**
+ * What a home printer can't reach, in mm from each edge of the sheet as it
+ * lies in the printer (B2). Read off the test sheet's rulers, typed once.
+ */
+export interface Edges { t: number; r: number; b: number; l: number }
+export const NO_EDGES: Edges = { t: 0, r: 0, b: 0, l: 0 };
+/** More than this is not a printer's edge but a typo. */
+export const EDGE_MAX_MM = 15;
+
+export function cleanEdges(e: Partial<Record<keyof Edges, unknown>> | null | undefined): Edges {
+  const one = (v: unknown) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.min(EDGE_MAX_MM, Math.max(0, Math.round(n * 2) / 2)) : 0;
+  };
+  return { t: one(e?.t), r: one(e?.r), b: one(e?.b), l: one(e?.l) };
+}
+
+/**
+ * A panel's insets in its own page's coordinates, from the sheet's edges.
+ * Only sides on the sheet's outer edge get one; a panel printed upside down
+ * has the sheet's top at its foot and the sheet's left at its right.
+ */
+export function panelInsets(index: number, sheet: Edges): Edges {
+  const p = panelAt(index);
+  const onSheet = {
+    t: p.row === 0 ? sheet.t : 0,
+    b: p.row === 1 ? sheet.b : 0,
+    l: p.col === 0 ? sheet.l : 0,
+    r: p.col === 3 ? sheet.r : 0,
+  };
+  return isFlipped(index) ? { t: onSheet.b, b: onSheet.t, l: onSheet.r, r: onSheet.l } : onSheet;
+}

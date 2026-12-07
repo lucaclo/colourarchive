@@ -27,6 +27,7 @@
 
 import { destination, type LatLon } from '../geo';
 import { parseForecast, type WeatherReport } from '../weather';
+import type { ModelCloud } from '../sky-week';
 import { airQualityUrl, parseAirQuality, type AirReport } from '../air';
 import { collectCommonsPhotos, toHotspots, type Hotspot, type TierStatus } from '../sources/photo-client';
 import { MAX_PHOTOS, PHOTO_SEARCH_RADIUS_M, type SpotSearch } from '../sources/types';
@@ -78,7 +79,7 @@ async function getJson(url: string): Promise<unknown> {
 
 /** The same columns the server asks for, so both paths parse the same shape. */
 const HOURLY =
-  'temperature_2m,dew_point_2m,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation_probability,visibility';
+  'temperature_2m,dew_point_2m,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation_probability,visibility,wind_speed_10m,wind_gusts_10m';
 const CURRENT = 'temperature_2m,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high';
 
 export async function fetchForecastDirect(
@@ -94,6 +95,7 @@ export async function fetchForecastDirect(
   url.searchParams.set('longitude', longitude.toFixed(4));
   url.searchParams.set('current', CURRENT);
   url.searchParams.set('hourly', HOURLY);
+  url.searchParams.set('wind_speed_unit', 'kmh');
   url.searchParams.set('forecast_days', '7');
   // UTC throughout, as on the server: Scout knows the place's IANA zone and does
   // its own formatting, and asking the API to localise too is two chances to be
@@ -253,6 +255,34 @@ export async function fetchHorizonPairDirect(
     fetchForecastDirect(gateLat, gateLon).catch(() => null),
   ]);
   return { pin, gate, gateLat, gateLon };
+}
+
+/**
+ * Two forecast models' total cloud, hour by hour, for the week of sky (S3):
+ * where they are far apart the day says Unsure rather than one verdict.
+ * ECMWF and NOAA's GFS: independent, global, both in Open-Meteo's free tier.
+ */
+const modelCache = new Map<string, { at: number; hours: ModelCloud[] }>();
+export async function fetchModelCloud(latitude: number, longitude: number): Promise<ModelCloud[]> {
+  const key = weatherKey(latitude, longitude);
+  const hit = modelCache.get(key);
+  if (hit && Date.now() - hit.at < WEATHER_TTL_MS) return hit.hours;
+  const url = new URL(OPEN_METEO);
+  url.searchParams.set('latitude', latitude.toFixed(4));
+  url.searchParams.set('longitude', longitude.toFixed(4));
+  url.searchParams.set('hourly', 'cloud_cover');
+  url.searchParams.set('models', 'ecmwf_ifs025,gfs_seamless');
+  url.searchParams.set('forecast_days', '7');
+  url.searchParams.set('timezone', 'UTC');
+  url.searchParams.set('timeformat', 'unixtime');
+  const data = (await getJson(url.toString())) as { hourly?: Record<string, (number | null)[]> };
+  const h = data.hourly ?? {};
+  const time = h.time ?? [];
+  const a = h.cloud_cover_ecmwf_ifs025 ?? [];
+  const b = h.cloud_cover_gfs_seamless ?? [];
+  const hours = time.map((t, i) => ({ time: Number(t) * 1000, a: a[i] ?? null, b: b[i] ?? null }));
+  modelCache.set(key, { at: Date.now(), hours });
+  return hours;
 }
 
 /* ── Photographs ───────────────────────────────────────────────────────────── */

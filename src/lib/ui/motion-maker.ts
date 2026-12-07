@@ -11,6 +11,7 @@
 // so the stage is the finished photo, give or take the server's crossfade.
 
 import { MIN_LOOP, MAX_LOOP, defaultRecipe } from '../motion/recipe';
+import { setBusy } from './busy';
 
 export type MakerRow = { filename: string; status: string; error?: string; [key: string]: unknown };
 
@@ -239,7 +240,8 @@ function setWait(text: string, share: number) {
 
 function syncAdd() {
   if (!ui || !current) return;
-  ui.add.disabled = !current.ready || !current.brushed || current.making;
+  // Not while making: Add stays enabled and busy, so focus stays on it.
+  ui.add.disabled = !current.ready || !current.brushed;
 }
 
 function hideNote() {
@@ -627,8 +629,7 @@ async function addIt() {
   if (!ui || !s || !s.ready || !s.brushed || s.making) return;
   s.making = true;
   hideNote();
-  ui.add.textContent = 'Making';
-  ui.add.setAttribute('aria-busy', 'true');
+  setBusy(ui.add, true);
   ui.cancel.disabled = true;
   syncAdd();
   ui.loop.pause();
@@ -655,12 +656,12 @@ async function addIt() {
   } catch (err) {
     console.warn('[motion] make:', err);
     reason = 'Connection lost';
+  } finally {
+    setBusy(ui.add, false);
   }
   if (current !== s) return;
   // The work stays as it was; a corner note says it didn't go.
   s.making = false;
-  ui.add.textContent = 'Add';
-  ui.add.removeAttribute('aria-busy');
   ui.cancel.disabled = false;
   syncAdd();
   showNote(reason);
@@ -693,8 +694,7 @@ function finish(rows: MakerRow[] | null) {
   ui.wait.hidden = false;
   setWait('Sending', 0);
   ui.controls.inert = true;
-  ui.add.textContent = 'Add';
-  ui.add.removeAttribute('aria-busy');
+  setBusy(ui.add, false);
   ui.add.disabled = true;
   ui.cancel.disabled = false;
   ui.ring.hidden = true;

@@ -98,16 +98,17 @@ export function parseExif(raw: Buffer | undefined): Exif {
 
 // Guess film vs digital from EXIF. No signal is perfect (film scans vary), so
 // this is a best-effort default — relabelable per photo on the Add/Remove page.
+// With nothing to go on there is no guess (issue #109): a screenshot or a frame
+// pasted from another app (⌘V) has no EXIF either, and used to land as film.
 const SCANNER_HINT = /noritsu|frontier|fuji.*sp-?\d|silverfast|vuescan|plustek|primefilm|reflecta|imacon|flextight|coolscan|pakon|epson scan|scanner/i;
 
-export function guessMedium(exif: Exif): Medium {
+export function guessMedium(exif: Exif): Medium | undefined {
   const hay = `${exif.camera ?? ''} ${exif.software ?? ''}`;
   if (/colour archive moving photo/i.test(exif.software ?? '')) return 'digital'; // lib/motion/still.ts
   if (SCANNER_HINT.test(hay)) return 'film';
   // A real digital camera signature: a model plus exposure metadata.
   if (exif.camera && (exif.iso || exif.shutter || exif.aperture)) return 'digital';
-  // No camera metadata at all → most likely a film scan.
-  return 'film';
+  return undefined;
 }
 
 function formatShutter(s: number): string {

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 // First: points a public build at the real archive before publish.ts loads paths.ts.
 import './src/lib/static-archive.ts';
 import { publishStamp } from './src/lib/publish.ts';
+import { hoverOnly } from './src/lib/ui/hover-only.ts';
 
 // D1: the public site is built from the real archive, the Mac app's folder,
 // not this repository's development copy. static-archive.ts points paths.ts
@@ -160,6 +161,8 @@ export default defineConfig({
   // Large originals: allow big request bodies for uploads.
   vite: {
     build: { assetsInlineLimit: 0 },
+    // Hover styles only where a pointer hovers: a tap leaves :hover stuck (hover-only.ts).
+    css: { postcss: { plugins: [hoverOnly()] } },
     // A worktree's dev server gets its own optimised-deps folder, so it doesn't
     // rewrite the shared node_modules/.vite/deps under other servers.
     ...(process.env.ASTRO_CACHE_DIR ? { cacheDir: process.env.ASTRO_CACHE_DIR } : {}),

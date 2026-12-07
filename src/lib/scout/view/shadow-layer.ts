@@ -118,6 +118,9 @@ const MAX_FRAMEBUFFER_DPR = 2;
  */
 const MAX_HEIGHT_M = 12_000;
 
+/** Estimated shadows' stripe period, CSS px (S2). */
+export const HATCH_CSS_PX = 8;
+
 /** x, y, elevMercZ, elevM, ceiling, dark — 6 floats a vertex. */
 const SHADOW_STRIDE = 6;
 /** x, y, elevMercZ, elevM, height — 5 floats a vertex. */
@@ -236,13 +239,20 @@ const SHADOW_VERTEX = (prelude: string, define: string) => `
     v_dark = a_dark;
   }`;
 
+// A negative darkness is a shadow cast from a height nobody recorded (S2): a
+// storey-count guess or an estimated tree. It is drawn hatched, diagonal
+// stripes u_hatch framebuffer pixels apart, so it can never read with the
+// confidence of a measured one. Under MAX blending a recorded shadow that
+// overlaps it still wins, solid.
 const SHADOW_FRAGMENT = `
   precision mediump float;
+  uniform mediump float u_hatch;
   varying mediump float v_dark;
   varying mediump float v_beyond;
   void main() {
     if (v_beyond > 1.0) discard;
-    gl_FragColor = vec4(v_dark);
+    if (v_dark < 0.0 && mod(gl_FragCoord.x + gl_FragCoord.y, u_hatch) < u_hatch * 0.6) discard;
+    gl_FragColor = vec4(abs(v_dark));
   }`;
 
 /**
@@ -459,7 +469,7 @@ export function createShadowLayer(id: string, onReady?: (ready: boolean) => void
         SHADOW_VERTEX(shader.vertexShaderPrelude, shader.define),
         SHADOW_FRAGMENT,
         ['a_pos', 'a_elevMercZ', 'a_elevM', 'a_ceiling', 'a_dark'],
-        [...PROJECTION_UNIFORMS],
+        [...PROJECTION_UNIFORMS, 'u_hatch'],
       );
       // Best-effort, and deliberately not part of `ready`: a driver that
       // cannot compile this one extra program should still get ground shadows
@@ -762,6 +772,8 @@ export function createShadowLayer(id: string, onReady?: (ready: boolean) => void
 
       gl.useProgram(shadowProgram.program);
       setProjectionUniforms(gl, shadowProgram.uniforms, projection);
+      // Stripes HATCH_CSS_PX CSS pixels apart at whatever density the mask renders at.
+      gl.uniform1f(shadowProgram.uniforms.u_hatch, HATCH_CSS_PX * dpr * scale);
       gl.bindBuffer(gl.ARRAY_BUFFER, shadowBuffer);
       const shadowStride = SHADOW_STRIDE * 4;
       gl.enableVertexAttribArray(shadowProgram.attributes.a_pos);
@@ -905,7 +917,7 @@ export class ShadowGeometry {
    * re-based onto sea level by the caller. A shadow's ceiling does not bend
    * to follow the ground it crosses; only its datum does.
    */
-  addShadow(ring: Ring, ceilingsM: number[], groundM: number[], darkness: number): void {
+  addShadow(ring: Ring, ceilingsM: number[], groundM: number[], darkness: number, estimated = false): void {
     // The ring is closed, so the last vertex repeats the first and is dropped.
     const n = ring.length - 1;
     if (n < 3 || darkness <= 0) return;
@@ -918,13 +930,15 @@ export class ShadowGeometry {
       const [x, y, mercZ] = this.project(lon, lat, groundM[i]);
       return [x, y, mercZ, groundM[i], ceilingsM[i]] as const;
     };
+    // The sign carries "estimated" to the shader (see SHADOW_FRAGMENT).
+    const dark = estimated ? -darkness : darkness;
     const a = point(0);
     for (let i = 1; i < n - 1; i++) {
       const b = point(i);
       const c = point(i + 1);
-      this.shadows.push(a[0], a[1], a[2], a[3], a[4], darkness);
-      this.shadows.push(b[0], b[1], b[2], b[3], b[4], darkness);
-      this.shadows.push(c[0], c[1], c[2], c[3], c[4], darkness);
+      this.shadows.push(a[0], a[1], a[2], a[3], a[4], dark);
+      this.shadows.push(b[0], b[1], b[2], b[3], b[4], dark);
+      this.shadows.push(c[0], c[1], c[2], c[3], c[4], dark);
     }
   }
 

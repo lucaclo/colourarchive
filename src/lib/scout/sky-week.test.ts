@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BEARING_STEP, bearingsFor, roundBearing, skyDays, skyMarks } from './sky-week';
+import { BEARING_STEP, CLOUD_DISAGREE, bearingsFor, mistLikely, modelsDisagree, roundBearing, skyDays, skyMarks } from './sky-week';
 import type { WeatherHour, WeatherReport } from './weather';
 
 const LONDON = { lat: 51.5079, lon: -0.0877, tz: 'Europe/London' };
@@ -67,4 +67,42 @@ test('past the forecast, or without a far sample, a day gets no mark', () => {
   const marks = skyMarks(days, pin, gates, 300_000);
   assert.deepEqual(marks.map((m) => m.iso), ['2026-10-14']);
   assert.deepEqual(skyMarks(days, null, gates, 300_000), []);
+});
+
+
+const air = (t: number | null, dew: number | null, wind: number | null) => ({ temperatureC: t, dewPointC: dew, windSpeedKmh: wind }) as WeatherHour;
+
+test('mist likely: air within 2 °C of its dew point, and a light wind', () => {
+  assert.equal(mistLikely(air(6, 5, 4)), true);
+  assert.equal(mistLikely(air(6, 4, 10)), true);
+  assert.equal(mistLikely(air(6, 3.5, 4)), false, 'too dry');
+  assert.equal(mistLikely(air(6, 5, 18)), false, 'stirred away');
+  assert.equal(mistLikely(air(null, 5, 4)), false, 'no reading, no claim');
+  assert.equal(mistLikely(air(6, 5, null)), false, 'unknown wind, no claim');
+  assert.equal(mistLikely(null), false);
+});
+
+test('unsure: two models far apart on cloud at the hour, never past 90 minutes', () => {
+  const when = new Date('2026-10-14T17:00:00Z');
+  const at = (min: number, a: number | null, b: number | null) => ({ time: +when + min * 60_000, a, b });
+  assert.equal(modelsDisagree([at(0, 10, 10 + CLOUD_DISAGREE)], when), true);
+  assert.equal(modelsDisagree([at(0, 20, 60)], when), false);
+  assert.equal(modelsDisagree([at(0, 0, 100), at(60, 20, 30)], new Date(+when + 50 * 60_000)), false, 'nearest hour decides');
+  assert.equal(modelsDisagree([at(120, 0, 100)], when), false);
+  assert.equal(modelsDisagree([at(0, null, 100)], when), false);
+  assert.equal(modelsDisagree(null, when), false);
+});
+
+test('marks carry mist on mornings only, and unsure when the models split', () => {
+  const days = skyDays(LONDON.lat, LONDON.lon, '2026-10-14', LONDON.tz, 'sunrise', 1);
+  const { pin, gate } = reports(days, () => [5, 20, 60], () => [10, 10, 0]);
+  for (const h of pin!.hours) Object.assign(h, { temperatureC: 6, dewPointC: 5.5, windSpeedKmh: 3 });
+  const gates = new Map(bearingsFor(days).map((b) => [b, gate]));
+  const models = [{ time: +days[0].when, a: 5, b: 90 }];
+  const [m] = skyMarks(days, pin, gates, 300_000, 'sunrise', models);
+  assert.equal(m.mist, true);
+  assert.equal(m.unsure, true);
+  const [e] = skyMarks(days, pin, gates, 300_000, 'sunset', null);
+  assert.equal(e.mist, false, 'an evening is not a dawn');
+  assert.equal(e.unsure, false);
 });
