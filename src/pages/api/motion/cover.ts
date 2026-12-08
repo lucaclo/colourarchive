@@ -1,25 +1,24 @@
 import type { APIRoute } from 'astro';
-import { makeCutout } from '../../../lib/motion/cutout';
+import { makeCover } from '../../../lib/motion/cover';
 import { isToken } from '../../../lib/motion/recipe';
 
 export const prerender = false;
 
-// The cover cut-out of a moving photo: { id } → { ok, cutout }, cutout null when
-// there's no subject to lift. Made the first time the photo is a cover (a few
-// seconds), then kept in the manifest (lib/motion/cutout.ts).
+// The cover video of a moving photo: { id } → { ok, cover }. Made the first time
+// the photo is a cover (some seconds), then kept in the manifest (lib/motion/cover.ts).
 export const POST: APIRoute = async ({ request }) => {
   try {
     const { id } = (await request.json()) as { id?: unknown };
     if (!isToken(id)) return json({ ok: false, error: 'Not a photo' }, 400);
-    const outcome = await makeCutout(id);
+    const outcome = await makeCover(id);
     switch (outcome.status) {
-      case 'ok': return json({ ok: true, cutout: outcome.cutout });
+      case 'ok': return json({ ok: true, cover: outcome.cover });
       case 'missing': return json({ ok: false, error: 'Not a moving photo' }, 404);
       case 'unavailable': return json({ ok: false, error: 'Needs the Command Line Tools' }, 501);
     }
   } catch (err) {
-    console.error('[cutout] failed', err);
-    return json({ ok: false, error: 'Couldn’t lift the subject' }, 500);
+    console.error('[cover] failed', err);
+    return json({ ok: false, error: 'Couldn’t make the cover' }, 500);
   }
 };
 

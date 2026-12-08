@@ -8,9 +8,11 @@
   network-dependent); worth a look.
 
 ## Next
-- Moving covers (branch `cover-depth`, uncommitted): a moving photo as a cover plays, and the
-  subject goes in front of the title. Try it on Luca's own clips (the one real moving photo is the
-  sea, so no subject), then commit and open a PR on Luca's word. Not tried: Safari, iPhone/iPad,
+- Branch `cover-smooth-albums` (uncommitted): moving covers at 60 fps, the tray's New album
+  stays on the Archive, Plan again only within 10 km of another photo. Commit and PR on Luca's
+  word. Round 19 filed: #209–#222, tracking #223, plan in `replica/round-19/plan.md`.
+  Step 1 (#209, #210, #211) can go to three builders once that PR merges. Open: #220, #221 need a yes.
+- Moving covers merged as #208 (8 Dec). Not tried: Safari, iPhone/iPad,
   the Mac app (the Swift helper compiled from the server there).
 - Round 18 (`replica/round-18/`, branch `round-18`, uncommitted): read `after.md`, then commit
   and open a PR on Luca's word. Try on a real iPhone and iPad: Review's swipe down (U2), the
@@ -66,6 +68,19 @@
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
 
+- 2026-12-08 · cover-smooth-albums · "less choppy, seamless, higher fps": the cover video is now
+  the widest loop at 60 fps, the frames between made by macOS (VideoToolbox frame-rate conversion,
+  7 s for a 7 s loop; ffmpeg's minterpolate took ~90 s), the last frame joined to the first. Every
+  moving cover gets one (`motion.cover`, `<id>-cover.mp4`); the first `cutout`s are replaced on
+  sight. The mask median had been dropping 2 frames at each end and drawing the mask 2 frames
+  off; padded. Canvases capped at the video's own pixels. Measured on Luca's HK tram loop
+  (25 fps): drawn at 59.8 per second, 16.7 ms median. The loop's restart holds ~2 frames (50 ms)
+  in headless Chrome, natively or with two copies, so it's one copy. "Making an album shouldn't
+  remove images from the home screen": the tray's New album jumped into the new album; it now stays
+  and says Saved (round16 #194 changed to match). "Plan again only within 10 km of a similar
+  photo" (Luca chose any photo): in the viewer and on Scout's cards. Checked: unit 2681, check,
+  lint (no new warnings), CI build, round16 e2e 15/16 (#192 iPhone share fails on main too).
+  Round 19 ideas written.
 - 2026-12-08 · cover-depth · "If the cover is a video, the subject hides the title, and the title
   shows as it moves away": a moving photo as a cover (home or album) now plays its loop. The first
   time, the Mac lifts the subject from every frame with Apple Vision (a Swift helper built once into

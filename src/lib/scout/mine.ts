@@ -23,7 +23,7 @@
 
 import { lensOfPhoto } from './kit';
 import { encodePlanAgain } from './share';
-import type { LatLon } from './geo';
+import { distance, type LatLon } from './geo';
 
 /** Hand placements by photo id. `via: 'phone'` marks one accepted from an
  *  iPhone-photo suggestion (issue #139) rather than tapped onto the map. */
@@ -93,9 +93,38 @@ export interface MineChapterInput {
   photos: MineInput[];
 }
 
+/** How near another photo must be for "Plan again" to show (Luca, 8 Dec). */
+export const PLAN_AGAIN_KM = 10;
+
+/** Where each photo was taken, as far as it's known: placed by hand first, then GPS. */
+export function placesOf(ids: { id: string; exif: { location?: unknown } }[], placed: PlacedLocations, gpsById: PlacedLocations = {}): Map<string, LatLon> {
+  const at = new Map<string, LatLon>();
+  for (const p of ids) {
+    const where = placed[p.id] ?? gpsById[p.id] ?? (isLatLon(p.exif.location) ? p.exif.location : undefined);
+    if (where) at.set(p.id, { lat: where.lat, lon: where.lon });
+  }
+  return at;
+}
+
+/** The photos taken within `km` of another one: the ones "Plan again" shows on. */
+export function withNeighbour(places: Map<string, LatLon>, km = PLAN_AGAIN_KM): Set<string> {
+  const list = [...places];
+  const near = new Set<string>();
+  for (let i = 0; i < list.length; i++) {
+    for (let j = i + 1; j < list.length; j++) {
+      if (distance(list[i][1], list[j][1]) <= km * 1000) {
+        near.add(list[i][0]);
+        near.add(list[j][0]);
+      }
+    }
+  }
+  return near;
+}
+
 /** Every archive photo, located where it can be, in manifest order. */
 export function resolveMinePhotos(chapters: MineChapterInput[], placed: PlacedLocations, gpsById: PlacedLocations = {}): MinePhoto[] {
   const out: MinePhoto[] = [];
+  const near = withNeighbour(placesOf(chapters.flatMap((c) => c.photos), placed, gpsById));
   for (const chapter of chapters) {
     for (const photo of chapter.photos) {
       const smallest = [...photo.derivatives].sort((a, b) => a.width - b.width)[0];
@@ -109,7 +138,7 @@ export function resolveMinePhotos(chapters: MineChapterInput[], placed: PlacedLo
       };
       if (photo.exif.capturedAt) mine.capturedAt = photo.exif.capturedAt;
       const lens = photo.medium ? lensOfPhoto({ ...photo.exif, medium: photo.medium, width: photo.width, height: photo.height }) : null;
-      if (lens) mine.plan = encodePlanAgain({ photo: photo.id, lens, taken: photo.exif.capturedAt?.slice(0, 19), offset: photo.exif.offset });
+      if (lens && near.has(photo.id)) mine.plan = encodePlanAgain({ photo: photo.id, lens, taken: photo.exif.capturedAt?.slice(0, 19), offset: photo.exif.offset });
       const hand = placed[photo.id];
       const gps = gpsById[photo.id] ?? (isLatLon(photo.exif.location) ? photo.exif.location : undefined);
       const at = hand ?? gps;

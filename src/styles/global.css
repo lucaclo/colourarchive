@@ -2896,4 +2896,6 @@ html.selecting .archive .frame { cursor: pointer; }
   pointer-events: none; animation: none; opacity: 0; transition: opacity var(--fade) var(--ease);
 }
 .cover-photo .cover-motion.on, .cover > .cover-depth.on { opacity: 1; }
+/* The video the canvases are drawn from: in the page, so it decodes, but unseen. */
+.cover-photo .cover-src { position: absolute; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
 .cover.has-depth > :not(.cover-photo, .cover-depth, h1) { z-index: 3; }

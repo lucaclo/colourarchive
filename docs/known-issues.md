@@ -242,6 +242,14 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   that file into `~/Library/Caches/Colour Archive/cutout-<hash>`; changing the source makes a new
   one. It checks `xcode-select -p` first, because a bare `/usr/bin/swiftc` without the Command Line
   Tools opens an install prompt. No tools: the plain loop, and the endpoint says 501.
+- AVFoundation reads a file's type from its extension: the cover helper's temp files end in
+  `.part.mp4`. A `.part` file gives "no video track".
+- AVAssetWriter fails ("Cannot Save") when its output file exists: the helper deletes it first.
+- ffmpeg's `tmedian=radius=N` gives back N frames fewer at each end, and its output is shifted:
+  `tpad=start=N:stop=N:start_mode=clone:stop_mode=clone` before it keeps the count and the line-up.
+  Check: `ffprobe -count_frames` on the cover equals the helper's `"frames"`.
+- In headless Chrome a looping video holds ~2 frames at its restart (50 ms), with `loop` or with
+  two copies taking turns. A video that isn't in the page gets no frames decoded after a seek.
 - The cover's subject layer darkens itself by the same scrim as `.cover-photo::after` (in its
   shader). Change that scrim and change `FRAG` in `lib/ui/cover-motion.ts` too, or the subject
   shows lighter than what's around it.

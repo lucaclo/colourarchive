@@ -1,6 +1,8 @@
 ---
 import { lensOfPhoto } from '../lib/scout/kit';
 import { encodePlanAgain } from '../lib/scout/share';
+import { placesOf, withNeighbour } from '../lib/scout/mine';
+import { readGpsLocations, readPlacedLocations } from '../lib/photo-locations';
 import Layout from '../layouts/Layout.astro';
 import { readManifest, readOverrides } from '../lib/manifest';
 import { oklchCss, readableInk, baseKeyOf } from '../lib/color';
@@ -234,8 +236,14 @@ const avgChapterSize = hasPhotos ? manifest.count / manifest.chapters.length : 1
 const chapterWeight = (count: number) => Math.max(0.7, Math.min(1.5, count / avgChapterSize));
 
 // "Plan again" (issue #160): this photo's lens and the moment it was taken,
-// as Scout's link reads them; empty when there's no focal length to load.
+// as Scout's link reads them; empty when there's no focal length to load, or
+// when no other photo was taken within 10 km of it (Luca, 8 Dec). Places stay
+// on the Mac, so a page rendered ahead of time (the published site) has none.
+const planNear = onRequest
+  ? withNeighbour(placesOf(manifest.chapters.flatMap((c) => c.photos), await readPlacedLocations(), await readGpsLocations()))
+  : new Set<string>();
 function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number]): string {
+  if (!planNear.has(p.id)) return '';
   const lens = lensOfPhoto({ medium: p.medium, camera: p.exif.camera, lens: p.exif.lens, focalLength: p.exif.focalLength, aperture: p.exif.aperture, width: p.width, height: p.height });
   if (!lens) return '';
   return encodePlanAgain({ photo: p.id, lens, taken: p.exif.capturedAt?.slice(0, 19), offset: p.exif.offset });
@@ -446,7 +454,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     {hasPhotos && <span class="scroll-hint" aria-hidden="true">↓</span>}
     {/* The photo picked for the home page, or the open album's cover, behind all of it (lib/ui/cover-photo.ts).
         A moving one plays, its subject in front of the title (lib/ui/cover-motion.ts). */}
-    {hasPhotos && <button type="button" class="cover-photo" id="cover-photo" data-home={await readHomeCover()} data-make-cutout={STATIC ? undefined : ''} hidden><img class="ph" alt="" /><img class="photo" alt="" decoding="async" /></button>}
+    {hasPhotos && <button type="button" class="cover-photo" id="cover-photo" data-home={await readHomeCover()} data-make-cover={STATIC ? undefined : ''} hidden><img class="ph" alt="" /><img class="photo" alt="" decoding="async" /></button>}
     {/* A new archive's first screen. It used to say "Nothing here yet" below
         a full-height cover, where nobody starting out would scroll to find
         it; the first thing to do belongs where the eye already is. */}
@@ -571,7 +579,9 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
                       data-accent={oklchCss({ L: 0.78, C: Math.min(ch.oklch.C, 0.11), H: ch.oklch.H })}
                       data-ratio={(p.height / p.width).toFixed(4)}
                       data-loops={p.motion ? p.motion.loops.map((l) => `${l.width}:${l.mp4}`).join(',') : undefined}
-                      data-cutout={p.motion && p.motion.cutout !== undefined ? (p.motion.cutout?.mp4 ?? '') : undefined}
+                      data-cover={p.motion?.cover?.mp4}
+                      data-cover-fps={p.motion?.cover?.fps}
+                      data-cover-subject={p.motion?.cover?.subject ? '' : undefined}
                       {...exifAttrs}
                       {...moveAttrs}
                     >

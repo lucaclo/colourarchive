@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { isLatLon, mineFeatures, minePinSize, parsePlacedLocations, resolveMinePhotos, type MineChapterInput } from './mine.ts';
+import { isLatLon, mineFeatures, minePinSize, parsePlacedLocations, placesOf, resolveMinePhotos, withNeighbour, type MineChapterInput } from './mine.ts';
 
 const photo = (id: string, exif: MineChapterInput['photos'][number]['exif'] = {}) => ({
   id,
@@ -97,4 +97,29 @@ it('issue #139: private GPS, and placements accepted from the iPhone', () => {
   const out = resolveMinePhotos(chapter([mk('g'), mk('p'), mk('h')]), { p: { lat: 1, lon: 1, via: 'phone' }, h: { lat: 2, lon: 2 } }, { g: { lat: 3, lon: 3 }, h: { lat: 9, lon: 9 } });
   assert.deepEqual(out.map((m) => [m.id, m.source, m.lat]), [['g', 'gps', 3], ['p', 'phone', 1], ['h', 'placed', 2]]);
   assert.deepEqual(parsePlacedLocations({ a: { lat: 1, lon: 2, via: 'phone' }, b: { lat: 1, lon: 2, via: 'x' } }), { a: { lat: 1, lon: 2, via: 'phone' }, b: { lat: 1, lon: 2 } });
+});
+
+describe('Plan again: only with another photo taken within 10 km', () => {
+  // Tower Bridge, St Paul's (2.3 km away) and Brighton (75 km away).
+  const placed = { a: { lat: 51.5055, lon: -0.0754 }, b: { lat: 51.5138, lon: -0.0984 }, c: { lat: 50.8225, lon: -0.1372 } };
+  it('pairs the near ones and leaves the far one alone', () => {
+    const near = withNeighbour(placesOf([photo('a'), photo('b'), photo('c'), photo('d')], placed));
+    assert.deepEqual([...near].sort(), ['a', 'b']);
+  });
+  it('counts GPS as well as a hand placing, the hand first', () => {
+    const at = placesOf([photo('a'), photo('g', { location: { lat: 51.51, lon: -0.08 } })], { a: placed.a }, {});
+    assert.deepEqual([...withNeighbour(at)].sort(), ['a', 'g']);
+    assert.deepEqual(placesOf([photo('a')], { a: placed.a }, { a: placed.c }).get('a'), placed.a);
+  });
+  it('a photo alone, or with no place, has none', () => {
+    assert.equal(withNeighbour(placesOf([photo('a'), photo('c')], placed)).size, 0);
+    assert.equal(withNeighbour(new Map()).size, 0);
+  });
+  it('keeps Plan again off a lone photo in Scout too', () => {
+    const lens = { focalLength: '35 mm', camera: 'SONY ILCE-7M4' };
+    const photos = resolveMinePhotos([chapter([{ ...photo('a', lens), medium: 'digital', width: 6000, height: 4000 } as never, { ...photo('c', lens), medium: 'digital', width: 6000, height: 4000 } as never])], placed);
+    assert.ok(photos.every((p) => !p.plan));
+    const pair = resolveMinePhotos([chapter([{ ...photo('a', lens), medium: 'digital', width: 6000, height: 4000 } as never, { ...photo('b', lens), medium: 'digital', width: 6000, height: 4000 } as never])], placed);
+    assert.ok(pair.every((p) => p.plan), 'two near each other both have it');
+  });
 });
