@@ -2571,8 +2571,10 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   .mm-title { font-size: 1.3rem; }
   .mm-controls { padding: var(--sp-1) var(--sp-3) var(--sp-2); }
   .mm-track { --mm-hit: var(--hit); margin: 0 1rem; }
-  .mm-size { order: 3; flex: 1 1 100%; }
-  .mm-size input { flex: 1 1 auto; width: auto; }
+  /* Brush/Erase and Size on one line, the four fills evenly on the next. */
+  .mm-size { flex: 1 1 40%; }
+  .mm-size input { flex: 1 1 auto; width: auto; min-width: 0; }
+  .mm-tools > .btn { flex: 1 1 20%; margin-left: 0; padding-inline: 0; }
 }
 
 /* ---- Albums -----------------------------------------------------------------

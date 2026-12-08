@@ -11,7 +11,8 @@
 // so the stage is the finished photo, give or take the server's crossfade.
 
 import { MIN_LOOP, MAX_LOOP, defaultRecipe } from '../motion/recipe';
-import { setBusy } from './busy';
+import { subjectRect } from '../motion/subject-fit';
+import { isBusy, setBusy } from './busy';
 
 export type MakerRow = { filename: string; status: string; error?: string; [key: string]: unknown };
 
@@ -34,6 +35,7 @@ const TINT_FADE = 600;
 const SEND_SHARE = 0.8;
 const COULDNT = 'Couldn’t add this clip';
 const MAKE_FAILED = 'Couldn’t make it';
+const NO_SUBJECT = 'No subject found';
 
 interface Session {
   file: File;
@@ -182,14 +184,17 @@ function build() {
   sizeLabel.append(make('span', '', 'Size'), size);
   const all = button('btn mm-all', 'All');
   const clear = button('btn mm-clear', 'Clear');
-  tools.append(seg, sizeLabel, all, clear);
+  // The still frame's subject as the brush, or everything but it (the Mac finds it).
+  const subject = button('btn mm-subject', 'Subject');
+  const rest = button('btn mm-rest', 'Rest');
+  tools.append(seg, sizeLabel, all, clear, subject, rest);
   controls.append(time, tools);
 
   root.append(head, stage, controls);
   document.body.append(root);
   return {
     root, cancel, add, stage, view, still, loop, canvas, ring, wait, waitText, bar, fill,
-    controls, track, span, playhead, hStart, hEnd, hStill, length, brush, erase, size, all, clear,
+    controls, track, span, playhead, hStart, hEnd, hStill, length, brush, erase, size, all, clear, subject, rest,
     note, noteTitle, noteText, noteClose, noteBody,
   };
 }
@@ -251,12 +256,12 @@ function hideNote() {
   ui.noteTitle.setAttribute('aria-expanded', 'false');
 }
 
-/** "Couldn’t make it", with the server's reason behind a tap when it says more. */
-function showNote(reason: string) {
+/** "Couldn’t make it" (or `title`), with the server's reason behind a tap when it says more. */
+function showNote(reason: string, title = MAKE_FAILED) {
   if (!ui) return;
   hideNote();
-  const more = Boolean(reason) && reason !== MAKE_FAILED;
-  ui.noteText.textContent = MAKE_FAILED;
+  const more = Boolean(reason) && reason !== title;
+  ui.noteText.textContent = title;
   ui.noteBody.textContent = more ? reason : '';
   ui.noteTitle.disabled = !more;
   if (more) {
@@ -332,6 +337,62 @@ function showRing(e: PointerEvent) {
   ui.ring.style.height = `${d}px`;
   ui.ring.style.left = `${e.clientX - stage.left}px`;
   ui.ring.style.top = `${e.clientY - stage.top}px`;
+}
+
+let finding = false; // Subject or Rest is asking the Mac
+
+/**
+ * Subject: the brush becomes the subject of the still frame. Rest: everything
+ * but it. The Mac finds it (POST /api/motion/subject); with none found the
+ * brush is left as it was and the corner note says so.
+ */
+async function fillSubject(which: 'subject' | 'rest', btn: HTMLButtonElement) {
+  const s = current;
+  if (!ui || !s?.ready || s.making || finding || isBusy(btn)) return;
+  finding = true;
+  hideNote();
+  setBusy(btn, true);
+  let img: ImageBitmap | null = null;
+  let reason = '';
+  try {
+    const res = await fetch('/api/motion/subject', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: s.token, at: s.still }),
+    });
+    if (res.status === 200) img = await createImageBitmap(await res.blob());
+    else if (res.status !== 204) {
+      const data = await res.json().catch(() => ({}));
+      console.warn('[motion] subject:', data.error || `HTTP ${res.status}`);
+      if (res.status === 501 && data.error) reason = data.error; // the helper can't run here
+    }
+  } catch (err) {
+    console.warn('[motion] subject:', err);
+    reason = 'Connection lost';
+  } finally {
+    finding = false;
+    setBusy(btn, false);
+  }
+  if (current !== s || !s.ready || s.making) {
+    img?.close();
+    return;
+  }
+  if (!img) {
+    showNote(reason, NO_SUBJECT);
+    return;
+  }
+  const r = subjectRect(img.width, img.height, w, h);
+  mctx.globalCompositeOperation = 'source-over';
+  mctx.clearRect(0, 0, w, h);
+  if (which === 'rest') {
+    mctx.fillStyle = '#fff';
+    mctx.fillRect(0, 0, w, h);
+    mctx.globalCompositeOperation = 'destination-out';
+  }
+  mctx.drawImage(img, r.x, r.y, r.w, r.h);
+  mctx.globalCompositeOperation = 'source-over';
+  img.close();
+  s.brushed = anyBrushed();
+  tintFrom = performance.now();
+  syncAdd();
 }
 
 // --- The timeline -----------------------------------------------------------
@@ -785,6 +846,8 @@ function wire(u: UI) {
     current.brushed = false;
     syncAdd();
   });
+  u.subject.addEventListener('click', () => void fillSubject('subject', u.subject));
+  u.rest.addEventListener('click', () => void fillSubject('rest', u.rest));
 
   wireHandle(u.hStart, 'start');
   wireHandle(u.hEnd, 'end');
