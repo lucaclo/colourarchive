@@ -8,6 +8,10 @@
   network-dependent); worth a look.
 
 ## Next
+- Moving covers (branch `cover-depth`, uncommitted): a moving photo as a cover plays, and the
+  subject goes in front of the title. Try it on Luca's own clips (the one real moving photo is the
+  sea, so no subject), then commit and open a PR on Luca's word. Not tried: Safari, iPhone/iPad,
+  the Mac app (the Swift helper compiled from the server there).
 - Round 18 (`replica/round-18/`, branch `round-18`, uncommitted): read `after.md`, then commit
   and open a PR on Luca's word. Try on a real iPhone and iPad: Review's swipe down (U2), the
   printer test sheet on the home printer (B2), the bands in Insights (A4). Open calls: keep
@@ -62,6 +66,16 @@
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
 
+- 2026-12-08 · cover-depth · "If the cover is a video, the subject hides the title, and the title
+  shows as it moves away": a moving photo as a cover (home or album) now plays its loop. The first
+  time, the Mac lifts the subject from every frame with Apple Vision (a Swift helper built once into
+  ~/Library/Caches) and saves `<id>-cutout.mp4`, the loop with its masks stacked underneath. The
+  cover draws the picture behind the title and the subject in front of it. No subject, or one
+  filling more than half the frame: plain loop, title in front. Reduce Motion: the still.
+  Checked: unit 2675, check, lint (no new warnings), CI build. Playwright on a throwaway (:4440)
+  with a made-up clip (a building sliding across): the title is hidden and shows again, on desktop
+  and iPhone sizes; a tap still opens the viewer; Reduce Motion has no layers; a no-subject cover
+  plays the plain loop and isn't asked again.
 - 2026-12-07 · round-18 · Round 18, research-led, every area: one press does one thing and the busy
   look waits 1 s (Q1–Q7); Match switches per move, provenance, Close/Different light; search facts
   as pieces and Closest; This day and Not seen lately; By month in Insights; zine With the facing

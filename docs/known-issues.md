@@ -238,6 +238,17 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   `-pix_fmt gray` give different values for the same frame.
 - In zsh, `$K:end_frame` inside a filter string is read as a `:e` modifier. Write `${K}`.
 
+- Cover cut-outs (`lib/motion/cutout.ts`): the Swift helper is compiled from the source inside
+  that file into `~/Library/Caches/Colour Archive/cutout-<hash>`; changing the source makes a new
+  one. It checks `xcode-select -p` first, because a bare `/usr/bin/swiftc` without the Command Line
+  Tools opens an install prompt. No tools: the plain loop, and the endpoint says 501.
+- The cover's subject layer darkens itself by the same scrim as `.cover-photo::after` (in its
+  shader). Change that scrim and change `FRAG` in `lib/ui/cover-motion.ts` too, or the subject
+  shows lighter than what's around it.
+- In a fresh worktree the dev server is plain HTTP (no dev cert) and `public/img` is empty. To see
+  photos, symlink a throwaway's `.archive/public/img/*` into it one by one, and delete the links
+  afterwards (a file made later needs its own link).
+
 ## Albums
 - A prerendered dynamic route in dev keeps getStaticPaths' first answer until a source file
   changes, so an album made after that answered 404. `albumsOnRequestInDev` in

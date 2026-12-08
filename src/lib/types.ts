@@ -39,6 +39,9 @@ export interface Derivative {
 export interface Motion {
   loops: { width: number; mp4: string }[]; // narrowest first; mp4 is a /img/... path
   duration: number; // seconds, one pass of the loop
+  /** For the cover: the widest loop over its subject's mask, stacked (motion/cutout.ts).
+   *  Absent: not made yet. Null: made, and no subject to lift. */
+  cutout?: { width: number; height: number; mp4: string } | null;
 }
 
 export interface Photo {
