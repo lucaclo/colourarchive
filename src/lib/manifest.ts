@@ -218,6 +218,23 @@ export function setCoverMask(id: string, mask: NonNullable<Photo['coverMask']> |
   });
 }
 
+/** A moving photo's loops made smooth (motion/smooth.ts): `swap` puts the new files in
+ *  place, under the store's lock, only while the loops are still those of `from`
+ *  (a re-make or a removal since gives false), then the store says their rate. */
+export function setLoopsFps(id: string, from: Motion, fps: number, swap: () => Promise<boolean>): Promise<boolean> {
+  return withLock(async () => {
+    const photos = await readStore();
+    const motion = photos.find((p) => p.id === id)?.motion;
+    const same = (m: Motion) => JSON.stringify([m.loops, m.duration, m.fps]);
+    if (!motion || same(motion) !== same(from)) return false;
+    if (!(await swap())) return false;
+    const next = photos.map((p): Photo => (p.id === id && p.motion ? { ...p, motion: { ...p.motion, fps } } : p));
+    await writeJson(STORE_PATH, next);
+    await rebuild();
+    return true;
+  });
+}
+
 const mtimeOf = async (p: string): Promise<number> => {
   try {
     return (await fs.stat(p)).mtimeMs;

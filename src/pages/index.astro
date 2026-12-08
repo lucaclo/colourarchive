@@ -18,6 +18,7 @@ import ColourFilter from '../components/ColourFilter.astro';
 import { inferRolls, frameCaption, type Roll } from '../lib/rolls';
 import { readAlbums, resolveAlbums, viewOf } from '../lib/albums';
 import { readHomeCover } from '../lib/home-cover';
+import { needsSmoothing } from '../lib/motion/smooth';
 import { notInAlbum } from '../lib/album-sets';
 import { MADE, notSeenLately, thisDay } from '../lib/resurface';
 import { bandBackground, colourCalendar } from '../lib/colour-calendar';
@@ -581,6 +582,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
                       data-accent={oklchCss({ L: 0.78, C: Math.min(ch.oklch.C, 0.11), H: ch.oklch.H })}
                       data-ratio={(p.height / p.width).toFixed(4)}
                       data-loops={p.motion ? p.motion.loops.map((l) => `${l.width}:${l.mp4}`).join(',') : undefined}
+                      data-smooth={!STATIC && needsSmoothing(p.motion) ? '' : undefined}
                       data-cover={p.motion?.cover?.mp4}
                       data-cover-fps={p.motion?.cover?.fps}
                       data-cover-subject={p.motion?.cover?.subject ? '' : undefined}

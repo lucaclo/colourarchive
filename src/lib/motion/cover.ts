@@ -84,7 +84,7 @@ export function stackArgs(src: string, size: { width: number; height: number }, 
     // as 0 and 255 when the browser decodes it.
     `[1:v]tpad=start=2:stop=2:start_mode=clone:stop_mode=clone,tmedian=radius=2,scale=out_range=tv,format=yuv420p,${TAGGED}[m];` +
       `[0:v]format=yuv420p,${TAGGED}[c];` +
-      `[c][m]vstack=inputs=2[v]`,
+      `[c][m]vstack=inputs=2,${TAGGED}[v]`,
     '-map', '[v]', ...X264, ...OUT(out),
   ];
 }
@@ -303,7 +303,7 @@ export function coverHelper(): Promise<string | null> {
 }
 
 /** The loop at COVER_FPS, or null where macOS can't make the frames. */
-async function smoother(bin: string, loop: string, out: string): Promise<boolean> {
+export async function smoother(bin: string, loop: string, out: string): Promise<boolean> {
   try {
     await run(bin, ['frames', loop, out, String(COVER_FPS)], { timeout: 10 * 60_000 });
     return true;
