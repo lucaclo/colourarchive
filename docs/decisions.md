@@ -11,6 +11,11 @@ from this session; if you do, say which line and why. Add new ones with the date
   subject, or everything but it, found on the Mac (Vision, `POST /api/motion/subject`, from the proxy
   at the still time). No subject or no helper: the brush stays and the corner note says "No subject
   found" (the reason behind a tap).
+- 2026-12-08 · Every moving photo's loops play at 60 fps: made at the clip's rate, then under
+  50 fps the frames between are made by macOS (`lib/motion/smooth.ts`, the cover helper's `frames`
+  step), still seamless. Older Macs (before 15.4) keep the clip's rate, with nothing said. Loops
+  made before are redone the first time they play on the Mac and by `check:photos --fix`;
+  `motion.fps` records the rate. Replaces the 2026-12-01 output-rate wording.
 - 2026-12-08 · A still cover's subject layer is a plain element masked by `<id>-cover-mask.png`
   (CSS `mask-image`, its own copy of the scrim), not WebGL: nothing moves, and it works in Safari.
 - 2026-12-08 · A moving cover plays at 60 fps: its own video (`<id>-cover.mp4`, `motion.cover`),

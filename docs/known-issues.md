@@ -265,6 +265,14 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   mask must already exist.
 - Vision finds no subject in a small, dark, low-contrast figure (`DSC06160` gets 0%): that cover
   stores null and keeps its title in front.
+- `cover.ts` → `store.ts` → `smooth.ts` import each other: never use another of the three's
+  exports at the top level (a `const X = COVER_FPS` gave "Cannot access before initialization").
+  Re-export instead.
+- Functions passed to `page.evaluate` from a tsx-run test can fail with `__name is not defined`;
+  run `page.evaluate('window.__name = (f) => f')` first.
+- With six 60 fps loops playing in headless Chromium (software decode) some loops show 49–58
+  frames a second though the median frame time is 16.7 ms. Judge smoothness on the Mac's display.
+- ffmpeg's `vstack` drops colour primaries and transfer: tag after it (`stackArgs` does).
 - The cover's subject layer darkens itself by the same scrim as `.cover-photo::after` (in its
   shader). Change that scrim and change `FRAG` in `lib/ui/cover-motion.ts` too, or the subject
   shows lighter than what's around it.
