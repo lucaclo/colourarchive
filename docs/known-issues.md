@@ -255,6 +255,16 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
 - In Playwright, `response.body()` from `waitForResponse` can come back empty for a response the
   page reads as a blob (the subject PNG). Pass it through `page.route` with `route.fetch()` and
   `route.fulfill({ response, body })` to keep the bytes.
+- Archive photos and Inspiration board pictures share ids (content hashes) and `IMG_DIR` file
+  names. Removing a photo from the archive deletes `<id>-*.avif` the board may still show. An e2e
+  that adds board pictures to the archive and removes them must keep and restore those files
+  (`tests/round19-still-cover.e2e.ts` does). The app itself doesn't check yet.
+- A still cover's front layer (`.cover-still::after`) copies the `.cover-photo::after` gradient,
+  as `FRAG` in `cover-motion.ts` does: change all three together.
+- `npm run a11y` blocks `POST /api/cover/mask`; for it to see a still cover's subject layer, the
+  mask must already exist.
+- Vision finds no subject in a small, dark, low-contrast figure (`DSC06160` gets 0%): that cover
+  stores null and keeps its title in front.
 - The cover's subject layer darkens itself by the same scrim as `.cover-photo::after` (in its
   shader). Change that scrim and change `FRAG` in `lib/ui/cover-motion.ts` too, or the subject
   shows lighter than what's around it.
