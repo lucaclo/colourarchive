@@ -170,7 +170,7 @@ async function ingestClaiming(items: IngestItem[], claimed: Set<string>): Promis
   const photos = processed.map((p) => p.photo).filter((p): p is Photo => Boolean(p));
   // Issue #139: a photo's GPS goes to the private photos.gps.json, never into
   // photos.json or the manifest, which are committed to a public repository.
-  const gps: Record<string, { lat: number; lon: number }> = {};
+  const gps: Record<string, { lat: number; lon: number; heading?: number }> = {};
   for (const p of photos) {
     if (p.exif.location) gps[p.id] = p.exif.location;
     delete p.exif.location;

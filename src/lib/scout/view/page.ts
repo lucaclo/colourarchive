@@ -12101,7 +12101,8 @@ export async function startScout(): Promise<void> {
       return;
     }
     const taken = wallClockToInstant(plan.taken, plan.offset, timeZone);
-    const found = sameLightAhead(centre.lat, centre.lon, taken, new Date());
+    // Issue #222: with the bearing to the subject, the next time the light falls on it the same way.
+    const found = sameLightAhead(centre.lat, centre.lon, taken, new Date(), undefined, plan.bearing != null ? { bearing: plan.bearing } : undefined);
     const day = (d: Date) => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone });
     if (found.kind === 'dark') {
       // The same date and wall-clock time, in the next year it's still ahead.
@@ -12113,6 +12114,12 @@ export async function startScout(): Promise<void> {
       goToInstant(next);
       const landed = currentInstant() ?? next;
       when.textContent = `${found.refusal} ${day(landed)}, ${formatClock(landed, timeZone)}.`;
+      return;
+    }
+    if (found.kind === 'light') {
+      goToInstant(found.at);
+      const landed = currentInstant() ?? found.at;
+      when.textContent = `${found.words} on ${day(landed)} at ${formatClock(landed, timeZone)}: ${found.azimuth.toFixed(0)}°, ${found.altitude.toFixed(0)}° up.`;
       return;
     }
     const why = found.kind === 'anniversary' ? 'its anniversary' : 'the date mirrored about the solstice';

@@ -12,7 +12,7 @@ export interface Exif {
   // Decimal degrees, from GPS EXIF. Only ever set in memory during ingest:
   // it is moved to the private photos.gps.json before the photo is stored,
   // because photos.json and manifest.json are public (issue #139).
-  location?: { lat: number; lon: number };
+  location?: { lat: number; lon: number; heading?: number }; // heading: GPSImgDirection, degrees
   offset?: string; // the camera's own UTC offset, from OffsetTimeOriginal ("+01:00")
 }
 

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { isLatLon, mineFeatures, minePinSize, parsePlacedLocations, placesOf, resolveMinePhotos, withNeighbour, type MineChapterInput } from './mine.ts';
+import { isLatLon, mineFeatures, minePinSize, parseHeadings, parsePlacedLocations, placesOf, resolveMinePhotos, withNeighbour, type MineChapterInput } from './mine.ts';
 
 const photo = (id: string, exif: MineChapterInput['photos'][number]['exif'] = {}) => ({
   id,
@@ -121,5 +121,34 @@ describe('Plan again: only with another photo taken within 10 km', () => {
     assert.ok(photos.every((p) => !p.plan));
     const pair = resolveMinePhotos([chapter([{ ...photo('a', lens), medium: 'digital', width: 6000, height: 4000 } as never, { ...photo('b', lens), medium: 'digital', width: 6000, height: 4000 } as never])], placed);
     assert.ok(pair.every((p) => p.plan), 'two near each other both have it');
+  });
+});
+
+describe('issue #222: which way the camera faced', () => {
+  it('keeps a valid heading on a placement, and a bare heading for a GPS-placed photo', () => {
+    const file = { a: { lat: 1, lon: 2, heading: 90 }, b: { lat: 1, lon: 2, heading: 400 }, g: { heading: 45 }, x: { heading: 'n' } };
+    assert.deepEqual(parsePlacedLocations(file), { a: { lat: 1, lon: 2, heading: 90 }, b: { lat: 1, lon: 2 } });
+    assert.deepEqual(parseHeadings(file), { a: 90, g: 45 });
+  });
+  it('the camera’s own heading first, then one set here; field of view and the real instant', () => {
+    const lens = { focalLength: '35mm', camera: 'SONY ILCE-7CM2', capturedAt: '2026-06-01T09:00:00.000Z', offset: '-03:00' };
+    const mk = (id: string) => ({ ...photo(id, lens), medium: 'digital' as const, width: 6000, height: 4000 });
+    const out = resolveMinePhotos(
+      [chapter([mk('placed'), mk('gps'), mk('bare'), mk('nowhere')])],
+      { placed: { lat: 40, lon: -40, heading: 20 }, bare: { lat: 40, lon: -40 } },
+      { gps: { lat: 40, lon: -40.01, heading: 300 } },
+      { headings: { gps: 10 }, timeZoneOf: () => 'UTC' },
+    );
+    assert.deepEqual(out.map((p) => p.heading), [20, 300, undefined, undefined]);
+    // The camera's offset wins over the zone: 09:00 at −03:00 is 12:00 UTC.
+    assert.equal(out[0].takenAt, '2026-06-01T12:00:00.000Z');
+    assert.ok(Math.abs(out[0].hfov! - 54.3) < 0.05);
+    assert.equal(out[3].takenAt, undefined, 'no place, nothing to light');
+  });
+  it('with no offset, the wall clock is read in the place’s zone', () => {
+    const p = { ...photo('z', { capturedAt: '2026-06-01T09:00:00.000Z' }), medium: 'digital' as const };
+    const [mine] = resolveMinePhotos([chapter([p])], { z: { lat: 40, lon: -40 } }, {}, { timeZoneOf: () => 'Etc/GMT+3' });
+    assert.equal(mine.takenAt, '2026-06-01T12:00:00.000Z');
+    assert.equal(mine.hfov, 50, 'no lens: the assumed 50°');
   });
 });
