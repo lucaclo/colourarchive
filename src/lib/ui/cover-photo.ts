@@ -2,9 +2,12 @@
 // the one picked for the home page (lib/home-cover.ts), if any. A photo's blur is
 // already in the page and shows at once; the photo follows. A moving photo's loop
 // then plays, at 60 fps and its subject in front of the title once it has a cover
-// video (cover-motion.ts); the Mac makes one the first time it's a cover.
+// video (cover-motion.ts); the Mac makes one the first time it's a cover. A still's
+// subject goes in front of the title too (cover-still.ts), from a mask the Mac makes
+// the first time it's a cover.
 
 import { playCover } from './cover-motion';
+import { showStillDepth, wantsMask } from './cover-still';
 
 const frames = () => [...document.querySelectorAll<HTMLElement>('.archive .frame')];
 let shown: HTMLElement | undefined;
@@ -36,6 +39,30 @@ function startMotion(frame: HTMLElement) {
     .catch(() => {}); // the plain loop goes on
 }
 
+/** A still: its subject over the title, once it has a mask; the Mac makes one the first time. */
+function startStill(frame: HTMLElement, photo: HTMLImageElement) {
+  stopMotion();
+  stopMotion = showStillDepth(frame, photo);
+  const box = document.getElementById('cover-photo');
+  if (!wantsMask(frame.dataset, box?.dataset.makeCover !== undefined)) return;
+  frame.dataset.coverMask = ''; // asked once per page
+  fetch('/api/cover/mask', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: frame.dataset.id }),
+  })
+    .then((r) => r.json())
+    .then((reply: { ok?: boolean; mask?: string | null }) => {
+      if (!reply.ok || !reply.mask) return;
+      frame.dataset.coverMask = reply.mask;
+      if (frame === shown) {
+        stopMotion();
+        stopMotion = showStillDepth(frame, photo);
+      }
+    })
+    .catch(() => {}); // the title stays in front
+}
+
 export function showCover(id: string | null) {
   const box = document.getElementById('cover-photo');
   if (!box) return;
@@ -60,7 +87,8 @@ export function showCover(id: string | null) {
     photo.srcset = frame.dataset.set ?? '';
     photo.src = frame.dataset.full ?? '';
     photo.decode().then(() => { if (frame === shown) photo.classList.add('on'); }, () => {}); // the blur stays
-    startMotion(frame);
+    if (frame.dataset.loops) startMotion(frame);
+    else startStill(frame, photo);
   }));
 }
 

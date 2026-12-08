@@ -204,6 +204,20 @@ export function setCover(id: string, from: Motion['loops'], cover: NonNullable<M
   });
 }
 
+/** A still's cover mask (motion/cover-mask.ts), or null for nothing worth cutting. Kept
+ *  only on a still photo still in the archive: false when it's gone or has become a
+ *  moving photo (its cover video does the job). */
+export function setCoverMask(id: string, mask: NonNullable<Photo['coverMask']> | null): Promise<boolean> {
+  return withLock(async () => {
+    const photos = await readStore();
+    const photo = photos.find((p) => p.id === id);
+    if (!photo || photo.motion) return false;
+    await writeJson(STORE_PATH, photos.map((p): Photo => (p.id === id ? { ...p, coverMask: mask } : p)));
+    await rebuild();
+    return true;
+  });
+}
+
 const mtimeOf = async (p: string): Promise<number> => {
   try {
     return (await fs.stat(p)).mtimeMs;
@@ -489,6 +503,8 @@ async function removePhotoLocked(id: string): Promise<{ manifest: Manifest; remo
   for (const extra of [photo.motion?.cover, photo.motion?.cutout]) {
     if (extra) await fs.rm(path.join(IMG_DIR, path.basename(extra.mp4)), { force: true });
   }
+  // A still cover's subject (motion/cover-mask.ts) is made again if it comes back.
+  if (photo.coverMask) await fs.rm(path.join(IMG_DIR, path.basename(photo.coverMask.png)), { force: true });
 
   await writeJson(STORE_PATH, photos.filter((p) => p.id !== id));
 

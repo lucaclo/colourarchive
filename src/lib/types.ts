@@ -72,6 +72,10 @@ export interface Photo {
   addedAt: string; // when ingested
   source?: string; // attribution for inspiration items (photographer / URL)
   motion?: Motion; // a moving photo's loops; kept in the client manifest
+  /** A still's subject for the cover (motion/cover-mask.ts): a white PNG whose alpha is
+   *  the subject, drawn over the title. null: checked, nothing worth cutting, not asked
+   *  again. Absent: not checked yet. A moving photo never has one (its cover video does it). */
+  coverMask?: { png: string; width: number; height: number } | null;
   // --- Similarity features (stored, stripped from the client manifest) ------
   embedding?: number[];  // 384-d DINOv2 visual fingerprint (subject + composition)
   colourGrid?: number[]; // 4x4 grid of OKLab [L,a,b] per cell — colour & tonal layout
