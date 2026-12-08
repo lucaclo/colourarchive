@@ -273,6 +273,11 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
 - With six 60 fps loops playing in headless Chromium (software decode) some loops show 49–58
   frames a second though the median frame time is 16.7 ms. Judge smoothness on the Mac's display.
 - ffmpeg's `vstack` drops colour primaries and transfer: tag after it (`stackArgs` does).
+- A still cover's breath scales the images inside `#cover-photo`, never the box, so its scrim
+  stays put. The subject layer scales whole (its mask must follow), so its `::after` runs
+  `coverBreatheBack` (1/1.04): change the scale in both keyframes together. A layer added after
+  the breath began is put in step by `currentTime` (`inStep`); check with
+  `document.getAnimations()`, where all `coverBreathe*` share one `currentTime`.
 - The cover's subject layer darkens itself by the same scrim as `.cover-photo::after` (in its
   shader). Change that scrim and change `FRAG` in `lib/ui/cover-motion.ts` too, or the subject
   shows lighter than what's around it.

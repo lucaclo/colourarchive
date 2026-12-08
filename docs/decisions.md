@@ -16,6 +16,10 @@ from this session; if you do, say which line and why. Add new ones with the date
   step), still seamless. Older Macs (before 15.4) keep the clip's rate, with nothing said. Loops
   made before are redone the first time they play on the Mac and by `check:photos --fix`;
   `motion.fps` records the rate. Replaces the 2026-12-01 output-rate wording.
+- 2026-12-08 · A still cover breathes: photo and subject layer scale 1 → 1.04 over 20 s and back
+  (`--ease-io`, alternate: `--ease` mirrored rushes through rest), about the subject's centre from
+  its mask (the photo's centre with none). One CSS animation, origin in `--breathe-at` on `.cover`.
+  Off under Reduce Motion and for moving covers; held off screen or with the page hidden.
 - 2026-12-08 · A still cover's subject layer is a plain element masked by `<id>-cover-mask.png`
   (CSS `mask-image`, its own copy of the scrim), not WebGL: nothing moves, and it works in Safari.
 - 2026-12-08 · A moving cover plays at 60 fps: its own video (`<id>-cover.mp4`, `motion.cover`),
