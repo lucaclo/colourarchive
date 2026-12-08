@@ -3,8 +3,8 @@ import { makeMotion } from '../../../lib/motion/make';
 
 export const prerender = false;
 
-// Make a moving photo from a staged clip: { token, start, end, still, mask },
-// mask a PNG data URL (white moves). Answers like /api/upload.
+// Make a moving photo from a staged clip: { token, start, end, still, mask, slow? },
+// mask a PNG data URL (white moves), slow true for half speed. Answers like /api/upload.
 export const POST: APIRoute = async ({ request }) => {
   try {
     const outcome = await makeMotion(await request.json());

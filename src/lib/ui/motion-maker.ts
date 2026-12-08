@@ -9,8 +9,9 @@
 // The stage is a canvas at the proxy's own size, CSS-scaled to fit. Each
 // frame draws the still, then the playing proxy masked by what was brushed,
 // so the stage is the finished photo, give or take the server's crossfade.
+// Slow plays the proxy at half speed, as the loop will be.
 
-import { MIN_LOOP, MAX_LOOP, defaultRecipe } from '../motion/recipe';
+import { MIN_LOOP, SLOW, defaultRecipe, maxSpan, shownLength } from '../motion/recipe';
 import { subjectRect } from '../motion/subject-fit';
 import { isBusy, setBusy } from './busy';
 
@@ -22,7 +23,11 @@ declare global {
   }
 }
 
-type Clip = { token: string; name: string; duration: number; width: number; height: number; fps: number; trimmed: boolean };
+type Clip = {
+  token: string; name: string; duration: number; width: number; height: number; fps: number; trimmed: boolean;
+  /** This Mac can make the frames in between: Slow is offered. */
+  frames?: boolean;
+};
 type Handle = 'start' | 'end' | 'still';
 
 const STEP = 0.1;
@@ -49,6 +54,7 @@ interface Session {
   start: number;
   end: number;
   still: number;
+  slow: boolean;
   ready: boolean;
   making: boolean;
   brushed: boolean;
@@ -163,7 +169,13 @@ function build() {
   const hStill = slider('mm-still', 'Still');
   track.append(rail, span, playhead, hStart, hEnd, hStill);
   const length = make('span', 'mm-len');
-  time.append(track, length);
+  // Offered only where the Mac can make the frames in between (see ready).
+  const slowLabel = make('label', 'mm-slow');
+  slowLabel.hidden = true;
+  const slow = make('input', 'switch');
+  slow.type = 'checkbox';
+  slowLabel.append(slow, make('span', '', 'Slow'));
+  time.append(track, length, slowLabel);
 
   const tools = make('div', 'mm-row mm-tools');
   const seg = make('div', 'mm-seg');
@@ -194,7 +206,7 @@ function build() {
   document.body.append(root);
   return {
     root, cancel, add, stage, view, still, loop, canvas, ring, wait, waitText, bar, fill,
-    controls, track, span, playhead, hStart, hEnd, hStill, length, brush, erase, size, all, clear, subject, rest,
+    controls, track, span, playhead, hStart, hEnd, hStill, length, slowLabel, slow, brush, erase, size, all, clear, subject, rest,
     note, noteTitle, noteText, noteClose, noteBody,
   };
 }
@@ -406,7 +418,7 @@ function paintTimeline() {
   ui.hStill.style.left = pct(s.still);
   ui.span.style.left = pct(s.start);
   ui.span.style.width = pct(s.end - s.start);
-  ui.length.textContent = secs(s.end - s.start);
+  ui.length.textContent = secs(shownLength(s.end - s.start, s.slow));
   const aria = (el: HTMLElement, now: number, min: number, max: number) => {
     el.setAttribute('aria-valuemin', String(cents(min)));
     el.setAttribute('aria-valuemax', String(cents(max)));
@@ -436,11 +448,12 @@ function seekLoop(t: number) {
   ui.loop.currentTime = t;
 }
 
-/** Move one handle; the loop keeps within MIN_LOOP..MAX_LOOP by pushing the other. */
+/** Move one handle; the loop keeps within MIN_LOOP..maxSpan by pushing the other. */
 function setTime(which: Handle, t: number) {
   const s = current;
   if (!s) return;
   const D = s.duration;
+  const longest = maxSpan(s.slow);
   t = cents(clamp(t, 0, D));
   if (which === 'still') {
     s.still = t;
@@ -448,11 +461,11 @@ function setTime(which: Handle, t: number) {
   } else if (which === 'start') {
     s.start = Math.min(t, cents(D - MIN_LOOP));
     if (s.end - s.start < MIN_LOOP) s.end = cents(Math.min(D, s.start + MIN_LOOP));
-    if (s.end - s.start > MAX_LOOP) s.end = cents(s.start + MAX_LOOP);
+    if (s.end - s.start > longest) s.end = cents(s.start + longest);
   } else {
     s.end = Math.max(t, cents(Math.min(MIN_LOOP, D)));
     if (s.end - s.start < MIN_LOOP) s.start = cents(Math.max(0, s.end - MIN_LOOP));
-    if (s.end - s.start > MAX_LOOP) s.start = cents(s.end - MAX_LOOP);
+    if (s.end - s.start > longest) s.start = cents(s.end - longest);
   }
   paintTimeline();
 }
@@ -510,6 +523,22 @@ function restartLoop() {
   if (!ui || !current) return;
   seekLoop(current.start);
   ui.loop.play().catch(() => {});
+}
+
+/** Slow on or off: the proxy plays as the loop will, and a span too long for it ends sooner. */
+function setSlow(on: boolean) {
+  const s = current;
+  if (!ui || !s) return;
+  s.slow = on;
+  ui.slow.checked = on;
+  const rate = on ? 1 / SLOW : 1;
+  ui.loop.defaultPlaybackRate = rate;
+  ui.loop.playbackRate = rate;
+  if (s.end - s.start > maxSpan(on)) {
+    setTime('end', s.start + maxSpan(on));
+    restartLoop();
+  }
+  paintTimeline();
 }
 
 // --- The stage --------------------------------------------------------------
@@ -662,6 +691,8 @@ function ready(s: Session, clip: Clip) {
   const own = ui.loop.duration;
   s.duration = Number.isFinite(own) && own > 0 ? Math.min(clip.duration, own) : clip.duration;
   Object.assign(s, defaultRecipe(s.duration));
+  ui.slowLabel.hidden = !clip.frames;
+  setSlow(false);
   s.ready = true;
   ui.wait.hidden = true;
   ui.controls.inert = false;
@@ -702,7 +733,7 @@ async function addIt() {
   o.fillStyle = '#000';
   o.fillRect(0, 0, w, h);
   o.drawImage(mask, 0, 0);
-  const body = { token: s.token, start: s.start, end: s.end, still: s.still, mask: out.toDataURL('image/png') };
+  const body = { token: s.token, start: s.start, end: s.end, still: s.still, slow: s.slow, mask: out.toDataURL('image/png') };
   let reason = MAKE_FAILED;
   try {
     const res = await fetch('/api/motion/make', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -745,6 +776,10 @@ function finish(rows: MakerRow[] | null) {
     v.removeAttribute('src');
     v.load();
   }
+  ui.loop.defaultPlaybackRate = 1;
+  ui.loop.playbackRate = 1;
+  ui.slow.checked = false;
+  ui.slowLabel.hidden = true;
   if (s.url) URL.revokeObjectURL(s.url);
   mctx.clearRect(0, 0, mask.width, mask.height);
   w = 0;
@@ -846,6 +881,11 @@ function wire(u: UI) {
     current.brushed = false;
     syncAdd();
   });
+  u.slow.addEventListener('change', () => {
+    // Not while making: what was sent is what's made.
+    if (current?.ready && !current.making) setSlow(u.slow.checked);
+    else u.slow.checked = Boolean(current?.slow);
+  });
   u.subject.addEventListener('click', () => void fillSubject('subject', u.subject));
   u.rest.addEventListener('click', () => void fillSubject('rest', u.rest));
 
@@ -875,7 +915,7 @@ function run(file: File): Promise<MakerRow[] | null> {
     accent = readAccent();
     const s: Session = {
       file, resolve, xhr: null, sent: false, cancelled: false, token: '', url: '',
-      duration: 0, start: 0, end: 0, still: 0, ready: false, making: false, brushed: false,
+      duration: 0, start: 0, end: 0, still: 0, slow: false, ready: false, making: false, brushed: false,
     };
     current = s;
     document.documentElement.classList.add('mm-open');
