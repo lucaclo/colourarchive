@@ -49,6 +49,18 @@ function loopVideo(): HTMLVideoElement {
   return v;
 }
 
+/** Loops made under 50 fps (`data-smooth`, only from the Mac): the Mac makes them
+ *  again at 60 the first time they play (lib/motion/smooth.ts). Once per page. */
+function smoothLater(frame: HTMLElement) {
+  if (frame.dataset.smooth === undefined || !frame.dataset.id) return;
+  delete frame.dataset.smooth;
+  fetch('/api/motion/loops', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: frame.dataset.id }),
+  }).catch(() => {}); // they play at their own rate
+}
+
 function unload(v: HTMLVideoElement) {
   v.pause();
   v.removeAttribute('src');
@@ -96,6 +108,7 @@ function play(frame: HTMLElement, s: FrameState) {
     v.src = atLeast(loops, frame.clientWidth * devicePixelRatio).mp4;
     frame.append(v);
     s.video = v;
+    smoothLater(frame);
   }
   if (s.video.paused) s.video.play().catch(() => {}); // the still stays
 }
@@ -205,6 +218,7 @@ function syncViewer() {
     lbImg.after(v);
     lbVideo = v;
     lbId = id;
+    smoothLater(frame!);
   }
   place(lbVideo, lbImg);
   showViewerVideo();

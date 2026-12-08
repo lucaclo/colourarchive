@@ -303,7 +303,7 @@ export function coverHelper(): Promise<string | null> {
 }
 
 /** The loop at COVER_FPS, or null where macOS can't make the frames. */
-async function smoother(bin: string, loop: string, out: string): Promise<boolean> {
+export async function smoother(bin: string, loop: string, out: string): Promise<boolean> {
   try {
     await run(bin, ['frames', loop, out, String(COVER_FPS)], { timeout: 10 * 60_000 });
     return true;

@@ -97,6 +97,7 @@ test('a re-make that succeeds replaces both loops, only when committed', async (
   assert.deepEqual(pending.motion, {
     loops: [{ width: 960, mp4: `/img/${ID}-loop-960.mp4` }, { width: 1920, mp4: `/img/${ID}-loop-1920.mp4` }],
     duration: 2.4,
+    fps: 30, // not a video, so kept at the clip's rate
   });
   assert.equal(await fs.readFile(loopFile(960), 'utf8'), 'old 960', 'nothing in place before the commit');
   await pending.commit();

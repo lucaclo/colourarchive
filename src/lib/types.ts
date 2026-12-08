@@ -39,6 +39,9 @@ export interface Derivative {
 export interface Motion {
   loops: { width: number; mp4: string }[]; // narrowest first; mp4 is a /img/... path
   duration: number; // seconds, one pass of the loop
+  /** The loops' frame rate: 60 once macOS has made the frames in between (motion/smooth.ts).
+   *  Absent: made before the rate was kept, at the clip's own (30 at most). */
+  fps?: number;
   /** For the cover (motion/cover.ts): the widest loop at 60 fps, and with a subject,
    *  its mask stacked underneath (twice the height). Absent: not made yet. */
   cover?: { width: number; height: number; mp4: string; fps: number; subject: boolean };
