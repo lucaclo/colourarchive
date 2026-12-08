@@ -18,13 +18,14 @@ The repo is public. Photos, locations and photographer lists stay out of git.
   work to the `builder` agent and diff review to the `reviewer` agent.
 - Keep for yourself: design calls, anything touching WebGL/MapLibre custom layers,
   the Match model, and anything where the brief would be longer than the change.
-  Workers run on the same model as the main session (`model: inherit`).
 - Send research and wide code searches to `Explore` so only the summary comes back.
 - Parallel builders only on files that don't overlap. Use worktree isolation otherwise.
 - Every brief has: Goal, Files to read, Constraints (from decisions.md), and
   `Done when:` a command to run or a thing to see.
 - Before accepting a worker's result, rerun its `Done when:` check yourself. On a
   fail, send it back with the output. Never pass a worker's report on unchecked.
+- A UI brief's `Done when:` includes `npm run a11y`. Read a worker's "calls the brief
+  didn't cover" against the quality bar first; that's where faults hide.
 
 ### Brief template
 ```
@@ -41,7 +42,7 @@ Report: the commands you ran and their output, and the files you changed.
 | Unit tests | `npm test` |
 | Types + Astro scripts | `npm run check` |
 | Lint | `npm run lint` |
-| Build (CI `verify` = test + check + build) | `npm run build` |
+| Build (CI `verify` = test + check + build) | `npm run build` (`CI=true` in a worktree) |
 | Scout smoke (network-dependent, not required) | `npm run smoke` |
 | Accessibility, WCAG 2.2 AA on a phone | `npm run a11y` |
 | Phone preview | `npm run mobile` |

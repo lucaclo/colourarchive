@@ -1,15 +1,13 @@
 # Progress
 
 ## Now
-- Round 17 (the photo viewer) and Cover-in-menu merged to `main` on 6 Dec, on Luca's word,
-  after #204 (albums open in place, Mac app v0.2.25). A release comes only from a merge to
-  `main`; work left uncommitted in a worktree never reaches the app.
+- Round 18 merged to `main` on 7 Dec as #206 (Luca's word), `verify` and the app build green;
+  the merge releases the Mac app. Before it: Round 17 (#205) on 6 Dec.
 - CI `smoke` fails in the same 15 Scout tests on `main` as on #163 (not required,
   network-dependent); worth a look.
 
 ## Next
-- Round 18 (`replica/round-18/`, branch `round-18`, uncommitted): read `after.md`, then commit
-  and open a PR on Luca's word. Try on a real iPhone and iPad: Review's swipe down (U2), the
+- Round 18 (`replica/round-18/after.md`, merged #206). Try on a real iPhone and iPad: Review's swipe down (U2), the
   printer test sheet on the home printer (B2), the bands in Insights (A4). Open calls: keep
   Insights' "On this day" beside the This day album, or drop one; a coarser arrow step for
   Scout (S5 does nothing until then); pair RAWs in the iCloud inbox too.
@@ -67,6 +65,7 @@ One line per session, newest first: date · branch · what changed · what's ope
   as pieces and Closest; This day and Not seen lately; By month in Insights; zine With the facing
   page and Printer edges; Scout Sun here, Mist/Unsure, hatched estimated shadows; Add & remove
   tiles at once, Review, Already in: and RAW with its JPEG. Numbers in `replica/round-18/after.md`.
+  Merged as #206.
 
 - 2026-12-06 · cover-in-menu · Round 17, the photo viewer: one gesture engine (the next photo
   follows the finger, flicks, pinch and trackpad, zoom with edges), nothing over the photo,
