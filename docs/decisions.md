@@ -30,6 +30,11 @@ from this session; if you do, say which line and why. Add new ones with the date
   Measured as it plays (every 4th frame, the mask drawn 96 px wide), not when the cover is made.
   The words go over the title on one line, shrunk only if they must fit; the h1 never changes
   size and its name stays the title. Covers that never hide the title change nothing.
+- 2026-12-08 · Scout (#222): a placed photo's card names the light on its subject with
+  `lighting.ts`'s bands, relative to the camera-to-subject bearing (heading + mask centroid through
+  the lens's field of view, 50° with no lens): behind ≤ 45°, in their face ≥ 135°, rim counts as
+  behind. Headings live in `photos.locations.json` (private); the camera's GPSImgDirection wins.
+  Plan again with a bearing matches the words at the photo's altitude on the same side of noon.
 - 2026-12-08 · A still cover's subject layer is a plain element masked by `<id>-cover-mask.png`
   (CSS `mask-image`, its own copy of the scrim), not WebGL: nothing moves, and it works in Safari.
 - 2026-12-08 · A moving cover plays at 60 fps: its own video (`<id>-cover.mp4`, `motion.cover`),

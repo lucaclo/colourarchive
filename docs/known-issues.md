@@ -292,6 +292,13 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   uses a drawn tram (1100×300 in a 1280×720 clip), which Vision lifts as one subject.
 - The title-swap check's `drawImage` from the video into a `willReadFrequently` canvas costs
   4–5 ms on the frames it runs: keep it to 1 in 4.
+- A `.mine-pin` (or any MapLibre marker element) must not set `position: relative`: it beats
+  `.maplibregl-marker`'s absolute and every marker after the first is laid out in flow, off its
+  place. Check: a pin's rect centre against `map.project` of its place.
+- Plan again with `po` (camera offset) finishes before the place's zone is known, so its
+  "at HH:MM" is in the browser's zone while Scout's clock uses the place's. Not fixed.
+- Scout flies to a link's place after load: before measuring map positions in an e2e, call
+  `map.stop()`, `jumpTo` and wait for `idle`, or a projected point drifts.
 - The cover's subject layer darkens itself by the same scrim as `.cover-photo::after` (in its
   shader). Change that scrim and change `FRAG` in `lib/ui/cover-motion.ts` too, or the subject
   shows lighter than what's around it.
