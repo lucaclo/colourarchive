@@ -144,6 +144,13 @@ describe('plan again in a link', () => {
     assert.equal(decodePlanAgain('l=<script>,35&pt=2026-02-31T10:00'), null);
     assert.equal(decodePlanAgain('at=1,2'), null);
   });
+  it('issue #222: carries the bearing to the subject, to a tenth of a degree', async () => {
+    const { encodePlanAgain, decodePlanAgain } = await import('./share.ts');
+    assert.equal(encodePlanAgain({ bearing: 327.6912 }), 'pb=327.7');
+    assert.deepEqual(decodePlanAgain('pa=x&pb=327.7'), { photo: 'x', bearing: 327.7 });
+    assert.deepEqual(decodePlanAgain('pa=x&pb=360'), { photo: 'x' });
+    assert.deepEqual(decodePlanAgain('pa=x&pb=-4'), { photo: 'x' });
+  });
 
   it('reads a wall clock in the camera offset, or else the place’s zone', async () => {
     const { wallClockToInstant } = await import('./share.ts');

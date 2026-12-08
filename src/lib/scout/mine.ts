@@ -22,12 +22,15 @@
  */
 
 import { lensOfPhoto } from './kit';
-import { encodePlanAgain } from './share';
+import { encodePlanAgain, wallClockToInstant } from './share';
+import { photoHfov } from './subject-light';
 import { distance, type LatLon } from './geo';
 
 /** Hand placements by photo id. `via: 'phone'` marks one accepted from an
- *  iPhone-photo suggestion (issue #139) rather than tapped onto the map. */
-export type PlacedLocations = Record<string, LatLon & { via?: 'phone' }>;
+ *  iPhone-photo suggestion (issue #139) rather than tapped onto the map.
+ *  `heading` (issue #222) is which way the camera faced, degrees from north:
+ *  set by a drag on the map, or, in the GPS file, the camera's GPSImgDirection. */
+export type PlacedLocations = Record<string, LatLon & { via?: 'phone'; heading?: number }>;
 
 export type MineSource = 'placed' | 'phone' | 'gps';
 
@@ -48,6 +51,12 @@ export interface MinePhoto {
   source?: MineSource;
   /** "Plan again" (issue #160): its lens and moment as a Scout link query. */
   plan?: string;
+  /** Which way the camera faced, degrees from north (issue #222). Absent: not known. */
+  heading?: number;
+  /** The lens's horizontal field of view, degrees (`photoHfov`). Located photos only. */
+  hfov?: number;
+  /** The real instant it was taken, ISO, from its wall clock and the place's zone. Located photos only. */
+  takenAt?: string;
 }
 
 /** A finite coordinate on the planet. Everything else is refused. */
@@ -64,15 +73,32 @@ export function isLatLon(value: unknown): value is LatLon {
   );
 }
 
+/** A compass heading, degrees in [0, 360). */
+export const isHeading = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value < 360;
+
 /** Validated rather than trusted — a hand-editable file, same posture
  *  `notes.ts` takes with its own. A bad entry is dropped, not fatal. */
 export function parsePlacedLocations(value: unknown): PlacedLocations {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const placed: PlacedLocations = {};
   for (const [id, entry] of Object.entries(value as Record<string, unknown>)) {
-    if (isLatLon(entry)) placed[id] = { lat: entry.lat, lon: entry.lon, ...((entry as { via?: unknown }).via === 'phone' ? { via: 'phone' as const } : {}) };
+    if (!isLatLon(entry)) continue;
+    const { via, heading } = entry as { via?: unknown; heading?: unknown };
+    placed[id] = { lat: entry.lat, lon: entry.lon, ...(via === 'phone' ? { via: 'phone' as const } : {}), ...(isHeading(heading) ? { heading } : {}) };
   }
   return placed;
+}
+
+/** Headings by id from the same file, including those kept for a photo whose
+ *  place is its GPS (an entry with a heading and no position). */
+export function parseHeadings(value: unknown): Record<string, number> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const headings: Record<string, number> = {};
+  for (const [id, entry] of Object.entries(value as Record<string, unknown>)) {
+    const heading = entry && typeof entry === 'object' ? (entry as { heading?: unknown }).heading : undefined;
+    if (isHeading(heading)) headings[id] = heading;
+  }
+  return headings;
 }
 
 /** What `resolveMinePhotos` needs of a manifest photo — kept structural so
@@ -121,8 +147,15 @@ export function withNeighbour(places: Map<string, LatLon>, km = PLAN_AGAIN_KM): 
   return near;
 }
 
+/** What the light line (issue #222) needs beyond the places: headings kept for
+ *  GPS-placed photos, and the zone at a place, to read a wall clock. */
+export interface MineExtras {
+  headings?: Record<string, number>;
+  timeZoneOf?: (lat: number, lon: number) => string;
+}
+
 /** Every archive photo, located where it can be, in manifest order. */
-export function resolveMinePhotos(chapters: MineChapterInput[], placed: PlacedLocations, gpsById: PlacedLocations = {}): MinePhoto[] {
+export function resolveMinePhotos(chapters: MineChapterInput[], placed: PlacedLocations, gpsById: PlacedLocations = {}, extras: MineExtras = {}): MinePhoto[] {
   const out: MinePhoto[] = [];
   const near = withNeighbour(placesOf(chapters.flatMap((c) => c.photos), placed, gpsById));
   for (const chapter of chapters) {
@@ -146,6 +179,15 @@ export function resolveMinePhotos(chapters: MineChapterInput[], placed: PlacedLo
         mine.lat = at.lat;
         mine.lon = at.lon;
         mine.source = hand ? (hand.via === 'phone' ? 'phone' : 'placed') : 'gps';
+        // The camera's own heading first, then one set here.
+        const heading = gpsById[photo.id]?.heading ?? hand?.heading ?? extras.headings?.[photo.id];
+        if (heading !== undefined) mine.heading = heading;
+        mine.hfov = photoHfov(lens, photo.width, photo.height);
+        const wall = photo.exif.capturedAt?.slice(0, 19);
+        if (wall && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(wall)) {
+          const instant = wallClockToInstant(wall, photo.exif.offset, extras.timeZoneOf?.(at.lat, at.lon) ?? 'UTC');
+          if (Number.isFinite(instant.getTime())) mine.takenAt = instant.toISOString();
+        }
       }
       out.push(mine);
     }

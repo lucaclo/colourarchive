@@ -197,6 +197,8 @@ export interface PlanAgain {
   taken?: string;
   /** The camera's UTC offset, `+02:00`. */
   offset?: string;
+  /** Degrees from the camera to the subject (issue #222), when the heading is known. */
+  bearing?: number;
 }
 
 const SENSOR_KEY = /^[a-z]{2,8}$/;
@@ -210,6 +212,7 @@ export function encodePlanAgain(plan: PlanAgain): string {
   }
   if (plan.taken) params.set('pt', plan.taken);
   if (plan.offset) params.set('po', plan.offset);
+  if (plan.bearing != null && Number.isFinite(plan.bearing)) params.set('pb', String(Math.round(plan.bearing * 10) / 10));
   return params.toString();
 }
 
@@ -240,6 +243,8 @@ export function decodePlanAgain(search: string): PlanAgain | null {
   if (taken && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(taken) && isCalendarDate(taken.slice(0, 10))) plan.taken = taken;
   const offset = params.get('po');
   if (offset && /^[+-]\d{2}:\d{2}$/.test(offset)) plan.offset = offset;
+  const bearing = params.get('pb');
+  if (bearing && /^\d{1,3}(\.\d)?$/.test(bearing) && Number(bearing) < 360) plan.bearing = Number(bearing);
   return plan.photo || plan.lens || plan.taken ? plan : null;
 }
 

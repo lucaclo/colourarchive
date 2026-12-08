@@ -117,7 +117,7 @@ function formatShutter(s: number): string {
 }
 
 // EXIF GPS is [deg, min, sec] + a N/S/E/W ref. Convert to signed decimal degrees.
-function parseGps(gps: any): { lat: number; lon: number } | undefined {
+function parseGps(gps: any): { lat: number; lon: number; heading?: number } | undefined {
   if (!gps) return undefined;
   const dms = (v: any, ref: any): number | undefined => {
     if (!Array.isArray(v) || v.length < 3) return undefined;
@@ -129,7 +129,10 @@ function parseGps(gps: any): { lat: number; lon: number } | undefined {
   const lat = dms(gps.GPSLatitude, gps.GPSLatitudeRef);
   const lon = dms(gps.GPSLongitude, gps.GPSLongitudeRef);
   if (lat === undefined || lon === undefined) return undefined;
-  return { lat, lon };
+  // Which way the camera faced, when it recorded one (issue #222). True or
+  // magnetic north alike: a few degrees of declination is inside the light's bands.
+  const dir = Number(gps.GPSImgDirection);
+  return Number.isFinite(dir) && dir >= 0 && dir <= 360 ? { lat, lon, heading: dir % 360 } : { lat, lon };
 }
 
 /**
