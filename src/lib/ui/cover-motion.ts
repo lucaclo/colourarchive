@@ -9,8 +9,13 @@
 // title, which darkens it by the same scrim. Both are drawn from the same frame,
 // so the subject never slips off itself. Without a cover video (not made yet, or the published site
 // before it was): the plain loop, title in front. Reduce Motion: the still.
+// While the subject hides the title, the title can turn into other words (title-swap.ts).
+
+import { titleSwap } from './title-swap';
 
 const DPR_CAP = 2;
+/** The title's cover by the subject is measured on every this-many-th frame drawn. */
+const SWAP_EVERY = 4;
 
 type Loop = { width: number; mp4: string };
 const loopsOf = (frame: HTMLElement): Loop[] =>
@@ -201,6 +206,9 @@ export function playCover(frame: HTMLElement): () => void {
   box.append(v);
   let shown = false;
   const dpr = Math.min(devicePixelRatio || 1, DPR_CAP);
+  const swap = front ? titleSwap(cover) : null;
+  let swapFrom = Infinity; // once the subject has faded in
+  let drawn = 0;
 
   function draw() {
     const w = v.videoWidth;
@@ -219,6 +227,13 @@ export function playCover(frame: HTMLElement): () => void {
     if (!shown) {
       shown = true;
       for (const l of layers) l.classList.add('on');
+      swapFrom = performance.now() + (parseFloat(getComputedStyle(front?.canvas ?? backCanvas).transitionDuration) || 0) * 1000;
+    }
+    if (swap && ++drawn % SWAP_EVERY === 0 && performance.now() >= swapFrom) {
+      const bw = cover!.clientWidth;
+      const bh = cover!.clientHeight;
+      const share = swap.check(v, w, h, coverRect(w, h, bw, bh), bw, bh);
+      if (share !== null) front!.canvas.dataset.share = share.toFixed(3);
     }
   }
   // Each new frame as it's shown; without frame callbacks, once a display frame.
@@ -252,6 +267,7 @@ export function playCover(frame: HTMLElement): () => void {
     v.remove();
     for (const l of layers) l.remove();
     cover.classList.remove('has-depth');
+    swap?.stop();
   });
   return () => {
     stop();

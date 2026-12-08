@@ -1250,6 +1250,16 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
   transform-style: preserve-3d;
   transition: transform 250ms ease-out;         /* smooths the cursor-parallax set by JS */
 }
+/* While a moving cover's subject hides the title, it turns into the kicker's words
+   (lib/ui/title-swap.ts). Those are laid over the title on one line, sized there to fit
+   its box, so the h1 keeps its size; the title only goes transparent, so it stays the
+   h1's name. */
+.cover h1 > .title-alt {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%;
+  white-space: nowrap; visibility: hidden;
+}
+.cover h1.swapped > .title-words { opacity: 0; }
+.cover h1.swapped > .title-alt { visibility: visible; }
 .cover-sub {
   font-family: var(--font-label); color: var(--muted);
   font-size: var(--label-size); letter-spacing: 0.16em; text-transform: uppercase; margin: 0;
