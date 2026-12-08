@@ -2899,3 +2899,17 @@ html.selecting .archive .frame { cursor: pointer; }
 /* The video the canvases are drawn from: in the page, so it decodes, but unseen. */
 .cover-photo .cover-src { position: absolute; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
 .cover.has-depth > :not(.cover-photo, .cover-depth, h1) { z-index: 3; }
+/* A still cover's subject (lib/ui/cover-still.ts): the photo again, under the same
+   scrim as .cover-photo::after, cut to the subject by its mask with the photo's fit. */
+.cover > .cover-still {
+  overflow: hidden;
+  -webkit-mask-size: cover; mask-size: cover;
+  -webkit-mask-position: center; mask-position: center;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+}
+.cover-still img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cover-still::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.6) 80%, var(--bg));
+}
+@media (prefers-reduced-motion: reduce) { .cover > .cover-still { transition: none; } }

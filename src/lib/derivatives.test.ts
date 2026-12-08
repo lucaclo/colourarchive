@@ -122,6 +122,14 @@ describe('auditPhotos', () => {
     assert.equal(audit.missing.length, 0);
   });
 
+  it('counts a still cover’s mask as the photo’s own, never missing', () => {
+    const photo = { ...entry('aaaa', 4000, generated('aaaa', 4000)), coverMask: { png: '/img/aaaa-cover-mask.png', width: 1280, height: 960 } };
+    assert.ok(auditClean(auditPhotos([photo], [...filesFor('aaaa', 4000), 'aaaa-cover-mask.png'])));
+    assert.ok(auditClean(auditPhotos([photo], filesFor('aaaa', 4000))), 'made again when it shows');
+    const none = { ...photo, coverMask: null };
+    assert.deepEqual(auditPhotos([none], [...filesFor('aaaa', 4000), 'aaaa-cover-mask.png']).orphans, ['aaaa-cover-mask.png']);
+  });
+
   it('leaves dotfiles alone — .gitkeep is how the directory survives a clone', () => {
     const audit = auditPhotos(
       [entry('aaaa', 4000, generated('aaaa', 4000))],

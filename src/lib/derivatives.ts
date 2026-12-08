@@ -136,6 +136,8 @@ export function auditPhotos(photos: Photo[], present: Iterable<string>): Audit {
     }
     // Its cover video is owned too, never missing: the cover makes it again.
     for (const extra of [photo.motion?.cover, photo.motion?.cutout]) if (extra) owned.add(fileOf(extra.mp4));
+    // So is a still cover's subject (`<id>-cover-mask.png`), made again the same way.
+    if (photo.coverMask) owned.add(fileOf(photo.coverMask.png));
   }
 
   const orphans = [...files].filter((f) => !owned.has(f)).sort();

@@ -23,6 +23,7 @@ import { MADE, notSeenLately, thisDay } from '../lib/resurface';
 import { bandBackground, colourCalendar } from '../lib/colour-calendar';
 import { readSeen } from '../lib/seen';
 import AlbumMenu from '../components/AlbumMenu.astro';
+import { coverMaskAttr } from '../lib/ui/cover-still';
 
 // Prerenderable: `astro build` bakes a static snapshot of the archive (from the
 // current manifest) into dist/client — hostable read-only anywhere — while the
@@ -453,7 +454,8 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     )}
     {hasPhotos && <span class="scroll-hint" aria-hidden="true">↓</span>}
     {/* The photo picked for the home page, or the open album's cover, behind all of it (lib/ui/cover-photo.ts).
-        A moving one plays, its subject in front of the title (lib/ui/cover-motion.ts). */}
+        A moving one plays, its subject in front of the title (lib/ui/cover-motion.ts); a still's
+        subject goes in front of it too (lib/ui/cover-still.ts). */}
     {hasPhotos && <button type="button" class="cover-photo" id="cover-photo" data-home={await readHomeCover()} data-make-cover={STATIC ? undefined : ''} hidden><img class="ph" alt="" /><img class="photo" alt="" decoding="async" /></button>}
     {/* A new archive's first screen. It used to say "Nothing here yet" below
         a full-height cover, where nobody starting out would scroll to find
@@ -582,6 +584,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
                       data-cover={p.motion?.cover?.mp4}
                       data-cover-fps={p.motion?.cover?.fps}
                       data-cover-subject={p.motion?.cover?.subject ? '' : undefined}
+                      data-cover-mask={coverMaskAttr(p.coverMask)}
                       {...exifAttrs}
                       {...moveAttrs}
                     >
