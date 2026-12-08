@@ -4,6 +4,12 @@ Settled calls, newest first within each section. Don't re-open one without a rea
 from this session; if you do, say which line and why. Add new ones with the date.
 
 ## Product
+- 2026-12-08 · A moving photo as a cover plays its loop, and its subject goes in front of the
+  title: only the title, never the kicker, colour band or buttons. The subject comes from Apple
+  Vision's subject lifting, run on the Mac the first time the photo is a cover. It's kept as
+  `<id>-cutout.mp4` beside the loops (`motion.cutout`; null means no subject, not asked again) and
+  published with them. No cut-out when the subject is in fewer than half the frames or covers more
+  than half the picture: the title would be lost. Reduce Motion: the still, title in front.
 - 2026-12-07 · Round 18: **This day** and **Not seen lately** are rules drawn on the Mac when the
   page is asked for, and they open in place like albums (`/album/this-day`, `/album/not-seen-lately`).
   This day is the day and month in earlier years, a week either side. Not seen lately is photos not

@@ -70,9 +70,9 @@ export function decodeChain(p: Chain, size: Size): string {
 }
 
 /** RGB to the 4:2:0 BT.709 a browser decodes, tagged so it reads it as that. */
-const TO_BT709 = 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709';
-const BT709_TAGS = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'];
-const NO_EXTRAS = ['-an', '-sn', '-dn', '-map_metadata', '-1'];
+export const TO_BT709 = 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709';
+export const BT709_TAGS = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'];
+export const NO_EXTRAS = ['-an', '-sn', '-dn', '-map_metadata', '-1'];
 
 /** A seek that still lands on a frame: never past the clip's last one. */
 export function seekTime(t: number, p: Pick<Probe, 'duration' | 'fps'>): number {

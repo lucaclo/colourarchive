@@ -2887,3 +2887,13 @@ html.selecting .archive .frame { cursor: pointer; }
 .cover:has(> .cover-photo:not([hidden])) { --secondary: var(--fg); --muted: var(--fg); }
 .cover:has(> .cover-photo:not([hidden]))::after { display: none; }
 @media (prefers-reduced-motion: reduce) { .cover-photo .photo { transition: none; } }
+/* A moving cover (lib/ui/cover-motion.ts): its loop over the photo, under the scrim,
+   and with a cut-out, its subject over the title (which it darkens by the same
+   scrim itself). Only the title goes behind it; the rest stays on top. */
+.cover-photo .cover-motion { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity var(--fade) var(--ease); }
+.cover > .cover-depth {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2;
+  pointer-events: none; animation: none; opacity: 0; transition: opacity var(--fade) var(--ease);
+}
+.cover-photo .cover-motion.on, .cover > .cover-depth.on { opacity: 1; }
+.cover.has-depth > :not(.cover-photo, .cover-depth, h1) { z-index: 3; }

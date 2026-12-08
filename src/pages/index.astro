@@ -444,8 +444,9 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       </div>
     )}
     {hasPhotos && <span class="scroll-hint" aria-hidden="true">↓</span>}
-    {/* The photo picked for the home page, or the open album's cover, behind all of it (lib/ui/cover-photo.ts). */}
-    {hasPhotos && <button type="button" class="cover-photo" id="cover-photo" data-home={await readHomeCover()} hidden><img class="ph" alt="" /><img class="photo" alt="" decoding="async" /></button>}
+    {/* The photo picked for the home page, or the open album's cover, behind all of it (lib/ui/cover-photo.ts).
+        A moving one plays, its subject in front of the title (lib/ui/cover-motion.ts). */}
+    {hasPhotos && <button type="button" class="cover-photo" id="cover-photo" data-home={await readHomeCover()} data-make-cutout={STATIC ? undefined : ''} hidden><img class="ph" alt="" /><img class="photo" alt="" decoding="async" /></button>}
     {/* A new archive's first screen. It used to say "Nothing here yet" below
         a full-height cover, where nobody starting out would scroll to find
         it; the first thing to do belongs where the eye already is. */}
@@ -570,6 +571,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
                       data-accent={oklchCss({ L: 0.78, C: Math.min(ch.oklch.C, 0.11), H: ch.oklch.H })}
                       data-ratio={(p.height / p.width).toFixed(4)}
                       data-loops={p.motion ? p.motion.loops.map((l) => `${l.width}:${l.mp4}`).join(',') : undefined}
+                      data-cutout={p.motion && p.motion.cutout !== undefined ? (p.motion.cutout?.mp4 ?? '') : undefined}
                       {...exifAttrs}
                       {...moveAttrs}
                     >

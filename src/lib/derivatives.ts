@@ -134,6 +134,8 @@ export function auditPhotos(photos: Photo[], present: Iterable<string>): Audit {
       owned.add(file);
       if (!files.has(file)) missing.push({ id: photo.id, filename: photo.filename, file, format: 'mp4', width: loop.width });
     }
+    // Its cover cut-out is owned too, never missing: the cover makes it again.
+    if (photo.motion?.cutout) owned.add(fileOf(photo.motion.cutout.mp4));
   }
 
   const orphans = [...files].filter((f) => !owned.has(f)).sort();
