@@ -2915,3 +2915,19 @@ html.selecting .archive .frame { cursor: pointer; }
   background: linear-gradient(to bottom, rgb(0 0 0 / 0.6) 80%, var(--bg));
 }
 @media (prefers-reduced-motion: reduce) { .cover > .cover-still { transition: none; } }
+/* A still cover breathes (lib/ui/cover-still.ts): its photo and its subject layer push in
+   by 4% toward the subject (--breathe-at) and back, one animation on both so they can't
+   drift. The images scale, not .cover-photo, so its scrim stays put; the subject layer's
+   own scrim is scaled back. Held off screen. */
+@keyframes coverBreathe { to { transform: scale(1.04); } }
+@keyframes coverBreatheBack { to { transform: scale(calc(1 / 1.04)); } }
+@media (prefers-reduced-motion: no-preference) {
+  .cover.breathe > .cover-photo > img, .cover.breathe > .cover-still, .cover.breathe > .cover-still::after {
+    transform-origin: var(--breathe-at, 50% 50%); will-change: transform;
+    animation: coverBreathe 20s var(--ease-io) infinite alternate both;
+  }
+  .cover.breathe > .cover-still::after { animation-name: coverBreatheBack; }
+  .cover.breathe-paused > .cover-photo > img, .cover.breathe-paused > .cover-still, .cover.breathe-paused > .cover-still::after {
+    animation-play-state: paused;
+  }
+}

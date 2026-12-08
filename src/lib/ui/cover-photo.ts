@@ -4,14 +4,16 @@
 // then plays, at 60 fps and its subject in front of the title once it has a cover
 // video (cover-motion.ts); the Mac makes one the first time it's a cover. A still's
 // subject goes in front of the title too (cover-still.ts), from a mask the Mac makes
-// the first time it's a cover.
+// the first time it's a cover, and the still breathes: a slow push-in toward that
+// subject and back (cover-still.ts).
 
 import { playCover } from './cover-motion';
-import { showStillDepth, wantsMask } from './cover-still';
+import { breathe, showStillDepth, wantsMask } from './cover-still';
 
 const frames = () => [...document.querySelectorAll<HTMLElement>('.archive .frame')];
 let shown: HTMLElement | undefined;
 let stopMotion = () => {};
+let breath = { stop: () => {}, aim: () => {} };
 
 function startMotion(frame: HTMLElement) {
   stopMotion();
@@ -42,6 +44,8 @@ function startMotion(frame: HTMLElement) {
 /** A still: its subject over the title, once it has a mask; the Mac makes one the first time. */
 function startStill(frame: HTMLElement, photo: HTMLImageElement) {
   stopMotion();
+  breath.stop();
+  breath = breathe(frame);
   stopMotion = showStillDepth(frame, photo);
   const box = document.getElementById('cover-photo');
   if (!wantsMask(frame.dataset, box?.dataset.makeCover !== undefined)) return;
@@ -58,6 +62,7 @@ function startStill(frame: HTMLElement, photo: HTMLImageElement) {
       if (frame === shown) {
         stopMotion();
         stopMotion = showStillDepth(frame, photo);
+        breath.aim();
       }
     })
     .catch(() => {}); // the title stays in front
@@ -72,6 +77,7 @@ export function showCover(id: string | null) {
   shown = frame;
   stopMotion();
   stopMotion = () => {};
+  breath.stop();
   box.hidden = !frame || !blur;
   if (!frame || !blur) return;
 
