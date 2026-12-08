@@ -278,6 +278,11 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   `coverBreatheBack` (1/1.04): change the scale in both keyframes together. A layer added after
   the breath began is put in step by `currentTime` (`inStep`); check with
   `document.getAnimations()`, where all `coverBreathe*` share one `currentTime`.
+- A routed upload in Playwright (`page.route` + `route.fetch()`) sends the XHR's File body empty
+  (staging token `e3b0c442…`, the sha256 of nothing). Read the clip reply with a direct API post.
+- With `setpts` ffmpeg still assumes the input's rate and fills in duplicate frames: give `-r`
+  with it (`slowArgs`).
+- The maker's `.mm-len` shows the picked span, not the loop: a pass lasts span − crossfade.
 - The cover's subject layer darkens itself by the same scrim as `.cover-photo::after` (in its
   shader). Change that scrim and change `FRAG` in `lib/ui/cover-motion.ts` too, or the subject
   shows lighter than what's around it.

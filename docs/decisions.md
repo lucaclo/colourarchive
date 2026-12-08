@@ -20,6 +20,11 @@ from this session; if you do, say which line and why. Add new ones with the date
   (`--ease-io`, alternate: `--ease` mirrored rushes through rest), about the subject's centre from
   its mask (the photo's centre with none). One CSS animation, origin in `--breathe-at` on `.cover`.
   Off under Reduce Motion and for moving covers; held off screen or with the page hidden.
+- 2026-12-08 · Moving photos: Slow (#215), a switch after the loop length: half speed, frames made
+  at 120 fps by macOS and played at 60. The length shown and the 8 s limit count the slowed length
+  (so at most 4 s of clip). Offered only where this Mac can make the frames (the clip upload's
+  `frames`). The recipe keeps `slow`; made where macOS can't, it plays at half its own rate until
+  it's redone at 60.
 - 2026-12-08 · A still cover's subject layer is a plain element masked by `<id>-cover-mask.png`
   (CSS `mask-image`, its own copy of the scrim), not WebGL: nothing moves, and it works in Safari.
 - 2026-12-08 · A moving cover plays at 60 fps: its own video (`<id>-cover.mp4`, `motion.cover`),
