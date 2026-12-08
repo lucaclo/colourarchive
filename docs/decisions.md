@@ -25,6 +25,11 @@ from this session; if you do, say which line and why. Add new ones with the date
   (so at most 4 s of clip). Offered only where this Mac can make the frames (the clip upload's
   `frames`). The recipe keeps `slow`; made where macOS can't, it plays at half its own rate until
   it's redone at 60.
+- 2026-12-08 · #212: on a moving cover, while its subject covers ≥ 90% of the title's text box,
+  the title turns into the photo count (the kicker's first part) and back on the next pass.
+  Measured as it plays (every 4th frame, the mask drawn 96 px wide), not when the cover is made.
+  The words go over the title on one line, shrunk only if they must fit; the h1 never changes
+  size and its name stays the title. Covers that never hide the title change nothing.
 - 2026-12-08 · A still cover's subject layer is a plain element masked by `<id>-cover-mask.png`
   (CSS `mask-image`, its own copy of the scrim), not WebGL: nothing moves, and it works in Safari.
 - 2026-12-08 · A moving cover plays at 60 fps: its own video (`<id>-cover.mp4`, `motion.cover`),

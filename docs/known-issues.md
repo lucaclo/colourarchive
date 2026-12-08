@@ -283,6 +283,15 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
 - With `setpts` ffmpeg still assumes the input's rate and fills in duplicate frames: give `-r`
   with it (`slowArgs`).
 - The maker's `.mm-len` shows the picked span, not the loop: a pass lasts span − crossfade.
+- Text with `visibility: hidden` drops out of the accessible name. To hide a heading's words but
+  keep its name, use `opacity: 0` (`lib/ui/title-swap.ts`).
+- The cover h1 stays a plain text node until a moving cover first hides it; `album-open` sets its
+  `textContent` and title-swap starts again. Anything new that writes the cover h1 should write
+  `textContent`, not `innerHTML`.
+- A single figure never covers 90% of the 1440 cover title's box: `tests/round19-title-swap.e2e.ts`
+  uses a drawn tram (1100×300 in a 1280×720 clip), which Vision lifts as one subject.
+- The title-swap check's `drawImage` from the video into a `willReadFrequently` canvas costs
+  4–5 ms on the frames it runs: keep it to 1 in 4.
 - The cover's subject layer darkens itself by the same scrim as `.cover-photo::after` (in its
   shader). Change that scrim and change `FRAG` in `lib/ui/cover-motion.ts` too, or the subject
   shows lighter than what's around it.
