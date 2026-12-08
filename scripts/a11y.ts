@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import { chromium, devices, type Page } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 
-const ORIGIN = process.env.A11Y_ORIGIN ?? 'https://localhost:4321';
+const ORIGIN = process.env.A11Y_ORIGIN ?? process.env.E2E_ORIGIN ?? 'https://localhost:4321';
 const jsonAt = process.argv.indexOf('--json');
 const JSON_OUT = jsonAt > 0 ? process.argv[jsonAt + 1] : null;
 
