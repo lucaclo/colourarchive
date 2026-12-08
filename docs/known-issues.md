@@ -250,6 +250,11 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   Check: `ffprobe -count_frames` on the cover equals the helper's `"frames"`.
 - In headless Chrome a looping video holds ~2 frames at its restart (50 ms), with `loop` or with
   two copies taking turns. A video that isn't in the page gets no frames decoded after a seek.
+- `npm run a11y` blocks every non-GET, so it can't open the moving-photo maker (its upload is a
+  POST). `tests/round19-subject.e2e.ts` runs axe on the open maker instead.
+- In Playwright, `response.body()` from `waitForResponse` can come back empty for a response the
+  page reads as a blob (the subject PNG). Pass it through `page.route` with `route.fetch()` and
+  `route.fulfill({ response, body })` to keep the bytes.
 - The cover's subject layer darkens itself by the same scrim as `.cover-photo::after` (in its
   shader). Change that scrim and change `FRAG` in `lib/ui/cover-motion.ts` too, or the subject
   shows lighter than what's around it.

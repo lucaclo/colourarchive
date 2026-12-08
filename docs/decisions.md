@@ -4,6 +4,15 @@ Settled calls, newest first within each section. Don't re-open one without a rea
 from this session; if you do, say which line and why. Add new ones with the date.
 
 ## Product
+- 2026-12-08 · Round 19 (#223), Luca's yes: #220 a figure on each chapter opener; #221 Match
+  treats the subject and the rest apart, landing only if `npm run match:bench` improves; #213's
+  tilt switch sits in the Cover picker (iPhone asks for motion the first time it's turned on).
+- 2026-12-08 · Moving photos: Subject and Rest (after Clear) fill the brush with the still frame's
+  subject, or everything but it, found on the Mac (Vision, `POST /api/motion/subject`, from the proxy
+  at the still time). No subject or no helper: the brush stays and the corner note says "No subject
+  found" (the reason behind a tap).
+- 2026-12-08 · A still cover's subject layer is a plain element masked by `<id>-cover-mask.png`
+  (CSS `mask-image`, its own copy of the scrim), not WebGL: nothing moves, and it works in Safari.
 - 2026-12-08 · A moving cover plays at 60 fps: its own video (`<id>-cover.mp4`, `motion.cover`),
   the frames between made by macOS on the Mac the first time it's a cover; under 50 fps only.
   Every moving cover gets one, subject or not.
