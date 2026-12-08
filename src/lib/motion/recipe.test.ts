@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normaliseRecipe, defaultRecipe, crossfadeFor, isToken, MIN_LOOP, MAX_LOOP } from './recipe.ts';
+import { normaliseRecipe, defaultRecipe, crossfadeFor, isToken, maxSpan, shownLength, MIN_LOOP, MAX_LOOP, SLOW } from './recipe.ts';
 
 test('a loop inside the clip keeps its numbers; the crossfade is a fifth of it', () => {
   assert.deepEqual(normaliseRecipe({ start: 1, end: 4, still: 2 }, 10), {
@@ -53,6 +53,32 @@ test('anything not a finite number is refused, and so is a clip under a second',
   }
   assert.equal(normaliseRecipe({ start: 0, end: 1, still: 0 }, 0.9), null);
   assert.equal(normaliseRecipe({ start: 0, end: 1, still: 0 }, NaN), null);
+});
+
+test('Slow: the 8 s limit counts the slowed length, so the clip gives at most 4 s', () => {
+  assert.equal(SLOW, 2);
+  assert.equal(maxSpan(), MAX_LOOP);
+  assert.equal(maxSpan(true), 4);
+  assert.equal(shownLength(2, true), 4, 'a 2 s pick shows 4.0 s');
+  assert.equal(shownLength(2), 2);
+  assert.equal(shownLength(maxSpan(true), true), MAX_LOOP);
+  const plan = normaliseRecipe({ start: 1, end: 9, still: 0, slow: true }, 30)!;
+  assert.deepEqual([plan.start, plan.end, plan.length, plan.slow], [1, 5, 4, true], 'the end comes in to fit');
+  assert.equal(normaliseRecipe({ start: 1, end: 9, still: 0 }, 30)!.end, 9, 'not slow: 8 s as before');
+  const two = normaliseRecipe({ start: 0, end: 2, still: 0, slow: true }, 10)!;
+  assert.deepEqual([two.length, two.crossfade, two.output], [2, 0.4, 1.6], 'the crossfade is the clip’s; the pass plays twice as long');
+  assert.equal(normaliseRecipe({ start: 0, end: 0.5, still: 0, slow: true }, 10)!.end, MIN_LOOP, 'the shortest is still a second of clip');
+});
+
+test('slow is kept only when true, so a recipe round-trips as it was', () => {
+  const slow = normaliseRecipe({ start: 0, end: 2, still: 1, slow: true }, 10)!;
+  const again = normaliseRecipe({ start: slow.start, end: slow.end, still: slow.still, slow: slow.slow }, 10)!;
+  assert.deepEqual(again, slow);
+  assert.equal('slow' in normaliseRecipe({ start: 0, end: 2, still: 1 }, 10)!, false);
+  for (const odd of [false, 'true', 1, null]) {
+    assert.equal('slow' in normaliseRecipe({ start: 0, end: 6, still: 1, slow: odd }, 10)!, false, String(odd));
+    assert.equal(normaliseRecipe({ start: 0, end: 6, still: 1, slow: odd }, 10)!.end, 6, `${odd}: not slow, not shortened`);
+  }
 });
 
 test('the default loop is the first four seconds, still on the first frame', () => {

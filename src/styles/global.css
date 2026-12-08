@@ -2558,6 +2558,8 @@ html.mm-open, html.mm-open body { overflow: hidden; }
 @media (pointer: coarse) { .mm-seg > button::after { content: ''; position: absolute; inset: -3px; } }
 .mm-size { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--hit); font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--secondary); }
 .mm-size input { width: 9rem; height: var(--hit); margin: 0; accent-color: var(--fg); background: transparent; cursor: pointer; }
+.mm-slow { flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--hit); font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--secondary); cursor: pointer; }
+.mm-slow[hidden] { display: none; }
 .mm-all { margin-left: auto; }
 /* A failed make: Add & remove's own corner note (.inbox-note, upload.astro),
    in the stage's corner rather than over the tab bar. */
