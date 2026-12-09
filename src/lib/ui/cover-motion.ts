@@ -13,8 +13,12 @@
 // Plays as you scroll: the cover video stands still, and the first screen of scrolling
 // seeks it through (cover-scroll.ts); each frame is drawn as it lands, the same way.
 
+// The subject's canvas moves a little with the scroll or the tilt (cover-depth.ts), by
+// CSS alone: what's drawn into it doesn't change.
+
+import { moveDepth, MOVING_SHIFT, unshift } from './cover-depth';
 import { scrollScrub } from './cover-scroll';
-import { titleSwap } from './title-swap';
+import { titleSwap, type Box } from './title-swap';
 
 const DPR_CAP = 2;
 /** The title's cover by the subject is measured on every this-many-th frame drawn. */
@@ -211,6 +215,9 @@ export function playCover(frame: HTMLElement, scroll = false): () => void {
   let shown = false;
   const dpr = Math.min(devicePixelRatio || 1, DPR_CAP);
   const swap = front ? titleSwap(cover) : null;
+  const depth = front ? moveDepth(front.canvas, cover, MOVING_SHIFT) : null;
+  // The title's box where the subject under it was drawn, before it moved.
+  const unmoved = (b: Box) => (depth ? unshift(b, depth.now()) : b);
   let swapFrom = Infinity; // once the subject has faded in
   let drawn = 0;
 
@@ -237,7 +244,7 @@ export function playCover(frame: HTMLElement, scroll = false): () => void {
     if (swap && (++drawn % SWAP_EVERY === 0 || scrub?.resting) && performance.now() >= swapFrom) {
       const bw = cover!.clientWidth;
       const bh = cover!.clientHeight;
-      const share = swap.check(v, w, h, coverRect(w, h, bw, bh), bw, bh);
+      const share = swap.check(v, w, h, coverRect(w, h, bw, bh), bw, bh, unmoved);
       if (share !== null) front!.canvas.dataset.share = share.toFixed(3);
     }
   }
@@ -276,6 +283,7 @@ export function playCover(frame: HTMLElement, scroll = false): () => void {
     v.remove();
     for (const l of layers) l.remove();
     cover.classList.remove('has-depth');
+    depth?.stop();
     swap?.stop();
   });
   return () => {

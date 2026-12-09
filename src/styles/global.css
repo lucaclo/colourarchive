@@ -2716,6 +2716,13 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
   font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500; color: var(--secondary);
 }
 .pk-switch:hover { color: var(--fg); }
+.pk-switch[hidden], .pk-tilt[hidden] { display: none; }
+.pk-tilt {
+  display: inline-flex; align-items: center; gap: 0.5rem; min-height: var(--hit); cursor: pointer;
+  font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500; color: var(--secondary);
+}
+.pk-tilt:hover { color: var(--fg); }
+@media (prefers-reduced-motion: reduce) { .pk-tilt { display: none; } }
 
 /* Why a change didn't save: a small note in the corner, the reason one tap away. */
 .album-note {
@@ -2958,6 +2965,13 @@ html.selecting .archive .frame { cursor: pointer; }
   background: linear-gradient(to bottom, rgb(0 0 0 / 0.6) 80%, var(--bg));
 }
 @media (prefers-reduced-motion: reduce) { .cover > .cover-still { transition: none; } }
+/* Depth (lib/ui/cover-depth.ts): the subject layer moves a little with the scroll or the
+   tilt, a still's copies (.cover-smear) under it at steps of the way. The individual
+   property, so it composes with the breath's transform; a still's scrim is moved back,
+   so it stays on the photo's. */
+.cover > .cover-depth { translate: var(--depth-x, 0px) var(--depth-y, 0px); }
+.cover-still::after { translate: calc(var(--depth-x, 0px) * -1) calc(var(--depth-y, 0px) * -1); }
+@media (prefers-reduced-motion: reduce) { .cover > .cover-depth, .cover-still::after { translate: none; } }
 /* A still cover breathes (lib/ui/cover-still.ts): its photo and its subject layer push in
    by 4% toward the subject (--breathe-at) and back, one animation on both so they can't
    drift. The images scale, not .cover-photo, so its scrim stays put; the subject layer's

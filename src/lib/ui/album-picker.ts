@@ -3,6 +3,7 @@
 // already on the page. `data-modal` (modal.ts) keeps the focus inside.
 
 import { setBusy } from './busy';
+import { tiltSwitch } from './cover-depth';
 
 type Picker =
   | { /** Already in the album. */ has: string[]; add(ids: string[]): Promise<boolean> }
@@ -105,6 +106,9 @@ export function openPicker(p: Picker) {
   picked.clear();
   const frames = [...document.querySelectorAll<HTMLElement>('.archive .frame')].sort((a, b) => Number(a.dataset.rank) - Number(b.dataset.rank));
   const body = $('pk-body');
+  // The foot outlives each opening: last time's tilt switch goes first.
+  $('pk-foot').querySelector('.pk-tilt')?.remove();
+  let tilt: HTMLLabelElement | null = null;
   if ('pick' in p) {
     const byId = new Map(frames.map((f) => [f.dataset.id, f]));
     const one = grid(p.from.map((id) => item(byId.get(id)!, 'radio', id === p.cover)));
@@ -120,6 +124,9 @@ export function openPicker(p: Picker) {
     one.setAttribute('role', 'radiogroup');
     one.setAttribute('aria-label', 'Cover');
     body.replaceChildren(one);
+    // "Move with tilt", last in the foot (phones only), for any cover.
+    tilt = tiltSwitch();
+    if (tilt) $('pk-foot').append(tilt);
   } else {
     const has = new Set(p.has);
     body.replaceChildren(...[...new Set(frames.map((f) => f.dataset.chapter))].map((name) => {
@@ -140,7 +147,9 @@ export function openPicker(p: Picker) {
   sheet.setAttribute('aria-label', 'pick' in p ? 'Cover' : 'Add');
   $('pk-add').hidden = 'pick' in p;
   const scroll = 'pick' in p ? p.scroll : undefined;
-  $('pk-foot').hidden = !scroll;
+  // "Plays as you scroll" only for a moving cover; the foot shows when either switch does.
+  $('pk-scroll').closest('label')!.hidden = !scroll;
+  $('pk-foot').hidden = !scroll && !tilt;
   $<HTMLInputElement>('pk-scroll').checked = Boolean(scroll?.on);
   syncAdd();
   sheet.hidden = false;

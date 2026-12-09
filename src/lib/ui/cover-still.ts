@@ -9,6 +9,7 @@
 // origin (`--breathe-at` on .cover), so the subject never slips off itself. CSS keeps
 // it off under Reduce Motion; a moving cover never breathes.
 
+import { MAX_SHIFT, moveDepth, setShift, type Shift, SMEAR, smearSteps } from './cover-depth';
 import { coverRect } from './cover-motion';
 
 /** A frame's `data-cover-mask`: absent, not checked yet; empty, nothing worth cutting; else the PNG. */
@@ -56,10 +57,34 @@ export function showStillDepth(frame: HTMLElement, photo: HTMLImageElement): () 
 
   const mask = new Image();
   mask.src = state.png;
+  // It moves a little with the scroll or the tilt (cover-depth.ts). The photo behind still
+  // has the subject in it, so copies of the layer go under it at even steps of the shift:
+  // they draw its own edge across the gap. Only while it's moved; at rest there are none.
+  let copies: HTMLElement[] = [];
+  const smear = (d: Shift) => {
+    if (!d.x && !d.y) {
+      for (const c of copies) c.remove();
+      copies = [];
+      return;
+    }
+    if (!copies.length) {
+      copies = Array.from({ length: SMEAR }, () => {
+        const c = layer.cloneNode(true) as HTMLElement; // the same image and mask, already decoded
+        c.classList.add('cover-smear');
+        layer.before(c); // each above the one before, all under the layer
+        inStep(c);
+        return c;
+      });
+    }
+    smearSteps(d, SMEAR).forEach((step, i) => setShift(copies[i], step));
+  };
+  let depth = { stop: () => {} };
   let stopped = false;
   const stop = () => {
     if (stopped) return;
     stopped = true;
+    depth.stop();
+    smear({ x: 0, y: 0 });
     layer.remove();
     cover.classList.remove('has-depth');
   };
@@ -67,6 +92,7 @@ export function showStillDepth(frame: HTMLElement, photo: HTMLImageElement): () 
     if (stopped) return;
     cover.classList.add('has-depth');
     layer.classList.add('on');
+    depth = moveDepth(layer, cover, MAX_SHIFT, smear);
   }, stop); // no mask (not published yet): the title stays in front
   return stop;
 }
@@ -134,7 +160,12 @@ const breaths = (el: Element) =>
 function inStep(layer: HTMLElement) {
   const box = document.getElementById('cover-photo');
   const ref = box && breaths(box)[0];
-  if (ref) for (const a of breaths(layer)) a.currentTime = ref.currentTime;
+  if (!ref) return;
+  for (const a of breaths(layer)) {
+    // Running: the same start, as a new one's own start is a frame or two later.
+    if (ref.playState === 'running' && ref.startTime !== null) a.startTime = ref.startTime;
+    else a.currentTime = ref.currentTime;
+  }
 }
 
 /**
