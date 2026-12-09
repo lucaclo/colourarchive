@@ -28,7 +28,7 @@ const PHONE = { context: { viewport: { width: 390, height: 844 } } };
 const KEEP = Boolean(process.env.E2E_KEEP);
 
 // The title-swap tram: 1100 wide, left to right across the middle over the 4 s loop.
-const BG = 'gradients=s=1280x720:c0=0x203040:c1=0x405060:speed=0.01,format=yuv420p';
+const BG = 'gradients=s=1280x720:c0=0x203040:c1=0x405060:speed=0.01:seed=1,format=yuv420p';
 const windows = Array.from({ length: 5 }, (_, i) => `drawbox=x=${30 + i * 220}:y=30:w=160:h=120:c=0xf0e0c0:t=fill`).join(',');
 const CLIP = path.join(CLIPS, 'scroll-play-cross.mp4');
 

@@ -28,7 +28,7 @@ const PHONE = { context: { viewport: { width: 390, height: 844 } } };
 
 // 1280 × 720, 5 s (the maker loops the first 4): an orange tram with cream windows on a
 // blurred gradient, which Vision lifts as one solid subject.
-const BG = 'gradients=s=1280x720:c0=0x203040:c1=0x405060:speed=0.01,format=yuv420p';
+const BG = 'gradients=s=1280x720:c0=0x203040:c1=0x405060:speed=0.01:seed=1,format=yuv420p';
 const windows = (n: number, w: number, h: number, step: number) =>
   Array.from({ length: n }, (_, i) => `drawbox=x=${30 + i * step}:y=30:w=${w}:h=${h}:c=0xf0e0c0:t=fill`).join(',');
 const CLIP = {

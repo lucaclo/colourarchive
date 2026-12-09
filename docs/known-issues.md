@@ -309,6 +309,13 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   `joinChannel()` silently drops the joined alpha or doesn't resize. Split into separate `sharp()`
   calls through `.raw()` buffers (`opener-figures.ts`).
 - A probe whose text contains `$$eval(` is blocked by the security hook; use `locator.evaluateAll`.
+- `requestVideoFrameCallback` doesn't fire for a seek that lands on the frame already shown (the
+  first seek at load): a scroll-played cover draws on `seeked` instead.
+- Playwright's `route.fulfill({ path })` sends no Range support, so Chrome can't seek the video
+  (every seek lands on 0). To test seeking, answer Range with a 206
+  (`tests/round19-scroll-play.e2e.ts` `open`).
+- lavfi `gradients` is random without `seed=`: the round 19 e2e clips set `seed=1` so Vision sees
+  the same clip every time (it once missed the small aside tram).
 - The cover's subject layer darkens itself by the same scrim as `.cover-photo::after` (in its
   shader). Change that scrim and change `FRAG` in `lib/ui/cover-motion.ts` too, or the subject
   shows lighter than what's around it.

@@ -50,6 +50,13 @@ from this session; if you do, say which line and why. Add new ones with the date
   one piece ≥ 80%, not cut by a side or the top, ≥ 480 px tall, ≤ 1.25 × as wide as tall), found in
   the background on the Mac, kept in `.archive/opener-figures.json`. Edges shrunk 2 px, fringe
   recoloured. No figure: the plain opener.
+- 2026-12-09 · Plays as you scroll (#214): a switch in the Cover picker's foot, for a moving cover
+  only, off by default, hidden under Reduce Motion. Kept with the cover choice (`cover.json`
+  `scroll`, an album's `coverScroll`), so it holds everywhere, published site included, and stays on
+  when the home photo changes. On: the cover stands still and the first screen of scrolling seeks it
+  first frame to last, back on the way up. Its file is re-encoded once with a keyframe every 4
+  frames (`motion.cover.gop: 4`, Vision not rerun), kept when the switch goes off. Amends "it plays
+  on its own" for covers with the switch on.
 - 2026-12-08 · A still cover's subject layer is a plain element masked by `<id>-cover-mask.png`
   (CSS `mask-image`, its own copy of the scrim), not WebGL: nothing moves, and it works in Safari.
 - 2026-12-08 · A moving cover plays at 60 fps: its own video (`<id>-cover.mp4`, `motion.cover`),
