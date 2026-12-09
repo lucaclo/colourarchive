@@ -31,6 +31,9 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
 - Don't test writes against the real archive (`~/Pictures/Colour Archive`, D1). Use a
   throwaway `COLOUR_ARCHIVE_DATA` dev server on :4400, plus `COLOUR_ARCHIVE_INBOX` /
   `COLOUR_ARCHIVE_PHOTOS_LIBRARY`. The shell can't read iCloud Drive or Photos (TCC).
+  `COLOUR_ARCHIVE_PHOTOS_LIBRARY` names a `Photos.sqlite` file: a folder makes
+  `/api/scout/places` 500 (ENOTSUP on copy), which Scout e2e count as a page problem. For none,
+  give a path that doesn't exist; `COLOUR_ARCHIVE_INBOX=off` turns the inbox off.
   Plain `npm run dev` uses the repo's development copy, which no longer publishes.
 - `check:photos` (`--fix`, `--prune` write), `doctor`, `drift`, `deploy:site` and any
   `PUBLIC_STATIC=true` build read the real archive, found from the app's settings.
@@ -329,6 +332,10 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   wider and read the band from device pixels.
 - A `.bs-spread` row's step layer is its last child for 400 ms: its selectors use `:nth-child(2)`
   for the right page, not `:last-child`.
+- Zine cut-outs live in `<data>/.archive/zine/` as `cut-*.png` beside `no-subject.json` (photos
+  Vision found no subject in). A probe that makes cut-outs must restore both, not only `zine.json`.
+- Playwright won't click a control with `aria-disabled="true"` (it waits for it to be enabled):
+  to test that it does nothing, click with `force: true`.
 - The cover's subject layer darkens itself by the same scrim as `.cover-photo::after` (in its
   shader). Change that scrim and change `FRAG` in `lib/ui/cover-motion.ts` too, or the subject
   shows lighter than what's around it.

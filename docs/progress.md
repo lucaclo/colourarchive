@@ -8,10 +8,14 @@
   network-dependent); worth a look.
 
 ## Next
-- Branch `cover-smooth-albums` (uncommitted): moving covers at 60 fps, the tray's New album
-  stays on the Archive, Plan again only within 10 km of another photo. Commit and PR on Luca's
-  word. Round 19 filed: #209–#222, tracking #223, plan in `replica/round-19/plan.md`.
-  Step 1 (#209, #210, #211) can go to three builders once that PR merges. Open: #220, #221 need a yes.
+- Round 19 is built on local branch `round-19` (in `.claude/worktrees/cover-depth`, not pushed):
+  #209–#220 and #222, each merged with its docs. It sits on PR #224 (`cover-smooth-albums`:
+  60 fps covers, tray album stays, Plan again within 10 km), so push and PR after #224 merges, on
+  Luca's word. Open: #221 (Match already has subject/background masks; close it, or build the
+  narrower Vision-subject version that lands only if `match:bench` improves). Try on devices:
+  #213 tilt direction on the iPhone, #214 in Safari, moving covers in Safari and on the iPhone,
+  the 60 fps loops on the Mac display. Luca's call: the Girard plate has no clear caption spot
+  (#217): plate, or light ink.
 - Moving covers merged as #208 (8 Dec). Not tried: Safari, iPhone/iPad,
   the Mac app (the Swift helper compiled from the server there).
 - Round 18 (`replica/round-18/`, branch `round-18`, uncommitted): read `after.md`, then commit
@@ -68,6 +72,13 @@
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
 
+- 2026-12-09 · round-19 · Round 19, 13 of 14 issues: still and moving covers share one subject
+  mask (#209), smoother loops and slow motion (#210, #215), the maker fits the subject on a phone
+  (#211), title swap to the count (#212), cover depth with tilt in the Cover picker (#213), scroll
+  play (#214), breath on ease-in-out (#216), captions on readable areas (#217), zine cut-outs
+  (#218), Book subjects step out (#219), opener figures (#220), light on a placed photo's subject
+  (#222). Builders in worktrees, every Done-when rerun; 2827 unit tests, check, lint, build and all
+  13 round 19 e2e green on the combined branch. Open: #221, the push after #224.
 - 2026-12-08 · cover-smooth-albums · "less choppy, seamless, higher fps": the cover video is now
   the widest loop at 60 fps, the frames between made by macOS (VideoToolbox frame-rate conversion,
   7 s for a 7 s loop; ffmpeg's minterpolate took ~90 s), the last frame joined to the first. Every

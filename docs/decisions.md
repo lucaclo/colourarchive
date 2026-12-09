@@ -68,6 +68,13 @@ from this session; if you do, say which line and why. Add new ones with the date
   the edge) shows its subject 3% larger, grown from the opposite edge (corner, if it reaches two),
   so the reached edge steps out by 3% of the plate (~4 px in the Spreads grid at 1440), fading
   back over 400 ms. Once per spread per showing. Never full-bleed, Reduce Motion or print.
+- 2026-12-09 · Zine cut-outs (#218): "Add as cut-out" on a page's panel (shown when the serving
+  Mac has the cover helper) lifts a photo's subject with the still mask at print size (up to
+  300 dpi across a joined spread, lift capped at 4096 px), edges pulled in and unmixed from the background. A subject over 1% of the picture is
+  enough. A cut-out lies over its page or joined spread, kept relative to its box (centre as
+  fractions, width 5–150% of the box, turn ±180°); drag to move, handles to size and turn, Size,
+  Turn and Remove on the panel. Each make gets a new key; its PNG goes on the save that drops its
+  last piece. Outline and handles never print.
 - 2026-12-08 · A still cover's subject layer is a plain element masked by `<id>-cover-mask.png`
   (CSS `mask-image`, its own copy of the scrim), not WebGL: nothing moves, and it works in Safari.
 - 2026-12-08 · A moving cover plays at 60 fps: its own video (`<id>-cover.mp4`, `motion.cover`),
