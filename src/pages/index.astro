@@ -25,6 +25,7 @@ import { bandBackground, colourCalendar } from '../lib/colour-calendar';
 import { readSeen } from '../lib/seen';
 import AlbumMenu from '../components/AlbumMenu.astro';
 import { coverMaskAttr } from '../lib/ui/cover-still';
+import { openerFigureOf, readOpenerFigures, walkOpenerFigures } from '../lib/opener-figures';
 
 // Prerenderable: `astro build` bakes a static snapshot of the archive (from the
 // current manifest) into dist/client — hostable read-only anywhere — while the
@@ -66,6 +67,11 @@ const chapterMoveChoices = STATIC ? [] : chapterChoices((await readOverrides()).
 // to the top.
 const onRequest = !STATIC && (import.meta.env.DEV || !Astro.isPrerendered);
 const everyAlbum = (await readAlbums()).albums;
+// Each chapter opener's figure (#220): what's made already. On the Mac, the first page
+// drawn for an order of photos starts finding the rest in the background; the
+// published page shows what was made and never asks.
+const openerFigures = hasPhotos ? await readOpenerFigures() : { picks: {}, found: {} };
+if (onRequest && hasPhotos) walkOpenerFigures(manifest);
 const albums = resolveAlbums(everyAlbum.filter((a) => a.public || onRequest), manifest);
 // "Not in an album" (#193) counts private albums too, so it exists only where
 // they are known: a page rendered when asked for.
@@ -487,13 +493,17 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
           const bg = oklchCss(ch.oklch);
           const fg = titleFg(ch.oklch);
           const weight = chapterWeight(ch.photos.length);
+          const figure = openerFigureOf(ch, openerFigures);
           return (
             <>
               <section
-                class="chapter-gap"
+                class:list={['chapter-gap', { 'has-figure': figure }]}
                 style={`--chapter-bg:${bg};--chapter-fg:${fg};--chapter-weight:${weight.toFixed(3)};color:${fg}`}
                 aria-label={`Chapter ${ch.name}`}
                 data-ci={ci}
+                data-key={ch.key}
+                data-figure={figure?.id}
+                data-figure-picked={figure?.picked ? '' : undefined}
                 data-wash={oklchCss({ L: Math.min(0.16, ch.oklch.L), C: ch.oklch.C * 0.45, H: ch.oklch.H })}
                 data-accent={oklchCss({ L: 0.78, C: Math.min(ch.oklch.C, 0.11), H: ch.oklch.H })}
               >
@@ -503,6 +513,10 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
                 <ul class="chapter-palette" aria-hidden="true">
                   {chapterPalette(ch.photos).map((o) => <li style={`background:${oklchCss(o)}`} />)}
                 </ul>
+                {/* Its figure stands in front of the name (lib/ui/opener-figure.ts places it). */}
+                {figure && (
+                  <img class="chapter-figure" src={figure.src} width={figure.width} height={figure.height} alt="" aria-hidden="true" loading="lazy" decoding="async" />
+                )}
               </section>
               <div class="collage">
                 {ch.photos.map((p, pi) => {
@@ -698,6 +712,10 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
                 <span class="lbc-sw" style={`background:${c.swatch}`} aria-hidden="true" /><span class="lbc-name">{c.name}</span><span class="lbc-note" />
               </button>
             ))}
+            <div class="lba-sep" role="separator"></div>
+            <button type="button" class="lbc-opt lbc-figure" id="lbc-figure" role="menuitemcheckbox" aria-checked="false" hidden>
+              <span class="lbc-name">Opener figure</span>
+            </button>
             <p class="lbc-status" id="lbc-status" aria-live="polite" />
           </div>
         )}
@@ -2519,7 +2537,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     const { auto, base, edge } = f.dataset;
     const moved = base !== auto;
     document.getElementById('lbc-head').textContent = `In ${f.dataset.chapter}`;
-    for (const opt of lbChapters.querySelectorAll('.lbc-opt')) {
+    for (const opt of lbChapters.querySelectorAll('.lbc-opt[data-chapter]')) {
       const key = opt.dataset.chapter;
       opt.setAttribute('aria-checked', String(key === (moved ? base : 'auto')));
       if (key === 'auto') opt.querySelector('.lbc-name').textContent = `Automatic · ${lbcName(auto)}`;
@@ -2540,7 +2558,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     lbChapters.querySelector('.lbc-opt[aria-checked="true"]')?.focus({ preventScroll: true });
   });
   lbChapters?.addEventListener('click', async (e) => {
-    const opt = e.target.closest('.lbc-opt');
+    const opt = e.target.closest('.lbc-opt[data-chapter]');
     if (opt) return moveOpenPhoto(opt);
     // The page is ordered at render time, so a moved photo only takes its
     // new place on the next load — reopened on the same photo.
@@ -2555,7 +2573,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     // One move at a time. The chosen chapter shows the work; the others say
     // they're unavailable rather than going disabled, so focus stays put.
     if (lbChapters.querySelector('.lbc-opt[aria-busy="true"]')) return;
-    const opts = lbChapters.querySelectorAll('.lbc-opt');
+    const opts = lbChapters.querySelectorAll('.lbc-opt[data-chapter]');
     opts.forEach((o) => { if (o !== opt) o.setAttribute('aria-disabled', 'true'); });
     window.caBusy?.setBusy(opt, true);
     try {
@@ -3958,6 +3976,9 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   // The open photo under your hand: zoom, pan, the next one, the background.
   import { startViewer } from '../lib/ui/lightbox-view';
   startViewer();
+  // Each opener's figure, placed so the name still reads; on the Mac, its pick in the Chapter menu.
+  import { startOpenerFigures } from '../lib/ui/opener-figure';
+  startOpenerFigures();
   // Moving photos loop over their stills, in the chapters and in the viewer.
   import '../lib/ui/motion-play';
   // What a search knows for certain (#190). The inline script above waits for it.

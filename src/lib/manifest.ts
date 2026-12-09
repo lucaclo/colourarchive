@@ -218,6 +218,19 @@ export function setCoverMask(id: string, mask: NonNullable<Photo['coverMask']> |
   });
 }
 
+/** A still's opener figure (lib/opener-figures.ts). Kept only on a still still in the
+ *  archive with a subject: false when it's gone, moving, or has no mask. */
+export function setFigure(id: string, figure: NonNullable<Photo['figure']>): Promise<boolean> {
+  return withLock(async () => {
+    const photos = await readStore();
+    const photo = photos.find((p) => p.id === id);
+    if (!photo || photo.motion || !photo.coverMask) return false;
+    await writeJson(STORE_PATH, photos.map((p): Photo => (p.id === id ? { ...p, figure } : p)));
+    await rebuild();
+    return true;
+  });
+}
+
 /** A moving photo's loops made smooth (motion/smooth.ts): `swap` puts the new files in
  *  place, under the store's lock, only while the loops are still those of `from`
  *  (a re-make or a removal since gives false), then the store says their rate. */
@@ -522,6 +535,8 @@ async function removePhotoLocked(id: string): Promise<{ manifest: Manifest; remo
   }
   // A still cover's subject (motion/cover-mask.ts) is made again if it comes back.
   if (photo.coverMask) await fs.rm(path.join(IMG_DIR, path.basename(photo.coverMask.png)), { force: true });
+  // So is its opener figure (lib/opener-figures.ts).
+  if (photo.figure) await fs.rm(path.join(IMG_DIR, path.basename(photo.figure.avif)), { force: true });
 
   await writeJson(STORE_PATH, photos.filter((p) => p.id !== id));
 
