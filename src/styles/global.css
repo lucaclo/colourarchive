@@ -2723,6 +2723,34 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
 }
 .pk-tilt:hover { color: var(--fg); }
 @media (prefers-reduced-motion: reduce) { .pk-tilt { display: none; } }
+/* A moving cover's title (lib/cover-title.ts,): its two choices and the subject brush. */
+.pk-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-1) var(--sp-3); }
+.pk-title[hidden] { display: none; }
+.pk-title-label { font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500; color: var(--secondary); }
+.pk-seg > button {
+  appearance: none; border: 0; background: transparent; cursor: pointer; border-radius: var(--r-pill);
+  min-height: 2rem; padding: 0 0.8rem;
+  font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500; color: var(--secondary);
+}
+.pk-seg > button:hover { color: var(--fg); }
+.pk-seg > button[aria-pressed='true'] { color: var(--fg); background: var(--fill-active); }
+.pk-seg > button:disabled { opacity: 0.4; cursor: default; }
+.pk-brush-btn { min-height: 2rem; }
+/* Subject…: the brush over the cover's photo (lib/ui/brush-subject.ts), over the picker. */
+.brush-sheet {
+  position: fixed; inset: 0; z-index: 95; display: flex; flex-direction: column; gap: var(--sp-3);
+  background: var(--bg); padding: var(--sp-3) var(--page-pad) calc(env(safe-area-inset-bottom, 0px) + var(--sp-4));
+}
+.brush-sheet[hidden] { display: none; }
+.bs-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.bs-title { margin: 0; font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--secondary); text-align: center; }
+.bs-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; }
+.bs-frame { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
+.bs-photo { display: block; max-width: 100%; max-height: calc(100svh - 12rem); width: auto; height: auto; user-select: none; -webkit-user-drag: none; }
+.bs-mask { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.55; cursor: crosshair; touch-action: none; }
+.bs-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2) var(--sp-4); }
+.bs-size { display: inline-flex; align-items: center; gap: 0.5rem; font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--secondary); }
+.bs-note { margin: 0; min-height: 1.2em; text-align: center; font-family: var(--font-ui); font-size: var(--t-caption); color: var(--muted); }
 
 /* Why a change didn't save: a small note in the corner, the reason one tap away. */
 .album-note {
@@ -2965,6 +2993,36 @@ html.selecting .archive .frame { cursor: pointer; }
   background: linear-gradient(to bottom, rgb(0 0 0 / 0.6) 80%, var(--bg));
 }
 @media (prefers-reduced-motion: reduce) { .cover > .cover-still { transition: none; } }
+/* A moving cover whose subject stands still reveals its title (lib/ui/title-reveal.ts,).
+   [data-title-reveal]: the reveal is coming, so the title's words and the rest are held back
+   (shown anyway after 4 s if no script runs); .revealing: it's playing, a copy of the
+   title moving over the h1 (transparent, so it keeps its size and its words); .reveal-rest:
+   the title has landed and the rest fades in. */
+.cover[data-title-reveal] > h1 { color: transparent; animation: revealSafe 400ms 4s forwards; }
+.cover[data-title-reveal] > :is(.cover-kicker, .cover-spectrum, .album-actions, .scroll-hint) {
+  opacity: 0; animation: revealSafeRest 400ms 4s forwards;
+}
+@keyframes revealSafe { to { color: var(--fg); } }
+@keyframes revealSafeRest { to { opacity: 1; } }
+.cover.revealing > :is(h1, .cover-kicker, .cover-spectrum, .album-actions, .scroll-hint) { animation: none; }
+.cover.revealing > :is(.cover-kicker, .cover-spectrum, .album-actions, .scroll-hint) { transition: opacity 600ms var(--ease); }
+.cover.revealing > h1 { position: relative; }
+.title-reveal {
+  position: absolute; inset: 0; color: var(--fg); pointer-events: none;
+  will-change: transform, opacity, filter;
+}
+.title-reveal.one-line { white-space: nowrap; }
+.title-window { position: absolute; top: -0.4em; bottom: -0.4em; pointer-events: none; }
+/* Taller than the h1, so its mask doesn't cut the descenders; the copy sits where the h1 does. */
+.title-window > .title-reveal { top: 0.4em; bottom: 0.4em; right: auto; }
+/* Rise: each letter in its own window, clipped at the foot of its line. */
+.tr-cell { position: absolute; white-space: pre; clip-path: inset(-0.6em -0.6em 0 -0.6em); }
+.tr-glyph { display: block; }
+.cover > .title-behind { transition: opacity 600ms var(--ease); }
+@media (prefers-reduced-motion: reduce) {
+  .cover[data-title-reveal] > h1 { color: inherit; animation: none; }
+  .cover[data-title-reveal] > :is(.cover-kicker, .cover-spectrum, .album-actions, .scroll-hint) { opacity: 1; animation: none; }
+}
 /* Depth (lib/ui/cover-depth.ts): the subject layer moves a little with the scroll or the
    tilt, a still's copies (.cover-smear) under it at steps of the way. The individual
    property, so it composes with the breath's transform; a still's scrim is moved back,

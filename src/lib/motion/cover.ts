@@ -23,6 +23,7 @@ import { IMG_DIR, imgUrl } from '../paths';
 import { readStore, setCover } from '../manifest';
 import type { Motion } from '../types';
 import { ffmpeg, ffprobe, locate } from './ffmpeg';
+import { measureCover, solidName } from './measure-cover';
 import { BT709_TAGS, NO_EXTRAS } from './render';
 import { oneAtATime, renderQueue } from './store';
 
@@ -375,7 +376,13 @@ export function makeCover(id: string, { seek = false } = {}): Promise<CoverOutco
     const photo = (await readStore()).find((p) => p.id === id);
     const loops = photo?.motion?.loops;
     if (!photo?.motion || !loops?.length) return { status: 'missing' };
-    const had = photo.motion.cover;
+    let had = photo.motion.cover;
+    // Made before its subject was measured: measured from the file it has.
+    if (had?.subject && had.still === undefined) {
+      const measured = await measureOld(id, loops, had);
+      if (!measured) return { status: 'missing' };
+      had = measured;
+    }
     if (had && (!seek || had.gop === SEEK_GOP)) return { status: 'ok', cover: had };
     if (had) return reencode(id, loops, had);
     const loop = path.join(IMG_DIR, path.basename(loops[loops.length - 1].mp4));
@@ -405,6 +412,8 @@ export function makeCover(id: string, { seek = false } = {}): Promise<CoverOutco
       await fs.rename(made.file, path.join(IMG_DIR, name));
       const cover: NonNullable<Motion['cover']> = { width: made.width, height: made.height, mp4: imgUrl(name), fps: made.fps, subject: made.subject };
       if (seek) cover.gop = SEEK_GOP;
+      if (made.subject) Object.assign(cover, await stillness(id, cover));
+      else await fs.rm(path.join(IMG_DIR, solidName(id)), { force: true });
       if (!(await setCover(id, loops, cover))) {
         await fs.rm(path.join(IMG_DIR, name), { force: true });
         return { status: 'missing' };
@@ -416,6 +425,20 @@ export function makeCover(id: string, { seek = false } = {}): Promise<CoverOutco
       await Promise.all([smooth, stacked, plain].map((f) => fs.rm(f, { force: true })));
     }
   });
+}
+
+/** Whether a stacked cover's subject stands still, and its solid subject: fields for the cover. */
+async function stillness(id: string, cover: NonNullable<Motion['cover']>): Promise<Pick<NonNullable<Motion['cover']>, 'still' | 'solid'>> {
+  const file = path.join(IMG_DIR, path.basename(cover.mp4.split('?')[0]));
+  const m = await renderQueue(() => measureCover(id, file, cover.width, cover.height, cover.fps));
+  console.log(`[cover] ${id}: subject ${m.still ? 'still' : 'moves'} (motion ${m.stats.motion.toFixed(1)}, steady ${(m.stats.steady * 100).toFixed(0)}%, ${m.solid ? 'solid' : 'no solid'})`);
+  return m.solid ? { still: m.still, solid: m.solid } : { still: m.still };
+}
+
+/** A cover made before , measured and kept; null when its loops have changed since. */
+async function measureOld(id: string, loops: Motion['loops'], had: NonNullable<Motion['cover']>): Promise<NonNullable<Motion['cover']> | null> {
+  const cover = { ...had, ...(await stillness(id, had)) };
+  return (await setCover(id, loops, cover)) ? cover : null;
 }
 
 /** The cover already made, re-encoded with a keyframe every SEEK_GOP frames, kept in its place. */

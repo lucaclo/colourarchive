@@ -204,6 +204,23 @@ export function setCover(id: string, from: Motion['loops'], cover: NonNullable<M
   });
 }
 
+/** The subject brushed by hand on a moving photo's cover, or null to take it away.
+ *  False when the photo is gone or isn't moving. */
+export function setCoverBrush(id: string, brush: NonNullable<Motion['coverBrush']> | null): Promise<boolean> {
+  return withLock(async () => {
+    const photos = await readStore();
+    const photo = photos.find((p) => p.id === id);
+    if (!photo?.motion) return false;
+    await writeJson(STORE_PATH, photos.map((p): Photo => {
+      if (p.id !== id || !p.motion) return p;
+      const { coverBrush: _old, ...motion } = p.motion;
+      return { ...p, motion: brush ? { ...motion, coverBrush: brush } : motion };
+    }));
+    await rebuild();
+    return true;
+  });
+}
+
 /** A still's cover mask (motion/cover-mask.ts), or null for nothing worth cutting. Kept
  *  only on a still photo still in the archive: false when it's gone or has become a
  *  moving photo (its cover video does the job). */
@@ -532,6 +549,10 @@ async function removePhotoLocked(id: string): Promise<{ manifest: Manifest; remo
   }
   for (const extra of [photo.motion?.cover, photo.motion?.cutout]) {
     if (extra) await fs.rm(path.join(IMG_DIR, path.basename(extra.mp4)), { force: true });
+  }
+  // Its steady subject and the one brushed by hand go with it.
+  for (const png of [photo.motion?.cover?.solid, photo.motion?.coverBrush?.png]) {
+    if (png) await fs.rm(path.join(IMG_DIR, path.basename(png.split('?')[0])), { force: true });
   }
   // A still cover's subject (motion/cover-mask.ts) is made again if it comes back.
   if (photo.coverMask) await fs.rm(path.join(IMG_DIR, path.basename(photo.coverMask.png)), { force: true });

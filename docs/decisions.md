@@ -4,6 +4,15 @@ Settled calls, newest first within each section. Don't re-open one without a rea
 from this session; if you do, say which line and why. Add new ones with the date.
 
 ## Product
+- 2026-12-09 · Moving covers whose subject stands still reveal the title instead of hiding it
+  (Luca's answers): still means the picture under Vision's mask hardly changes (`MAX_MOTION` 5 gray
+  levels over 0.1 s; Kyoto 1.4, the trams ~17), not that the mask is steady. Three reveals, picked in
+  the Cover picker per album and for the home cover: Slide out (default), Rise, Focus. Title mode
+  Auto / In front / Reveal overrides the measure. Slide out goes from behind the subject brushed by hand
+  (Subject…), else the steady part Vision found, else plays Rise. Once each time the cover appears,
+  ~1.6 s, then the kicker and buttons fade in and the loop plays behind a plain title. Moving covers
+  only; stills keep the subject in front and the breath. Covers made earlier are measured the first
+  time they're shown (no Vision rerun, no bulk pass).
 - 2026-12-08 · Round 19 (#223), Luca's yes: #220 a figure on each chapter opener; #221 Match
   treats the subject and the rest apart, landing only if `npm run match:bench` improves; #213's
   tilt switch sits in the Cover picker (iPhone asks for motion the first time it's turned on).

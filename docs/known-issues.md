@@ -342,6 +342,18 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
 - In a fresh worktree the dev server is plain HTTP (no dev cert) and `public/img` is empty. To see
   photos, symlink a throwaway's `.archive/public/img/*` into it one by one, and delete the links
   afterwards (a file made later needs its own link).
+- `[data-reveal]` is the design system's develop-on-scroll (every child gets a view-timeline
+  animation). The cover's held title is `[data-title-reveal]`; don't shorten it.
+- A cover's title reveal (`lib/ui/title-reveal.ts`) moves a copy over a transparent h1. Anything that
+  writes the cover h1 mid-reveal is overwritten visually until it lands (1.6 s); `releaseTitle` shows
+  it at once. CSS shows a held title after 4 s if no script runs (`revealSafe`).
+- The Cover picker is opaque, so a reveal asked for while it's open (a new style, a brushed subject)
+  waits for `picker-closed`. The subject brush listens for Escape at the window in capture; the
+  picker's own capture handler skips while `.brush-sheet` is open. Add a sheet over the picker the same way.
+- `cover.solid` is only what Vision lifted in 90% of frames: Kyoto's pagoda flickers, so its solid is
+  the right-hand building. Slide out then emerges from the building; Subject… brushes the pagoda in.
+- In dev, `/img` comes from the worktree's `public/img`, not `COLOUR_ARCHIVE_DATA`: a solid or brush PNG
+  the server writes to the throwaway 404s until it's copied (or linked) in.
 
 ## Albums
 - A prerendered dynamic route in dev keeps getStaticPaths' first answer until a source file

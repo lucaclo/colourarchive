@@ -15,6 +15,9 @@
 
 // The subject's canvas moves a little with the scroll or the tilt (cover-depth.ts), by
 // CSS alone: what's drawn into it doesn't change.
+// A subject that stands still isn't drawn in front at all (`title` other than front,
+// lib/cover-title.ts): its outline only flickers there; the title reveals itself
+// instead (title-reveal.ts, played by cover-photo.ts).
 
 import { moveDepth, MOVING_SHIFT, unshift } from './cover-depth';
 import { scrollScrub } from './cover-scroll';
@@ -180,10 +183,12 @@ function watch(box: HTMLElement, play: () => void, pause: () => void, end: () =>
 }
 
 /**
- * Play this frame's loop on the cover; with `scroll`, as the page scrolls. The returned
- * function takes it all down again. Nothing (a no-op) under Reduce Motion or with no loop.
+ * Play this frame's loop on the cover; with `scroll`, as the page scrolls. `title`:
+ * front draws the subject in front of the title; anything else, the picture alone. The
+ * returned function takes it all down again. Nothing (a no-op) under Reduce Motion or
+ * with no loop.
  */
-export function playCover(frame: HTMLElement, scroll = false): () => void {
+export function playCover(frame: HTMLElement, scroll = false, title: 'front' | 'reveal' | 'plain' = 'front'): () => void {
   const box = document.getElementById('cover-photo');
   const cover = box?.parentElement;
   if (!box || !cover || matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {};
@@ -191,7 +196,7 @@ export function playCover(frame: HTMLElement, scroll = false): () => void {
   if (!src) return playLoop(frame, box);
 
   const stacked = frame.dataset.coverSubject !== undefined;
-  const front = stacked ? frontLayer() : null;
+  const front = stacked && title === 'front' ? frontLayer() : null;
   const backCanvas = document.createElement('canvas');
   const back = backCanvas.getContext('2d', { alpha: false });
   if (!back) return playLoop(frame, box);

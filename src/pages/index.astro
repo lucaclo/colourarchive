@@ -18,6 +18,7 @@ import ColourFilter from '../components/ColourFilter.astro';
 import { inferRolls, frameCaption, type Roll } from '../lib/rolls';
 import { readAlbums, resolveAlbums, viewOf } from '../lib/albums';
 import { readHomeCoverChoice } from '../lib/home-cover';
+import { decideTitle, fieldsOf, titleOf } from '../lib/cover-title';
 import { needsSmoothing } from '../lib/motion/smooth';
 import { notInAlbum } from '../lib/album-sets';
 import { MADE, notSeenLately, thisDay } from '../lib/resurface';
@@ -95,6 +96,12 @@ const madeAlbums = onRequest && hasPhotos
     ]
   : [];
 const opened = [...albums, ...madeAlbums].find((a) => a.slug === Astro.props.album);
+// A moving cover that reveals its title: the title is hidden from the first paint
+// until lib/ui/title-reveal.ts plays, so it never shows and then goes.
+const coverPhoto = opened ? opened.cover : home.id ? manifest.chapters.flatMap((c) => c.photos).find((p) => p.id === home.id) : undefined;
+const coverMotion = coverPhoto?.motion;
+const revealsAtLoad = Boolean(coverMotion) && decideTitle(coverMotion?.cover ?? null, (opened ? titleOf(opened) : home.title).mode) === 'reveal';
+const homeTitle = fieldsOf(home.title);
 const photographs = (n: number) => `${n} photograph${n === 1 ? '' : 's'}`;
 const everything = `${photographs(manifest.count)} · ${manifest.chapters.length} chapter${manifest.chapters.length === 1 ? '' : 's'}`;
 
@@ -433,7 +440,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     )}
   </header>
 
-  <section class="cover" aria-labelledby="cover-title">
+  <section class="cover" aria-labelledby="cover-title" data-title-reveal={revealsAtLoad ? '' : undefined}>
     <p class="cover-kicker" data-count={hasPhotos ? everything : 'In colour'}>{opened ? photographs(opened.count) : hasPhotos ? everything : 'In colour'}</p>
     <h1 id="cover-title">{opened?.name ?? SITE_TITLE}</h1>
     {hasPhotos && !STATIC && <input class="album-name" id="album-name" type="text" maxlength="60" aria-label="Album name" autocomplete="off" spellcheck="false" enterkeyhint="done" hidden />}
@@ -464,7 +471,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     {/* The photo picked for the home page, or the open album's cover, behind all of it (lib/ui/cover-photo.ts).
         A moving one plays, its subject in front of the title (lib/ui/cover-motion.ts); a still's
         subject goes in front of it too (lib/ui/cover-still.ts). */}
-    {hasPhotos && <button type="button" class="cover-photo" id="cover-photo" data-home={home.id} data-home-scroll={home.scroll ? '' : undefined} data-make-cover={STATIC ? undefined : ''} hidden><img class="ph" alt="" /><img class="photo" alt="" decoding="async" /></button>}
+    {hasPhotos && <button type="button" class="cover-photo" id="cover-photo" data-home={home.id} data-home-scroll={home.scroll ? '' : undefined} data-home-mode={homeTitle.coverMode} data-home-reveal={homeTitle.coverReveal} data-make-cover={STATIC ? undefined : ''} hidden><img class="ph" alt="" /><img class="photo" alt="" decoding="async" /></button>}
     {/* A new archive's first screen. It used to say "Nothing here yet" below
         a full-height cover, where nobody starting out would scroll to find
         it; the first thing to do belongs where the eye already is. */}
@@ -602,6 +609,9 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
                       data-cover-fps={p.motion?.cover?.fps}
                       data-cover-subject={p.motion?.cover?.subject ? '' : undefined}
                       data-cover-gop={p.motion?.cover?.gop}
+                      data-cover-still={p.motion?.cover?.still === undefined ? undefined : p.motion.cover.still ? '1' : '0'}
+                      data-cover-solid={p.motion?.cover?.solid}
+                      data-cover-brush={p.motion?.coverBrush?.png}
                       data-cover-mask={coverMaskAttr(p.coverMask)}
                       {...exifAttrs}
                       {...moveAttrs}

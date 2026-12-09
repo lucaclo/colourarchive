@@ -45,7 +45,17 @@ export interface Motion {
   /** For the cover (motion/cover.ts): the widest loop at 60 fps, and with a subject,
    *  its mask stacked underneath (twice the height). Absent: not made yet. `gop`: a
    *  keyframe every this many frames, for a cover that plays as you scroll; absent, x264's own. */
-  cover?: { width: number; height: number; mp4: string; fps: number; subject: boolean; gop?: number };
+  cover?: {
+    width: number; height: number; mp4: string; fps: number; subject: boolean; gop?: number;
+    /** With a subject: it stands still (motion/stillness.ts), so the cover reveals its title
+     *  rather than drawing the subject in front. Absent: not measured yet. */
+    still?: boolean;
+    /** The steady subject the title slides out from behind (`<id>-cover-solid.png`). */
+    solid?: string;
+  };
+  /** The subject brushed by hand for the title to slide out from behind (`<id>-cover-brush.png`,
+   *  white, its alpha the subject, the whole frame); it wins over `cover.solid`. */
+  coverBrush?: { png: string; width: number; height: number };
   /** The first cover cut-outs (Dec 2026, at the loop's rate): replaced by `cover`. */
   cutout?: { width: number; height: number; mp4: string } | null;
 }

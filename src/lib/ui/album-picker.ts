@@ -3,6 +3,7 @@
 // already on the page. `data-modal` (modal.ts) keeps the focus inside.
 
 import { setBusy } from './busy';
+import type { CoverTitle, RevealStyle, TitleMode } from '../cover-title';
 import { tiltSwitch } from './cover-depth';
 
 type Picker =
@@ -11,7 +12,84 @@ type Picker =
       from: string[]; cover: string | null; pick(id: string): Promise<unknown>; /** With None, which takes the cover away. */ clear?(): Promise<unknown>;
       /** Plays as you scroll, in the foot: given only for a moving cover. `set` says whether it saved. */
       scroll?: { on: boolean; set(on: boolean): Promise<boolean> };
+      /** How a moving cover treats its title, in the foot: given only for a moving cover. */
+      title?: TitleChoice;
     };
+
+/** The cover's title choice; `set` says whether it saved; `brush` marks its subject by hand. */
+export interface TitleChoice { now: CoverTitle; set(t: Partial<CoverTitle>): Promise<boolean>; brush?(): void }
+
+const MODE_WORDS: [TitleMode, string][] = [['auto', 'Auto'], ['front', 'In front'], ['reveal', 'Reveal']];
+const REVEAL_WORDS: [RevealStyle, string][] = [['slide', 'Slide out'], ['rise', 'Rise'], ['focus', 'Focus']];
+
+/** One choice of several, as a segmented row; `pick` says whether it saved. */
+function segRow<T extends string>(label: string, words: [T, string][], now: T, pick: (v: T) => Promise<boolean>): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'pk-seg';
+  row.dataset.seg = '';
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', label);
+  let on = now;
+  const sync = () => { for (const b of row.querySelectorAll<HTMLButtonElement>('button')) b.setAttribute('aria-pressed', String(b.dataset.v === on)); };
+  for (const [v, text] of words) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.v = v;
+    b.textContent = text;
+    b.addEventListener('click', async () => {
+      if (v === on) return;
+      const was = on;
+      on = v;
+      sync();
+      if (!(await pick(v))) {
+        on = was;
+        sync();
+      }
+    });
+    row.append(b);
+  }
+  sync();
+  return row;
+}
+
+/** The foot's Title and Reveal rows, and Subject… for slide. */
+function titleControls(t: TitleChoice): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'pk-title';
+  const label = (text: string) => {
+    const l = document.createElement('span');
+    l.className = 'pk-title-label';
+    l.textContent = text;
+    l.setAttribute('aria-hidden', 'true');
+    return l;
+  };
+  let mode = t.now.mode;
+  const reveal = segRow('Reveal', REVEAL_WORDS, t.now.reveal, (v) => t.set({ reveal: v }));
+  const syncReveal = () => { for (const b of reveal.querySelectorAll('button')) b.disabled = mode === 'front'; };
+  box.append(
+    label('Title'),
+    segRow('Title', MODE_WORDS, mode, async (v) => {
+      const ok = await t.set({ mode: v });
+      if (ok) {
+        mode = v;
+        syncReveal();
+      }
+      return ok;
+    }),
+    reveal,
+  );
+  if (t.brush) {
+    const brush = document.createElement('button');
+    brush.type = 'button';
+    brush.className = 'btn btn-ghost btn-sm pk-brush-btn';
+    brush.textContent = 'Subject…';
+    brush.title = 'Brush what the title slides out from behind';
+    brush.addEventListener('click', () => t.brush?.());
+    box.append(brush);
+  }
+  syncReveal();
+  return box;
+}
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const picked = new Set<string>();
@@ -52,6 +130,7 @@ function close() {
   now = null;
   $('album-picker').hidden = true;
   document.documentElement.style.overflow = '';
+  document.dispatchEvent(new Event('picker-closed'));
 }
 
 let wired = false;
@@ -60,7 +139,8 @@ function wire() {
   wired = true;
   $('pk-close').addEventListener('click', close);
   addEventListener('keydown', (e) => {
-    if (!now || e.key !== 'Escape') return;
+    // Not while the subject brush is open over it (brush-subject.ts): that closes first.
+    if (!now || e.key !== 'Escape' || document.querySelector('.brush-sheet:not([hidden])')) return;
     e.preventDefault();
     e.stopPropagation();
     close();
@@ -108,7 +188,9 @@ export function openPicker(p: Picker) {
   const body = $('pk-body');
   // The foot outlives each opening: last time's tilt switch goes first.
   $('pk-foot').querySelector('.pk-tilt')?.remove();
+  $('pk-foot').querySelector('.pk-title')?.remove();
   let tilt: HTMLLabelElement | null = null;
+  let titleBox: HTMLElement | null = null;
   if ('pick' in p) {
     const byId = new Map(frames.map((f) => [f.dataset.id, f]));
     const one = grid(p.from.map((id) => item(byId.get(id)!, 'radio', id === p.cover)));
@@ -127,6 +209,10 @@ export function openPicker(p: Picker) {
     // "Move with tilt", last in the foot (phones only), for any cover.
     tilt = tiltSwitch();
     if (tilt) $('pk-foot').append(tilt);
+    if (p.title) {
+      titleBox = titleControls(p.title);
+      $('pk-foot').prepend(titleBox);
+    }
   } else {
     const has = new Set(p.has);
     body.replaceChildren(...[...new Set(frames.map((f) => f.dataset.chapter))].map((name) => {
@@ -149,7 +235,7 @@ export function openPicker(p: Picker) {
   const scroll = 'pick' in p ? p.scroll : undefined;
   // "Plays as you scroll" only for a moving cover; the foot shows when either switch does.
   $('pk-scroll').closest('label')!.hidden = !scroll;
-  $('pk-foot').hidden = !scroll && !tilt;
+  $('pk-foot').hidden = !scroll && !tilt && !titleBox;
   $<HTMLInputElement>('pk-scroll').checked = Boolean(scroll?.on);
   syncAdd();
   sheet.hidden = false;

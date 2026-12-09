@@ -28,6 +28,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { NAME_MAX } from './album-sets';
+import { fieldsOf, isMode, isReveal, titleOf, type TitleFields } from './cover-title';
 import { ALBUMS_PATH } from './paths';
 import type { Manifest, Photo } from './types';
 
@@ -41,6 +42,9 @@ export interface Album {
   cover?: string;
   /** A moving cover plays as you scroll (lib/ui/cover-motion.ts); absent, on its own. */
   coverScroll?: true;
+  /** How a moving cover treats its title (lib/cover-title.ts); absent, auto and slide. */
+  coverMode?: TitleFields['coverMode'];
+  coverReveal?: TitleFields['coverReveal'];
   public: boolean;
   created: string;
   updated: string;
@@ -107,6 +111,7 @@ function albumsOf(value: unknown, problems: string[] = []): Album[] {
     };
     if (isId(raw.cover)) album.cover = raw.cover;
     if (raw.coverScroll === true) album.coverScroll = true;
+    Object.assign(album, fieldsOf(titleOf(raw)));
     out.push(album);
   });
   return out;
@@ -203,7 +208,7 @@ export function makeSlug(name: string, taken: Iterable<string>, random: () => st
 
 // --- Changes --------------------------------------------------------------------
 
-export type AlbumOp = 'create' | 'rename' | 'add' | 'remove' | 'order' | 'cover' | 'coverScroll' | 'public' | 'delete' | 'restore';
+export type AlbumOp = 'create' | 'rename' | 'add' | 'remove' | 'order' | 'cover' | 'coverScroll' | 'coverTitle' | 'public' | 'delete' | 'restore';
 
 export type AlbumResult =
   | { status: 200; album: Album }
@@ -274,7 +279,7 @@ export function applyAlbumOp(
     return { albums: next, deleted: deleted.filter((d) => d !== back), result: { status: 200, album: back.album } };
   }
 
-  const ops: AlbumOp[] = ['rename', 'add', 'remove', 'order', 'cover', 'coverScroll', 'public', 'delete'];
+  const ops: AlbumOp[] = ['rename', 'add', 'remove', 'order', 'cover', 'coverScroll', 'coverTitle', 'public', 'delete'];
   if (!ops.includes(body.op as AlbumOp)) return same(bad('Unknown change'));
   const at = albums.findIndex((a) => a.slug === body.slug);
   if (typeof body.slug !== 'string' || at < 0) return same(NOT_FOUND);
@@ -336,6 +341,16 @@ export function applyAlbumOp(
       next = { ...album };
       if (body.value) next.coverScroll = true;
       else delete next.coverScroll;
+      break;
+    }
+    case 'coverTitle': {
+      // Either or both: { mode: auto | front | reveal, reveal: slide | rise | focus }.
+      if (body.mode === undefined && body.reveal === undefined) return same(bad('Expected a mode or a reveal'));
+      if (body.mode !== undefined && !isMode(body.mode)) return same(bad('Expected auto, front or reveal'));
+      if (body.reveal !== undefined && !isReveal(body.reveal)) return same(bad('Expected slide, rise or focus'));
+      const now = titleOf(album);
+      const { coverMode: _m, coverReveal: _r, ...rest } = album;
+      next = { ...rest, ...fieldsOf({ mode: isMode(body.mode) ? body.mode : now.mode, reveal: isReveal(body.reveal) ? body.reveal : now.reveal }) };
       break;
     }
     default: {
@@ -418,6 +433,7 @@ export function resolveAlbum(album: Album, byId: Map<string, Photo>, now = new D
     created: album.created,
     updated: album.updated,
     ...(album.coverScroll ? { coverScroll: true as const } : {}),
+    ...fieldsOf(titleOf(album)),
     photos,
     count: photos.length,
     cover: chosen ?? randomCover(album.slug, photos, now),

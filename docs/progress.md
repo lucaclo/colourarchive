@@ -10,6 +10,8 @@
   network-dependent); worth a look.
 
 ## Next
+- Title reveal for still moving covers: merged with Round 19 (#225) on Luca's word, 9 Dec. Try on
+  the iPhone and in Safari (mask-image on the slide window, WAAPI filter on Focus).
 - Round 19 (#209–#220 and #222) is PR #225 from `round-19` (`.claude/worktrees/cover-depth`);
   merge on Luca's word once `verify` is green. Open: #221 (Match already has subject/background masks; close it, or build the
   narrower Vision-subject version that lands only if `match:bench` improves). Try on devices:
@@ -70,6 +72,12 @@
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
 
+- 2026-12-09 · round-19 → main (#225) · Still subjects reveal the title: Kyoto's flickering mask
+  fixed by measuring motion under it (`motion/stillness.ts`, `measure-cover.ts`), three reveals
+  (`ui/title-reveal.ts`), Title/Reveal/Subject… in the Cover picker (`cover-title.ts`,
+  `ui/brush-subject.ts`, `POST /api/cover/brush`). Seen in headless Chrome on a throwaway with the
+  real Kyoto and tram clips. 2846 tests, check, lint, build green. Open: try on
+  the iPhone and in Safari (mask-image on the slide window, WAAPI filter on Focus).
 - 2026-12-09 · round-19 · Round 19, 13 of 14 issues: still and moving covers share one subject
   mask (#209), smoother loops and slow motion (#210, #215), the maker fits the subject on a phone
   (#211), title swap to the count (#212), cover depth with tilt in the Cover picker (#213), scroll
