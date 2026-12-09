@@ -35,6 +35,12 @@ from this session; if you do, say which line and why. Add new ones with the date
   the lens's field of view, 50° with no lens): behind ≤ 45°, in their face ≥ 135°, rim counts as
   behind. Headings live in `photos.locations.json` (private); the camera's GPSImgDirection wins.
   Plan again with a bearing matches the words at the photo's altitude on the same side of noon.
+- 2026-12-09 · Zine text over a photo (#217) goes, when a photo is placed or a page set to Fill, to
+  whichever of its nine positions is clear of the subject (within 0.2% of the least, or ≤ 2%), and
+  among those the most readable (least of the box under 3:1 with the text's own colour, read at
+  64 px). Never harder to read than the default unless the default covers > 5% of the subject.
+  Saved as align/valign with `auto: true`; placing by hand wins; loading moves nothing. Where no
+  spot is clear and readable, a plate or a light ink is Luca's call. The Book has no text on photos.
 - 2026-12-08 · A still cover's subject layer is a plain element masked by `<id>-cover-mask.png`
   (CSS `mask-image`, its own copy of the scrim), not WebGL: nothing moves, and it works in Safari.
 - 2026-12-08 · A moving cover plays at 60 fps: its own video (`<id>-cover.mp4`, `motion.cover`),

@@ -299,6 +299,10 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   "at HH:MM" is in the browser's zone while Scout's clock uses the place's. Not fixed.
 - Scout flies to a link's place after load: before measuring map positions in an e2e, call
   `map.stop()`, `jumpTo` and wait for `idle`, or a projected point drifts.
+- `sips` renders a PDF at 72 dpi and scales it up, too soft to compare thin type; use
+  `qlmanage -t -s 2400 -o <dir> file.pdf` (pdftoppm isn't installed).
+- `src/lib/motion/smooth.test.ts` has failed once with ffmpeg "Error opening output … No such file
+  or directory" in its temp folder; a rerun passed. Worth a look if it recurs.
 - The cover's subject layer darkens itself by the same scrim as `.cover-photo::after` (in its
   shader). Change that scrim and change `FRAG` in `lib/ui/cover-motion.ts` too, or the subject
   shows lighter than what's around it.
