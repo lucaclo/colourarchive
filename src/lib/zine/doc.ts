@@ -94,6 +94,12 @@ export interface TextStyle {
   ink: Ink;
   plate: Plate;
   case: Case;
+  /**
+   * The align and valign were chosen to keep the text off the photo's subject
+   * when the photo went in (#217), not set by hand: a new photo may choose
+   * again. Setting either by hand drops it.
+   */
+  auto?: true;
 }
 
 /** The paper round a photo. */

@@ -665,17 +665,18 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
 <script>
   import {
     PAPER, COVER_PANEL, BACK_PANEL, cleanEdges, type Edges, pageAspect, sheetPixels, sheetPoints, slidesFor, spreadsFor, readingOrder, pageNumber, canMerge, sheetsFor,
-    type PaperId, type Slide, type Spread, type ZineFormat,
+    type PaperId, type Slide, type Spread, type SpreadId, type ZineFormat,
   } from '../../lib/zine/imposition';
   import {
     freshDoc, reviveDoc, swapPages, moveSpread, mergeSpread, splitSpread, setFit, setFormat, applyCombination, photosInDoc, isEmpty, FONTS, INKS, TONES,
     type ZineDoc, type PhotoRef, type PageDoc, type CoverDoc, type MergeDoc, type TextStyle, type FrameStyle, type Fit,
   } from '../../lib/zine/doc';
-  import { drawPage, drawSpread, drawSheet, drawGutter, drawTestSheet, coverGeometry, photoBox, type RenderOpts } from '../../lib/zine/render';
+  import { drawPage, drawSpread, drawSheet, drawGutter, drawTestSheet, coverGeometry, photoBox, textOnPhoto, type RenderOpts } from '../../lib/zine/render';
+  import { chooseSpot, pixelLuminance, type LumGrid, type MaskGrid, type Spot } from '../../lib/zine/caption-spot';
   import { jpegsToPdf } from '../../lib/zine/pdf';
   import { pairsFor } from '../../lib/zine/pair';
   import {
-    isHex, hexToRgb, rgbToHex, hsvToRgb, rgbToHsv, nearestWada, readCover, RULE_LABEL, type CoverReading, combination, combinationsWith, dominantColours, rankCombinations, type Swatch,
+    isHex, luminance, hexToRgb, rgbToHex, hsvToRgb, rgbToHsv, nearestWada, readCover, RULE_LABEL, type CoverReading, combination, combinationsWith, dominantColours, rankCombinations, type Swatch,
   } from '../../lib/zine/colour';
   import { WADA_COLOURS, WADA_COMBINATIONS } from '../../lib/zine/wada';
   import { setBusy } from '../../lib/ui/busy';
@@ -1357,6 +1358,10 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
         const [o, k] = target(el.dataset.set);
         if (k === 'fit') setFit(o as unknown as PageDoc, el.dataset.value as Fit);
         else o[k] = el.dataset.value;
+        // Placed by hand: it stays where it's put from now on.
+        if (k === 'align' || k === 'valign') delete o.auto;
+        // Its caption goes onto the photo now.
+        if (k === 'fit' && el.dataset.value === 'fill') void placeText(el.dataset.set.replace(/\.fit$/, ''));
       }
       // Some controls only show in some states, so those rebuild the panel.
       const reshapes = /\.(fit|border)$/.test(el.dataset.set) || Boolean(el.closest('.zn-suggest'));
@@ -1365,7 +1370,11 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
       changed(reshapes);
     } else if (el.dataset.act && s.kind === 'spread') {
       if (el.dataset.act === 'swap') swapPages(doc, s.spread);
-      if (el.dataset.act === 'merge') mergeSpread(doc, s.spread);
+      if (el.dataset.act === 'merge') {
+        const had = doc.merged[s.spread.id].photo;
+        mergeSpread(doc, s.spread);
+        if (!had) void placeText(`merged.${s.spread.id}`);
+      }
       if (el.dataset.act === 'split') splitSpread(doc, s.spread);
       if (el.dataset.act === 'earlier' || el.dataset.act === 'later') {
         const from = spreadsFor(doc.format).indexOf(s.spread);
@@ -1392,14 +1401,145 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     if (kind === 'page') doc.pages[Number(key)].photo = ref;
     else doc.merged[key as keyof ZineDoc['merged']].photo = ref;
     changed(true);
+    const placed = ref ? placeText(where) : Promise.resolve();
     if (ref && where === `page.${COVER_PANEL}`) {
-      void readFor('cover.ink').then((r) => {
+      // Read where the title ends up, once it's been placed.
+      void placed.then(() => readFor('cover.ink')).then((r) => {
         if (r) toast(`Cover read: its key colour is ${r.key.name}. Six title colours from Wada’s book are below and in the colour wheel.`, 6000);
       });
     }
   }
 
   const fromArchive = (p: ArchivePhoto): PhotoRef => ({ kind: 'archive', id: p.id, thumb: p.thumb, full: p.full, w: p.w, h: p.h, panX: 0, panY: 0 });
+
+  // ── Text off the subject (#217) ────────────────────────────────────────
+  // When a photo goes onto a page whose caption or title sits on it (a filling
+  // page, a joined spread, a cover), the text goes to the place, of the nine it
+  // already has, with the least of the photo's subject under it. The subject is
+  // the mask the Mac lifts once per photo (POST /api/cover/mask, kept on the
+  // photo), read small here. Kept as an ordinary align and valign, so print and
+  // the PDF need nothing new. Text placed by hand stays; pages already made are
+  // never moved; no mask (a moving photo, a device photo, no helper, the static
+  // site) leaves the text where it was.
+  const FRESH = freshDoc();
+  /** Stand-in words while a caption is still empty, so the photo can be placed first. */
+  const STAND_IN = 'A few words about this photo';
+  const sameSpot = (a: Spot, b: Spot) => a.align === b.align && a.valign === b.valign;
+
+  /** A place's text, the layout's own default for it, and its photo. */
+  function textPlace(where: string): { style: TextStyle; fallback: TextStyle; prefix: string; place: { panel: number } | { merged: SpreadId }; photo: PhotoRef | null } | null {
+    const [kind, key] = where.split('.');
+    if (kind === 'merged') {
+      const id = key as SpreadId;
+      return { style: doc.merged[id], fallback: FRESH.merged[id], prefix: where, place: { merged: id }, photo: doc.merged[id].photo };
+    }
+    const panel = Number(key);
+    if (kind !== 'page' || !doc.pages[panel]) return null;
+    const cover = panel === COVER_PANEL ? 'cover' : panel === BACK_PANEL ? 'back' : null;
+    const photo = doc.pages[panel].photo;
+    if (cover) return { style: doc[cover], fallback: FRESH[cover], prefix: cover, place: { panel }, photo };
+    return { style: doc.pages[panel], fallback: FRESH.pages[panel], prefix: where, place: { panel }, photo };
+  }
+
+  /** The photo's subject as a small alpha grid, or null: asked of the Mac once per photo. */
+  const masks = new Map<string, Promise<MaskGrid | null>>();
+  function maskFor(id: string): Promise<MaskGrid | null> {
+    let m = masks.get(id);
+    if (!m) {
+      m = (async () => {
+        try {
+          const res = await fetch('/api/cover/mask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) });
+          const reply = (await res.json()) as { ok?: boolean; mask?: string | null };
+          if (!res.ok || !reply.ok || !reply.mask) return null;
+          const img = await loadImage(reply.mask);
+          if (!img?.naturalWidth) return null;
+          const w = 64;
+          const h = Math.max(1, Math.round((w * img.naturalHeight) / img.naturalWidth));
+          const c = document.createElement('canvas');
+          c.width = w;
+          c.height = h;
+          const ctx = c.getContext('2d', { willReadFrequently: true })!;
+          ctx.drawImage(img, 0, 0, w, h);
+          const rgba = ctx.getImageData(0, 0, w, h).data;
+          const alpha = new Uint8Array(w * h);
+          for (let i = 0; i < alpha.length; i++) alpha[i] = rgba[i * 4 + 3];
+          return { w, h, alpha };
+        } catch {
+          return null; // the static site, or the Mac couldn't be reached
+        }
+      })();
+      masks.set(id, m);
+    }
+    return m;
+  }
+
+  /** The photo itself read as small as its mask: each cell's luminance, to keep the text where it reads. */
+  const lums = new Map<string, Promise<LumGrid | null>>();
+  function lumFor(url: string): Promise<LumGrid | null> {
+    let m = lums.get(url);
+    if (!m) {
+      m = (async () => {
+        const img = await loadImage(url);
+        if (!img?.naturalWidth) return null;
+        const w = 64;
+        const h = Math.max(1, Math.round((w * img.naturalHeight) / img.naturalWidth));
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d', { willReadFrequently: true })!;
+        ctx.drawImage(img, 0, 0, w, h);
+        try {
+          const rgba = ctx.getImageData(0, 0, w, h).data;
+          const lum = new Float32Array(w * h);
+          for (let i = 0; i < lum.length; i++) lum[i] = pixelLuminance(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]);
+          return { w, h, lum };
+        } catch {
+          return null; // unreadable image: placed by the subject alone
+        }
+      })();
+      lums.set(url, m);
+    }
+    return m;
+  }
+
+  /** The place's text laid over its photo, or null when it isn't on one or was placed by hand. */
+  function layoutFor(where: string) {
+    const t = textPlace(where);
+    if (!t?.photo || t.photo.kind !== 'archive') return null;
+    // Set by hand (moved from the default, and not by this): it stays.
+    if (!t.style.auto && !sameSpot(t.style, t.fallback)) return null;
+    // Laid out on a copy, with stand-in words where there are none yet.
+    const copy = structuredClone(doc);
+    const [kind, key] = where.split('.');
+    if (kind === 'merged') copy.merged[key as SpreadId].caption ||= STAND_IN;
+    else if (Number(key) === COVER_PANEL) copy.cover.title ||= 'Name your zine';
+    else if (Number(key) === BACK_PANEL) { if (!copy.back.title && !copy.back.subtitle && !copy.back.author) copy.back.subtitle = STAND_IN; }
+    else copy.pages[Number(key)].caption ||= STAND_IN;
+    const H = 1000;
+    const W = Math.round(H * pageAspect(doc.paper)) * (kind === 'merged' ? 2 : 1);
+    const measure = document.createElement('canvas').getContext('2d')!;
+    const lay = textOnPhoto(measure, copy, t.place, W, H);
+    return lay && { ...t, photo: t.photo, lay };
+  }
+
+  /** Choose where a place's text goes for the photo that just went in. */
+  async function placeText(where: string): Promise<void> {
+    const before = layoutFor(where);
+    if (!before) return;
+    const [grid, lum] = await Promise.all([maskFor(before.photo.id), lumFor(before.photo.thumb)]);
+    // Laid out again: the page may have changed while the Mac answered.
+    const now = grid && layoutFor(where);
+    if (!grid || !now || now.photo !== before.photo) return;
+    // Read against the text's own colour; a plate behind it reads anywhere.
+    const read = now.lay.ink && lum ? { photo: lum, text: luminance(now.lay.ink) } : null;
+    const spot = chooseSpot(grid, now.lay.frame, now.lay.clip, now.lay.area, now.lay.block, now.fallback, read);
+    if (sameSpot(spot, now.style)) return;
+    Object.assign(now.style, spot, { auto: true });
+    for (const k of ['align', 'valign'] as const) {
+      edit.querySelectorAll<HTMLElement>(`[data-set="${now.prefix}.${k}"]`).forEach((b) => b.setAttribute('aria-checked', String(b.dataset.value === spot[k])));
+    }
+    changed();
+  }
 
   /** A file from this device, shrunk to print size and kept on the Mac. */
   async function fromFile(file: File): Promise<PhotoRef | null> {
@@ -2145,7 +2285,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     });
     current = 0;
     changed(true);
-    
+    for (const panel of order) void placeText(`page.${panel}`);
   }
   $('zn-frombook').addEventListener('click', () => {
     if (isEmpty(doc)) fillFromBook();
