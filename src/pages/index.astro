@@ -17,7 +17,7 @@ import { encodePalette, oklchToHex, searchPalette } from '../lib/colour-search';
 import ColourFilter from '../components/ColourFilter.astro';
 import { inferRolls, frameCaption, type Roll } from '../lib/rolls';
 import { readAlbums, resolveAlbums, viewOf } from '../lib/albums';
-import { readHomeCover } from '../lib/home-cover';
+import { readHomeCoverChoice } from '../lib/home-cover';
 import { needsSmoothing } from '../lib/motion/smooth';
 import { notInAlbum } from '../lib/album-sets';
 import { MADE, notSeenLately, thisDay } from '../lib/resurface';
@@ -53,6 +53,7 @@ for (const roll of inferRolls(manifest.chapters.flatMap((c) => c.photos).filter(
   for (const id of roll.ids) rollOf.set(id, roll);
 }
 const hasPhotos = manifest.count > 0;
+const home = await readHomeCoverChoice();
 // Moving a photo between chapters (issue #105) writes to the Mac's overrides
 // file, so the choices only exist where there is a server to write them.
 const chapterMoveChoices = STATIC ? [] : chapterChoices((await readOverrides()).chapters);
@@ -457,7 +458,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     {/* The photo picked for the home page, or the open album's cover, behind all of it (lib/ui/cover-photo.ts).
         A moving one plays, its subject in front of the title (lib/ui/cover-motion.ts); a still's
         subject goes in front of it too (lib/ui/cover-still.ts). */}
-    {hasPhotos && <button type="button" class="cover-photo" id="cover-photo" data-home={await readHomeCover()} data-make-cover={STATIC ? undefined : ''} hidden><img class="ph" alt="" /><img class="photo" alt="" decoding="async" /></button>}
+    {hasPhotos && <button type="button" class="cover-photo" id="cover-photo" data-home={home.id} data-home-scroll={home.scroll ? '' : undefined} data-make-cover={STATIC ? undefined : ''} hidden><img class="ph" alt="" /><img class="photo" alt="" decoding="async" /></button>}
     {/* A new archive's first screen. It used to say "Nothing here yet" below
         a full-height cover, where nobody starting out would scroll to find
         it; the first thing to do belongs where the eye already is. */}
@@ -586,6 +587,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
                       data-cover={p.motion?.cover?.mp4}
                       data-cover-fps={p.motion?.cover?.fps}
                       data-cover-subject={p.motion?.cover?.subject ? '' : undefined}
+                      data-cover-gop={p.motion?.cover?.gop}
                       data-cover-mask={coverMaskAttr(p.coverMask)}
                       {...exifAttrs}
                       {...moveAttrs}
@@ -936,6 +938,9 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
           <button type="button" class="btn btn-primary pk-add" id="pk-add" disabled>Add</button>
         </div>
         <div id="pk-body"></div>
+        <div class="pk-foot" id="pk-foot" hidden>
+          <label class="pk-switch"><input type="checkbox" class="switch" id="pk-scroll" /><span>Plays as you scroll</span></label>
+        </div>
       </div>
     </section>
   )}

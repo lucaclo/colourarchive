@@ -43,8 +43,9 @@ export interface Motion {
    *  Absent: made before the rate was kept, at the clip's own (30 at most). */
   fps?: number;
   /** For the cover (motion/cover.ts): the widest loop at 60 fps, and with a subject,
-   *  its mask stacked underneath (twice the height). Absent: not made yet. */
-  cover?: { width: number; height: number; mp4: string; fps: number; subject: boolean };
+   *  its mask stacked underneath (twice the height). Absent: not made yet. `gop`: a
+   *  keyframe every this many frames, for a cover that plays as you scroll; absent, x264's own. */
+  cover?: { width: number; height: number; mp4: string; fps: number; subject: boolean; gop?: number };
   /** The first cover cut-outs (Dec 2026, at the loop's rate): replaced by `cover`. */
   cutout?: { width: number; height: number; mp4: string } | null;
 }

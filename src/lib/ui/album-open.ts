@@ -7,7 +7,7 @@
 // script lays the photos out; it hears which through the `album` event.
 
 import type { AlbumView } from '../albums';
-import { homeCover, showCover } from './cover-photo';
+import { homeCover, homeScroll, showCover } from './cover-photo';
 
 const TITLE = 'Colour Archive';
 
@@ -31,7 +31,7 @@ function draw() {
   for (const el of document.querySelectorAll<HTMLElement>('[data-count]')) {
     el.textContent = now ? `${now.count} photograph${now.count === 1 ? '' : 's'}` : el.dataset.count!;
   }
-  showCover(now ? now.cover : homeCover());
+  showCover(now ? now.cover : homeCover(), now ? Boolean(now.coverScroll) : homeScroll());
 }
 
 const tell = (how: { top?: number }) => dispatchEvent(new CustomEvent('album', {

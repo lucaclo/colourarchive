@@ -6,7 +6,11 @@ import { setBusy } from './busy';
 
 type Picker =
   | { /** Already in the album. */ has: string[]; add(ids: string[]): Promise<boolean> }
-  | { from: string[]; cover: string | null; pick(id: string): Promise<unknown>; /** With None, which takes the cover away. */ clear?(): Promise<unknown> };
+  | {
+      from: string[]; cover: string | null; pick(id: string): Promise<unknown>; /** With None, which takes the cover away. */ clear?(): Promise<unknown>;
+      /** Plays as you scroll, in the foot: given only for a moving cover. `set` says whether it saved. */
+      scroll?: { on: boolean; set(on: boolean): Promise<boolean> };
+    };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const picked = new Set<string>();
@@ -75,6 +79,11 @@ function wire() {
     b.setAttribute('aria-checked', String(picked.has(id)));
     syncAdd();
   });
+  $<HTMLInputElement>('pk-scroll').addEventListener('change', async (e) => {
+    const box = e.currentTarget as HTMLInputElement;
+    const on = box.checked;
+    if (now && 'pick' in now && now.scroll && !(await now.scroll.set(on))) box.checked = !on;
+  });
   $('pk-add').addEventListener('click', async () => {
     if (!now || 'pick' in now) return;
     // In the Archive's order, after the photos already there.
@@ -130,6 +139,9 @@ export function openPicker(p: Picker) {
   const sheet = $('album-picker');
   sheet.setAttribute('aria-label', 'pick' in p ? 'Cover' : 'Add');
   $('pk-add').hidden = 'pick' in p;
+  const scroll = 'pick' in p ? p.scroll : undefined;
+  $('pk-foot').hidden = !scroll;
+  $<HTMLInputElement>('pk-scroll').checked = Boolean(scroll?.on);
   syncAdd();
   sheet.hidden = false;
   sheet.scrollTop = 0;
