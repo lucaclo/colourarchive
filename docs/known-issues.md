@@ -491,6 +491,10 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   `{ type: 'app-action' }`. Outside the app (dev, the published site) `app` is null and a
   POST answers 409. The first `/api/updates` on a cold server waits up to 3 s for the
   published stamp, and the panel stays empty until it answers.
+- To tell which version Luca was on at a given minute, read
+  `~/Library/Logs/Colour Archive/update.log` ("Installed … 0.2.N"). File mtimes inside
+  `/Applications/Colour Archive.app` are the CI build's (kept from the zip), so they
+  can look earlier than they are. Use `stat -f %Sc` (change time) for the local install.
 - The round trip's step 8 (launch 6) is Update Now; it leaves a 5-minute timer, so the
   script lingers ~5 min after `E2E PASS` and still exits 0. Its screen capture of the
   reopened window lands in scratch as `launch6-front.png`.

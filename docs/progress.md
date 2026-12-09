@@ -4,14 +4,14 @@
 - Round 17 (the photo viewer) and Cover-in-menu merged to `main` on 6 Dec, on Luca's word,
   after #204 (albums open in place, Mac app v0.2.25). A release comes only from a merge to
   `main`; work left uncommitted in a worktree never reaches the app.
+- #224 (60 fps covers, tray album stays, Plan again within 10 km) merged 9 Dec on Luca's
+  word; it releases the next Mac app.
 - CI `smoke` fails in the same 15 Scout tests on `main` as on #163 (not required,
   network-dependent); worth a look.
 
 ## Next
-- Round 19 is built on local branch `round-19` (in `.claude/worktrees/cover-depth`, not pushed):
-  #209–#220 and #222, each merged with its docs. It sits on PR #224 (`cover-smooth-albums`:
-  60 fps covers, tray album stays, Plan again within 10 km), so push and PR after #224 merges, on
-  Luca's word. Open: #221 (Match already has subject/background masks; close it, or build the
+- Round 19 (#209–#220 and #222) is PR #225 from `round-19` (`.claude/worktrees/cover-depth`);
+  merge on Luca's word once `verify` is green. Open: #221 (Match already has subject/background masks; close it, or build the
   narrower Vision-subject version that lands only if `match:bench` improves). Try on devices:
   #213 tilt direction on the iPhone, #214 in Safari, moving covers in Safari, on the iPhone and in
   the Mac app (#208 was never tried there), the 60 fps loops on the Mac display. Luca's call: the Girard plate has no clear caption spot
