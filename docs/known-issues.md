@@ -316,6 +316,13 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   (`tests/round19-scroll-play.e2e.ts` `open`).
 - lavfi `gradients` is random without `seed=`: the round 19 e2e clips set `seed=1` so Vision sees
   the same clip every time (it once missed the small aside tram).
+- Scaling a cover's subject layer to cover its own outline fails on concave outlines (a raised
+  arm: 5% of the figure showed at 8 px). Copies under it at steps of the shift work (6: 0.07% at
+  1440, 0.41% at 390). Check with `round19-depth`'s red check.
+- A CSS animation made mid-breath (a copy, a new layer) starts a frame or two late; `currentTime`
+  alone leaves it 16–31 ms behind. While running, copy `startTime` (`inStep` in cover-still.ts).
+- The Cover picker's `#pk-foot` outlives each opening: remove last time's `.pk-tilt` before adding
+  one (`album-picker.ts`). `.pk-switch`'s `display` beats `hidden` without its `[hidden]` rule.
 - The cover's subject layer darkens itself by the same scrim as `.cover-photo::after` (in its
   shader). Change that scrim and change `FRAG` in `lib/ui/cover-motion.ts` too, or the subject
   shows lighter than what's around it.

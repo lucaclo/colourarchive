@@ -57,6 +57,12 @@ from this session; if you do, say which line and why. Add new ones with the date
   first frame to last, back on the way up. Its file is re-encoded once with a keyframe every 4
   frames (`motion.cover.gop: 4`, Vision not rerun), kept when the switch goes off. Amends "it plays
   on its own" for covers with the switch on.
+- 2026-12-09 · Cover depth (#213): the subject layer moves against the title, on the Mac up to
+  8 px further than the page as the cover scrolls away, on a phone with tilt once "Move with tilt"
+  is on (Cover picker foot, off by default, kept on the device; iPhone asks when it's turned on;
+  touch screens only). A still lays 6 copies of its layer under it at k/7 of the shift so the
+  photo's own subject never shows twice (scaling to cover failed on a raised arm); copies exist
+  only while moved. A moving cover moves 4 px, no copies. `translate` only. Reduce Motion: none.
 - 2026-12-08 · A still cover's subject layer is a plain element masked by `<id>-cover-mask.png`
   (CSS `mask-image`, its own copy of the scrim), not WebGL: nothing moves, and it works in Safari.
 - 2026-12-08 · A moving cover plays at 60 fps: its own video (`<id>-cover.mp4`, `motion.cover`),
