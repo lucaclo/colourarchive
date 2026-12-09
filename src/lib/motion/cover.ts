@@ -69,8 +69,13 @@ const TAGGED = 'setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorsp
 const X264 = ['-c:v', 'libx264', '-profile:v', 'high', '-preset', 'slow', '-crf', '20', '-pix_fmt', 'yuv420p'];
 const OUT = (out: string) => [...BT709_TAGS, ...NO_EXTRAS, '-movflags', '+faststart', '-f', 'mp4', out];
 
+/** A cover that plays as you scroll seeks all the time: a keyframe every this many frames. */
+export const SEEK_GOP = 4;
+/** x264 with a keyframe every `gop` frames exactly (none extra at scene cuts); nothing for its own choice. */
+export const gopArgs = (gop?: number): string[] => (gop ? ['-g', String(gop), '-keyint_min', String(gop), '-sc_threshold', '0'] : []);
+
 /** The ffmpeg that stacks the picture over its masks, read raw from stdin. */
-export function stackArgs(src: string, size: { width: number; height: number }, fps: string, out: string): string[] {
+export function stackArgs(src: string, size: { width: number; height: number }, fps: string, out: string, gop?: number): string[] {
   return [
     '-hide_banner', '-nostdin', '-v', 'error', '-y',
     '-i', src,
@@ -85,13 +90,16 @@ export function stackArgs(src: string, size: { width: number; height: number }, 
     `[1:v]tpad=start=2:stop=2:start_mode=clone:stop_mode=clone,tmedian=radius=2,scale=out_range=tv,format=yuv420p,${TAGGED}[m];` +
       `[0:v]format=yuv420p,${TAGGED}[c];` +
       `[c][m]vstack=inputs=2,${TAGGED}[v]`,
-    '-map', '[v]', ...X264, ...OUT(out),
+    '-map', '[v]', ...X264, ...gopArgs(gop), ...OUT(out),
   ];
 }
 
-/** The picture alone, re-encoded (the helper's own file is a large intermediate). */
-export const plainArgs = (src: string, out: string): string[] => [
-  '-i', src, '-map', '0:v:0', '-vf', `format=yuv420p,${TAGGED}`, ...X264, ...OUT(out),
+/**
+ * The picture alone, re-encoded (the helper's own file is a large intermediate).
+ * Also a cover already made, stacked or not, re-encoded with a keyframe every `gop`.
+ */
+export const plainArgs = (src: string, out: string, gop?: number): string[] => [
+  '-i', src, '-map', '0:v:0', '-vf', `format=yuv420p,${TAGGED}`, ...X264, ...gopArgs(gop), ...OUT(out),
 ];
 
 // --- The Swift helper -------------------------------------------------------------
@@ -315,10 +323,10 @@ export async function smoother(bin: string, loop: string, out: string): Promise<
 }
 
 /** Masks from the helper, piped straight into ffmpeg; the helper's counts. */
-function stack(bin: string, src: string, size: { width: number; height: number }, fps: string, out: string): Promise<MaskStats> {
+function stack(bin: string, src: string, size: { width: number; height: number }, fps: string, out: string, gop?: number): Promise<MaskStats> {
   return new Promise((resolve, reject) => {
     const masks = spawn(bin, ['mask', src, String(size.width), String(size.height)], { stdio: ['ignore', 'pipe', 'pipe'] });
-    const enc = spawn(locate('ffmpeg'), stackArgs(src, size, fps, out), { stdio: ['pipe', 'ignore', 'pipe'] });
+    const enc = spawn(locate('ffmpeg'), stackArgs(src, size, fps, out, gop), { stdio: ['pipe', 'ignore', 'pipe'] });
     let maskErr = '';
     let encErr = '';
     masks.stderr.on('data', (d) => { maskErr += d; });
@@ -357,13 +365,19 @@ export type CoverOutcome =
   | { status: 'missing' }
   | { status: 'unavailable' };
 
-/** The cover video of a moving photo, made if it hasn't been (some seconds). */
-export function makeCover(id: string): Promise<CoverOutcome> {
+/**
+ * The cover video of a moving photo, made if it hasn't been (some seconds). With
+ * `seek` (it plays as you scroll), one that has a keyframe every SEEK_GOP frames:
+ * made that way, or the one already made re-encoded so (Vision isn't run again).
+ */
+export function makeCover(id: string, { seek = false } = {}): Promise<CoverOutcome> {
   return oneAtATime(`cover:${id}`, async (): Promise<CoverOutcome> => {
     const photo = (await readStore()).find((p) => p.id === id);
     const loops = photo?.motion?.loops;
     if (!photo?.motion || !loops?.length) return { status: 'missing' };
-    if (photo.motion.cover) return { status: 'ok', cover: photo.motion.cover };
+    const had = photo.motion.cover;
+    if (had && (!seek || had.gop === SEEK_GOP)) return { status: 'ok', cover: had };
+    if (had) return reencode(id, loops, had);
     const loop = path.join(IMG_DIR, path.basename(loops[loops.length - 1].mp4));
     const bin = await coverHelper();
     if (!bin) return { status: 'unavailable' };
@@ -381,14 +395,16 @@ export function makeCover(id: string): Promise<CoverOutcome> {
         const src = needsFrames(rateOf(first.rate)) && (await smoother(bin, loop, smooth)) ? smooth : loop;
         const info = src === loop ? first : await probe(src);
         if (!info) throw new Error(`unreadable: ${src}`);
-        const stats = await stack(bin, src, info, info.rate, stacked);
+        const gop = seek ? SEEK_GOP : undefined;
+        const stats = await stack(bin, src, info, info.rate, stacked, gop);
         const subject = worthCutting(stats);
-        if (!subject) await ffmpeg(plainArgs(src, plain));
+        if (!subject) await ffmpeg(plainArgs(src, plain, gop));
         console.log(`[cover] ${id}: ${Math.round(rateOf(info.rate))} fps, ${subject ? 'subject' : 'no subject'} (${stats.subject}/${stats.frames} frames, ${(stats.coverage * 100).toFixed(1)}% covered)`);
         return { file: subject ? stacked : plain, subject, width: info.width, height: info.height, fps: Math.round(rateOf(info.rate) * 1000) / 1000 };
       });
       await fs.rename(made.file, path.join(IMG_DIR, name));
-      const cover = { width: made.width, height: made.height, mp4: imgUrl(name), fps: made.fps, subject: made.subject };
+      const cover: NonNullable<Motion['cover']> = { width: made.width, height: made.height, mp4: imgUrl(name), fps: made.fps, subject: made.subject };
+      if (seek) cover.gop = SEEK_GOP;
       if (!(await setCover(id, loops, cover))) {
         await fs.rm(path.join(IMG_DIR, name), { force: true });
         return { status: 'missing' };
@@ -400,4 +416,21 @@ export function makeCover(id: string): Promise<CoverOutcome> {
       await Promise.all([smooth, stacked, plain].map((f) => fs.rm(f, { force: true })));
     }
   });
+}
+
+/** The cover already made, re-encoded with a keyframe every SEEK_GOP frames, kept in its place. */
+async function reencode(id: string, loops: Motion['loops'], had: NonNullable<Motion['cover']>): Promise<CoverOutcome> {
+  const name = coverName(id);
+  const file = path.join(IMG_DIR, name);
+  const part = path.join(IMG_DIR, `.${name}.seek.${randomUUID().slice(0, 8)}.part.mp4`);
+  try {
+    await renderQueue(() => ffmpeg(plainArgs(file, part, SEEK_GOP)));
+    await fs.rename(part, file);
+    const cover = { ...had, gop: SEEK_GOP };
+    if (!(await setCover(id, loops, cover))) return { status: 'missing' };
+    console.log(`[cover] ${id}: a keyframe every ${SEEK_GOP} frames`);
+    return { status: 'ok', cover };
+  } finally {
+    await fs.rm(part, { force: true });
+  }
 }

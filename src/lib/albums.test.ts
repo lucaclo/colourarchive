@@ -165,6 +165,20 @@ describe('ops', () => {
     assert.deepEqual(errorOf(one(albums, { op: 'cover', slug: 'a' })), [400, 'Expected a photo id']);
   });
 
+  it('Plays as you scroll: on is kept with the album, off leaves nothing, and it reaches the page', async () => {
+    const albums = run({ op: 'create', name: 'A', photos: ['a', 'b'] });
+    const on = albumOf(one(albums, { op: 'coverScroll', slug: 'a', value: true }));
+    assert.equal(on.coverScroll, true);
+    assert.equal(albumView(on, photosById(manifest(['a', 'b']))).coverScroll, true, 'in what the page is handed');
+    const off = albumOf(one([on], { op: 'coverScroll', slug: 'a', value: false }));
+    assert.equal('coverScroll' in off, false);
+    assert.deepEqual(errorOf(one(albums, { op: 'coverScroll', slug: 'a', value: 'yes' })), [400, 'Expected true or false']);
+    // Through the file and back.
+    const file = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'albums-')), 'albums.json');
+    await fs.writeFile(file, JSON.stringify({ albums: [on, { ...off, slug: 'b', coverScroll: 'yes' }] }));
+    assert.deepEqual((await readAlbums(file)).albums.map((a) => a.coverScroll), [true, undefined], 'only true is read as on');
+  });
+
   it('public takes true or false', () => {
     const albums = run({ op: 'create', name: 'A' });
     assert.equal(albumOf(one(albums, { op: 'public', slug: 'a', value: true })).public, true);

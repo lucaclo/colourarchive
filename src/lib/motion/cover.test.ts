@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { coverName, needsFrames, parseStats, plainArgs, rateOf, stackArgs, worthCutting } from './cover.ts';
+import { coverName, gopArgs, needsFrames, parseStats, plainArgs, rateOf, SEEK_GOP, stackArgs, worthCutting } from './cover.ts';
 import { canvasSize, coverRect } from '../ui/cover-motion.ts';
 
 test('a cut-out is worth it with a subject most of the time that is not the whole picture', () => {
@@ -35,6 +35,20 @@ test('the stack reads the picture and the raw masks; the plain one the picture a
   assert.equal(plain[1], '/img/a.frames.part');
   assert.ok(!plain.join(' ').includes('vstack'));
   assert.equal(coverName('0123456789abcdef'), '0123456789abcdef-cover.mp4');
+});
+
+test('Plays as you scroll: a keyframe every 4 frames, and none extra, in both encodes; otherwise x264 picks', () => {
+  assert.equal(SEEK_GOP, 4);
+  assert.deepEqual(gopArgs(SEEK_GOP), ['-g', '4', '-keyint_min', '4', '-sc_threshold', '0']);
+  assert.deepEqual(gopArgs(), []);
+  const size = { width: 1920, height: 1080 };
+  for (const args of [stackArgs('/a', size, '60/1', '/o.mp4', 4), plainArgs('/a', '/o.mp4', 4)]) {
+    const g = args.indexOf('-g');
+    assert.deepEqual(args.slice(g, g + 6), gopArgs(4));
+    assert.ok(g > args.indexOf('libx264'), 'after the encoder');
+    assert.equal(args.at(-1), '/o.mp4');
+  }
+  for (const args of [stackArgs('/a', size, '60/1', '/o.mp4'), plainArgs('/a', '/o.mp4')]) assert.equal(args.indexOf('-g'), -1);
 });
 
 test('coverRect shows the middle of a picture wider than its box', () => {

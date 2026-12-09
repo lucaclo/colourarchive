@@ -2701,6 +2701,21 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
   .pk-item::after { top: 4px; right: 4px; width: 20px; height: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { .album-picker { animation: none; } }
+/* Cover: its switches, kept in view under the photos (down over the sheet's own bottom padding). */
+.pk-foot {
+  position: sticky; bottom: calc(-1 * (env(safe-area-inset-bottom, 0px) + var(--sp-7))); z-index: 2;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-1) var(--sp-4);
+  margin: var(--sp-5) calc(-1 * var(--page-pad)) calc(-1 * (env(safe-area-inset-bottom, 0px) + var(--sp-7)));
+  padding: var(--sp-2) var(--page-pad) calc(env(safe-area-inset-bottom, 0px) + var(--sp-2));
+  background: var(--glass-bg-strong); border-top: 1px solid var(--separator);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+.pk-foot[hidden] { display: none; }
+.pk-switch {
+  display: inline-flex; align-items: center; gap: 0.5rem; min-height: var(--hit); cursor: pointer;
+  font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500; color: var(--secondary);
+}
+.pk-switch:hover { color: var(--fg); }
 
 /* Why a change didn't save: a small note in the corner, the reason one tap away. */
 .album-note {

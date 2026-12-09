@@ -13,7 +13,7 @@ import { openAlbum, openedAlbum, redrawAlbum } from './album-open';
 import { openPicker } from './album-picker';
 import { startSortMenu } from './album-sort';
 import { offerUndelete } from './album-undelete';
-import { homeCover, showCover } from './cover-photo';
+import { homeCover, homeScroll, showCover } from './cover-photo';
 import { startSave } from './save-photos';
 import { hideUndoBar, showUndoBar } from './undo-bar';
 
@@ -272,7 +272,12 @@ export function startAlbumEdit() {
   });
   $('album-cover').addEventListener('click', () => {
     const a = openedAlbum();
-    if (a) openPicker({ from: a.photos, cover: a.cover, pick: (id) => change(() => ({ op: 'cover', id })) });
+    if (a) {
+      openPicker({
+        from: a.photos, cover: a.cover, pick: (id) => change(() => ({ op: 'cover', id })),
+        scroll: scrollFor(a.cover, Boolean(a.coverScroll), (on) => change(() => ({ op: 'coverScroll', value: on }))),
+      });
+    }
   });
   $('album-delete').addEventListener('click', async () => {
     const a = openedAlbum();
@@ -291,8 +296,31 @@ export function startAlbumEdit() {
   // ── The home page's Cover, in the brand menu ────────────────────────────
   $('bm-cover').addEventListener('click', () => {
     $('brand').focus({ preventScroll: true }); // where closing the picker comes back to: the menu has gone
-    openPicker({ from: everyPhoto(), cover: homeCover(), pick: setHomeCover, clear: () => setHomeCover(null) });
+    openPicker({
+      from: everyPhoto(), cover: homeCover(), pick: setHomeCover, clear: () => setHomeCover(null),
+      scroll: scrollFor(homeCover(), homeScroll(), setHomeScroll),
+    });
   });
+  /** Plays as you scroll: offered only for a moving cover, and not under Reduce Motion. */
+  function scrollFor(id: string | null, on: boolean, set: (on: boolean) => Promise<boolean>) {
+    const moving = id !== null && document.querySelector(`.archive .frame[data-id="${CSS.escape(id)}"]`)?.hasAttribute('data-loops');
+    return moving && !matchMedia('(prefers-reduced-motion: reduce)').matches ? { on, set } : undefined;
+  }
+  async function setHomeScroll(on: boolean): Promise<boolean> {
+    try {
+      const res = await fetch('/api/cover', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scroll: on }) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const box = $('cover-photo');
+      if (on) box.dataset.homeScroll = '';
+      else delete box.dataset.homeScroll;
+      if (!openedAlbum()) showCover(homeCover(), on);
+      return true;
+    } catch (err) {
+      console.warn('[cover] not saved', err);
+      showSaveNote('');
+      return false;
+    }
+  }
   const everyPhoto = () => [...document.querySelectorAll<HTMLElement>('.archive .frame')]
     .sort((x, y) => Number(x.dataset.rank) - Number(y.dataset.rank)).map(idOf);
   async function setHomeCover(id: string | null) {
@@ -300,7 +328,7 @@ export function startAlbumEdit() {
       const res = await fetch('/api/cover', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       $('cover-photo').dataset.home = id ?? '';
-      if (!openedAlbum()) showCover(id);
+      if (!openedAlbum()) showCover(id, homeScroll());
     } catch (err) {
       console.warn('[cover] not saved', err);
       showSaveNote('');
