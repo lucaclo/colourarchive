@@ -151,9 +151,11 @@ export function titleSwap(cover: HTMLElement) {
   return {
     /**
      * `video` is the cover video (picture over mask, each w × h), shown with
-     * object-fit: cover as `r` in a cover bw × bh. Gives the share measured, or null.
+     * object-fit: cover as `r` in a cover bw × bh. `unmoved` takes the title's box to
+     * where the subject layer drew it before it moved (cover-depth.ts). Gives the share
+     * measured, or null.
      */
-    check(video: HTMLVideoElement, w: number, h: number, r: { sx: number; sy: number; sw: number; sh: number }, bw: number, bh: number): number | null {
+    check(video: HTMLVideoElement, w: number, h: number, r: { sx: number; sy: number; sw: number; sh: number }, bw: number, bh: number, unmoved: (b: Box) => Box = (b) => b): number | null {
       if (!h1 || !ctx || h1.classList.contains('visually-hidden')) return null;
       // Written over (an album's name): start again from what it says now.
       if (words && !wrapped()) reset();
@@ -173,7 +175,7 @@ export function titleSwap(cover: HTMLElement) {
       const share = () => {
         const b = box();
         if (!b) return null;
-        const v = toVideo(b, r, bw, bh);
+        const v = toVideo(unmoved(b), r, bw, bh);
         const k = mw / w;
         return coveredShare(data, mw, mh, { x0: v.x0 * k, y0: v.y0 * k, x1: v.x1 * k, y1: v.y1 * k });
       };

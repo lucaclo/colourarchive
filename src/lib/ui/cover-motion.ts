@@ -10,8 +10,11 @@
 // so the subject never slips off itself. Without a cover video (not made yet, or the published site
 // before it was): the plain loop, title in front. Reduce Motion: the still.
 // While the subject hides the title, the title can turn into other words (title-swap.ts).
+// The subject's canvas moves a little with the scroll or the tilt (cover-depth.ts), by
+// CSS alone: what's drawn into it doesn't change.
 
-import { titleSwap } from './title-swap';
+import { moveDepth, MOVING_SHIFT, unshift } from './cover-depth';
+import { titleSwap, type Box } from './title-swap';
 
 const DPR_CAP = 2;
 /** The title's cover by the subject is measured on every this-many-th frame drawn. */
@@ -207,6 +210,9 @@ export function playCover(frame: HTMLElement): () => void {
   let shown = false;
   const dpr = Math.min(devicePixelRatio || 1, DPR_CAP);
   const swap = front ? titleSwap(cover) : null;
+  const depth = front ? moveDepth(front.canvas, cover, MOVING_SHIFT) : null;
+  // The title's box where the subject under it was drawn, before it moved.
+  const unmoved = (b: Box) => (depth ? unshift(b, depth.now()) : b);
   let swapFrom = Infinity; // once the subject has faded in
   let drawn = 0;
 
@@ -232,7 +238,7 @@ export function playCover(frame: HTMLElement): () => void {
     if (swap && ++drawn % SWAP_EVERY === 0 && performance.now() >= swapFrom) {
       const bw = cover!.clientWidth;
       const bh = cover!.clientHeight;
-      const share = swap.check(v, w, h, coverRect(w, h, bw, bh), bw, bh);
+      const share = swap.check(v, w, h, coverRect(w, h, bw, bh), bw, bh, unmoved);
       if (share !== null) front!.canvas.dataset.share = share.toFixed(3);
     }
   }
@@ -267,6 +273,7 @@ export function playCover(frame: HTMLElement): () => void {
     v.remove();
     for (const l of layers) l.remove();
     cover.classList.remove('has-depth');
+    depth?.stop();
     swap?.stop();
   });
   return () => {

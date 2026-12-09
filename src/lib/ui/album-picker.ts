@@ -3,6 +3,7 @@
 // already on the page. `data-modal` (modal.ts) keeps the focus inside.
 
 import { setBusy } from './busy';
+import { tiltSwitch } from './cover-depth';
 
 type Picker =
   | { /** Already in the album. */ has: string[]; add(ids: string[]): Promise<boolean> }
@@ -111,6 +112,12 @@ export function openPicker(p: Picker) {
     one.setAttribute('role', 'radiogroup');
     one.setAttribute('aria-label', 'Cover');
     body.replaceChildren(one);
+    // "Move with tilt", last in the foot (phones only).
+    const tilt = tiltSwitch();
+    if (tilt) {
+      const foot = body.querySelector('.pk-foot') ?? body.appendChild(Object.assign(document.createElement('div'), { className: 'pk-foot' }));
+      foot.append(tilt);
+    }
   } else {
     const has = new Set(p.has);
     body.replaceChildren(...[...new Set(frames.map((f) => f.dataset.chapter))].map((name) => {
