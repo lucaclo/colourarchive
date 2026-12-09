@@ -361,6 +361,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   .zn-edit :global(.zn-mid) { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; padding-top: 2rem; }
   .zn-edit :global(.zn-wellcol) { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; }
   .zn-edit :global(.zn-wellcol .zn-quiet) { margin-left: 0; }
+  .zn-edit :global(.zn-wellcol [data-addcut]) { white-space: nowrap; padding-inline: 0.4rem; }
 
   /* The photo well: a crop-marked frame, like the drop zones on Inspiration. */
   .zn-edit :global(.zn-well) {
@@ -397,6 +398,8 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   .zn-edit :global(.zn-field input::placeholder), .zn-edit :global(.zn-field textarea::placeholder) { color: var(--muted); }
   .zn-edit :global(.zn-ctl) { display: grid; gap: 0.3rem; }
   .zn-edit :global(.zn-ctl .zn-seg button) { min-height: 2.25rem; padding: 0 0.7rem; }
+  /* The selected cut-out's Size and Turn (#218). */
+  .zn-edit :global(.zn-cutrow .range) { width: 9rem; max-width: 100%; }
   .zn-edit :global(.zn-ctl .zn-seg svg) { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.8; display: block; }
   .zn-edit :global(.zn-group) { border-top: 1px solid var(--separator); }
   .zn-edit :global(.zn-group > .zn-row) { padding: 0.2rem 0 0.8rem; }
@@ -470,6 +473,8 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     transition: transform 110ms ease-out, opacity 140ms;
   }
   .zn-pickgrid :global(button:hover) { opacity: 0.85; }
+  /* Tried for a cut-out with nothing found (#218): greyed, the reason in its title. */
+  .zn-pickgrid :global(button[aria-disabled='true']) { opacity: 0.35; filter: grayscale(1); cursor: default; }
   .zn-pickgrid :global(img) { width: 100%; height: 100%; object-fit: cover; display: block; }
   .zn-pickpair { padding-bottom: 0.2rem; }
   .zn-pickpair[hidden] { display: none; }
@@ -668,9 +673,10 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     type PaperId, type Slide, type Spread, type SpreadId, type ZineFormat,
   } from '../../lib/zine/imposition';
   import {
-    freshDoc, reviveDoc, swapPages, moveSpread, mergeSpread, splitSpread, setFit, setFormat, applyCombination, photosInDoc, isEmpty, FONTS, INKS, TONES,
-    type ZineDoc, type PhotoRef, type PageDoc, type CoverDoc, type MergeDoc, type TextStyle, type FrameStyle, type Fit,
+    freshDoc, reviveDoc, swapPages, moveSpread, mergeSpread, splitSpread, setFit, setFormat, applyCombination, photosInDoc, allCutouts, isEmpty, CUTOUT_SIZE, FONTS, INKS, TONES,
+    type ZineDoc, type PhotoRef, type CutoutRef, type PageDoc, type CoverDoc, type MergeDoc, type TextStyle, type FrameStyle, type Fit,
   } from '../../lib/zine/doc';
+  import { placed, pieceAt, handleAt, sizeByDrag, turnByDrag, moveBy, fitSize, clampSize, normTurn, type Box, type Handle, type Point } from '../../lib/zine/pieces';
   import { drawPage, drawSpread, drawSheet, drawGutter, drawTestSheet, coverGeometry, photoBox, textOnPhoto, type RenderOpts } from '../../lib/zine/render';
   import { chooseSpot, pixelLuminance, type LumGrid, type MaskGrid, type Spot } from '../../lib/zine/caption-spot';
   import { jpegsToPdf } from '../../lib/zine/pdf';
@@ -679,7 +685,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     isHex, luminance, hexToRgb, rgbToHex, hsvToRgb, rgbToHsv, nearestWada, readCover, RULE_LABEL, type CoverReading, combination, combinationsWith, dominantColours, rankCombinations, type Swatch,
   } from '../../lib/zine/colour';
   import { WADA_COLOURS, WADA_COMBINATIONS } from '../../lib/zine/wada';
-  import { setBusy } from '../../lib/ui/busy';
+  import { setBusy, isBusy } from '../../lib/ui/busy';
 
   interface ArchivePhoto { id: string; w: number; h: number; small: string; thumb: string; full: string }
   const data = JSON.parse(document.getElementById('zn-data')!.textContent || '{}') as {
@@ -749,6 +755,11 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     for (const m of Object.values(d.merged)) m.photo = link(m.photo);
   }
 
+  /** Cut-outs whose file is gone from the Mac are dropped rather than printed as nothing. */
+  function linkCutouts(d: ZineDoc, onMac: Set<string>) {
+    for (const p of [...d.pages, ...Object.values(d.merged)]) p.cutouts = p.cutouts.filter((c) => onMac.has(c.key));
+  }
+
   /** What is sent: a device photo's URL is only good on this page, so it goes by key. */
   function forSaving(d: ZineDoc): ZineDoc {
     const strip = (p: PhotoRef | null) => (p && p.kind === 'local' ? { ...p, thumb: '', full: '' } : p);
@@ -808,12 +819,12 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
    * an edit made meanwhile can't race the move or save a blank zine.
    */
   async function loadDoc(tries = 2): Promise<{ doc: ZineDoc; ok: boolean }> {
-    let state: { doc: unknown; version: string; photos: string[] };
+    let state: { doc: unknown; version: string; photos: string[]; cutouts?: string[] };
     let reached = false;
     try {
       const res = await fetch('/api/zine', { cache: 'no-store' });
       reached = true;
-      const j = (await res.json()) as { ok?: boolean; error?: string; doc: unknown; version: string; photos: string[] };
+      const j = (await res.json()) as { ok?: boolean; error?: string; doc: unknown; version: string; photos: string[]; cutouts?: string[] };
       if (!res.ok || !j.ok) throw new Error(j.error || `HTTP ${res.status}`);
       state = j;
     } catch (err) {
@@ -835,6 +846,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     }
     const d = reviveDoc(state.doc);
     linkPhotos(d, new Set(state.photos));
+    linkCutouts(d, new Set(state.cutouts ?? []));
     // Another device moved its zine first. This browser's own is kept and
     // offered, not dropped: the Mac's copy goes to zine.json.bak if it's used.
     const old = oldCopy();
@@ -935,6 +947,10 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
 
   let doc = freshDoc();
   let current = 0;
+  /** Whether this Mac can cut a photo's subject out, and the photos tried with none found (#218). */
+  let cuts: { available: boolean; none: Set<string> } = { available: false, none: new Set() };
+  /** The selected cut-out: the page (or joined spread) it sits on, and which. */
+  let sel: { where: string; i: number } | null = null;
 
   // ── Images ──────────────────────────────────────────────────────────────
   const images = new Map<string, HTMLImageElement>();
@@ -956,7 +972,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     }
     return img.complete && img.naturalWidth ? img : null;
   }
-  const screenOpts = (hints: boolean): RenderOpts => ({ image: (r) => imageFor(r.thumb), hints });
+  const screenOpts = (hints: boolean): RenderOpts => ({ image: (r) => imageFor(r.thumb), cutout: (c) => imageFor(photoUrl(c.key)), hints });
 
   // ── Drawing ─────────────────────────────────────────────────────────────
   function slideAspect(s: Slide) {
@@ -1024,6 +1040,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     stageBox = { w, h };
     const ctx = sizeCanvas(canvas, w, h);
     drawSlide(ctx, s, w, h, screenOpts(true), true);
+    drawSelection(ctx);
     updateStageHint();
   }
 
@@ -1230,7 +1247,18 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   function well(where: string, photo: PhotoRef | null, empty: string, wide = false) {
     return `<div class="zn-wellcol"><button type="button" class="zn-well${wide ? ' wide' : ''}" data-pick="${where}" data-drop="${where}" aria-label="${photo ? 'Change the photo' : esc(empty)}">
       ${photo ? `<img src="${esc(photo.thumb)}" alt="" /><span class="zn-change">Change</span>` : esc(empty)}
-    </button>${photo ? `<button type="button" class="zn-textbtn zn-quiet" data-clear="${where}">Remove</button>` : ''}</div>`;
+    </button>${photo ? `<button type="button" class="zn-textbtn zn-quiet" data-clear="${where}">Remove</button>` : ''}${cuts.available ? `<button type="button" class="zn-textbtn zn-quiet" data-addcut="${where}">Add as cut-out</button>` : ''}</div>`;
+  }
+
+  /** The selected cut-out's Size and Turn, and Remove, on the panel of the page it sits on. */
+  function cutCtls(where: string) {
+    const s = selected();
+    if (!s || s.where !== where) return '';
+    return `<div class="zn-row zn-cutrow">
+      <label class="zn-ctl"><span>Size</span><input type="range" class="range" data-cut="size" min="${CUT_SIZE_MIN}" max="${CUT_SIZE_MAX}" step="1" value="${Math.round(s.c.size * 100)}" /></label>
+      <label class="zn-ctl"><span>Turn</span><input type="range" class="range" data-cut="turn" min="-180" max="180" step="1" value="${Math.round(s.c.turn)}" /></label>
+      <button type="button" class="zn-textbtn" data-cut-remove>Remove</button>
+    </div>`;
   }
 
   function coverPanel(panel: number, text: CoverDoc, prefix: 'cover' | 'back') {
@@ -1238,6 +1266,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     return `<div class="zn-cover">
       ${well(`page.${panel}`, doc.pages[panel].photo, front ? 'Add photo' : 'Add photo')}
       <div class="zn-fields">
+        ${cutCtls(`page.${panel}`)}
         <div class="zn-row">
           <label class="zn-field"><span>Title</span><input data-text="${prefix}.title" value="${esc(text.title)}" placeholder="" /></label>
           <label class="zn-field"><span>Subtitle</span><input data-text="${prefix}.subtitle" value="${esc(text.subtitle)}" placeholder="" /></label>
@@ -1260,6 +1289,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
       <p class="zn-pagehead">${side} <small>page ${pageNumber(doc.format, panel)}</small></p>
       ${well(`page.${panel}`, p.photo, 'Add photo')}
       <div class="zn-fields">
+        ${cutCtls(`page.${panel}`)}
         <label class="zn-field"><span>Caption</span><textarea rows="2" data-text="page.${panel}.caption" placeholder="">${esc(p.caption)}</textarea></label>
         <div class="zn-row">
           ${seg(`page.${panel}.fit`, 'Photo', p.fit, [['fit', 'Fit'], ['fill', 'Fill']])}
@@ -1276,6 +1306,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
       <p class="zn-pagehead">Spread</p>
       ${well(`merged.${id}`, m.photo, 'Add photo', true)}
       <div class="zn-fields">
+        ${cutCtls(`merged.${id}`)}
         <label class="zn-field"><span>Caption</span><textarea rows="2" data-text="merged.${id}.caption" placeholder="">${esc(m.caption)}</textarea></label>
         ${styleCtls(`merged.${id}`, m)}
         ${frameCtls(`merged.${id}`, m)}
@@ -1334,6 +1365,13 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
 
   edit.addEventListener('input', (e) => {
     const el = e.target as HTMLInputElement;
+    const s = el.dataset.cut ? selected() : null;
+    if (s) {
+      if (el.dataset.cut === 'size') s.c.size = clampSize(Number(el.value) / 100);
+      else s.c.turn = normTurn(Number(el.value));
+      changed();
+      return;
+    }
     if (el.dataset.text) {
       const [o, k] = target(el.dataset.text);
       o[k] = el.value;
@@ -1342,8 +1380,10 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   });
 
   edit.addEventListener('click', (e) => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-set], [data-act], [data-pick], [data-clear], [data-wheel], [data-theory]');
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-set], [data-act], [data-pick], [data-clear], [data-wheel], [data-theory], [data-addcut], [data-cut-remove]');
     if (!el) return;
+    if (el.dataset.addcut) { openPicker(el.dataset.addcut, true); return; }
+    if (el.hasAttribute('data-cut-remove')) { removeSelected(); return; }
     if (el.dataset.theory) {
       const [o, k] = target(el.dataset.path!);
       o[k] = el.dataset.theory;
@@ -1369,6 +1409,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
       if (!reshapes) el.parentElement!.querySelectorAll('[role="radio"]').forEach((b) => b.setAttribute('aria-checked', String(b === el)));
       changed(reshapes);
     } else if (el.dataset.act && s.kind === 'spread') {
+      sel = null;
       if (el.dataset.act === 'swap') swapPages(doc, s.spread);
       if (el.dataset.act === 'merge') {
         const had = doc.merged[s.spread.id].photo;
@@ -1563,16 +1604,31 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
 
   const picker = $<HTMLDialogElement>('zn-picker');
   let pickFor = '';
-  function openPicker(where: string) {
+  /** The picker was opened by "Add as cut-out": a photo chosen becomes a cut-out, not the page's photo. */
+  let pickCut = false;
+  function openPicker(where: string, cut = false) {
     pickFor = where;
+    pickCut = cut;
     const grid = $('zn-pickgrid');
     if (!grid.childElementCount) {
       grid.innerHTML = data.chapters.length
         ? data.chapters.map((ch) => `<h3>${esc(ch.name)}</h3><div class="zn-pickrow">${ch.photos.map((p) => `<button type="button" data-photo="${esc(p.id)}" aria-label="Use this photo"><img src="${esc(p.small)}" alt="" loading="lazy" /></button>`).join('')}</div>`).join('')
         : '<p>Nothing in the book yet. Use a photo from this device instead.</p>';
     }
+    // Tried before with nothing found: greyed, with the reason, while cutting out.
+    picker.querySelectorAll<HTMLElement>('[data-photo]').forEach((b) => markNoSubject(b, cut && cuts.none.has(b.dataset.photo!)));
     picker.showModal();
-    void showPairs(where);
+    if (cut) $('zn-pickpair').hidden = true;
+    else void showPairs(where);
+  }
+  function markNoSubject(b: HTMLElement, none: boolean) {
+    if (none) {
+      b.setAttribute('aria-disabled', 'true');
+      b.title = NO_SUBJECT;
+    } else {
+      b.removeAttribute('aria-disabled');
+      b.removeAttribute('title');
+    }
   }
   const archiveById = new Map(data.chapters.flatMap((c) => c.photos).map((p) => [p.id, p] as const));
 
@@ -1620,6 +1676,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-photo]');
     const p = b && archiveById.get(b.dataset.photo!);
     if (!p) return;
+    if (pickCut) { void cutOut({ kind: 'archive', id: p.id }, b); return; }
     picker.close();
     setPhoto(pickFor, fromArchive(p));
   });
@@ -1628,9 +1685,13 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
+    const cut = pickCut;
+    const where = pickFor;
     picker.close();
     const ref = await fromFile(file);
-    if (ref) setPhoto(pickFor, ref);
+    if (!ref) return;
+    if (cut) void cutOut({ kind: 'local', id: ref.id }, null, where);
+    else setPhoto(where, ref);
   });
 
   // Dropping a file: onto a photo well, or onto the page itself on the stage.
@@ -1690,6 +1751,8 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   }
   let pan: (PanTarget & { x: number; y: number; px: number; py: number }) | null = null;
   canvas.addEventListener('pointerdown', (e) => {
+    // A cut-out under the pointer takes the drag first.
+    if (pieceDown(e)) return;
     const t = panTargetAt(e.clientX);
     if (!t) return;
     const g = coverGeometry(t.ref.w, t.ref.h, t.boxW, t.boxH);
@@ -1699,8 +1762,9 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     canvas.style.cursor = 'grabbing';
   });
   canvas.addEventListener('pointermove', (e) => {
+    if (piece) { pieceMove(e); return; }
     if (!pan) {
-      canvas.style.cursor = panTargetAt(e.clientX) ? 'grab' : '';
+      canvas.style.cursor = pieceCursor(e) ?? (panTargetAt(e.clientX) ? 'grab' : '');
       return;
     }
     const g = coverGeometry(pan.ref.w, pan.ref.h, pan.boxW, pan.boxH);
@@ -1718,6 +1782,222 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   };
   canvas.addEventListener('pointerup', endPan);
   canvas.addEventListener('pointercancel', endPan);
+
+  // ── Cut-outs (#218) ────────────────────────────────────────────────────
+  // A photo's subject alone, made on the Mac at print size (POST
+  // /api/zine/cutout, lib/zine/cutout-make.ts) and laid over a page, above its
+  // photo and under its text. Tap to select, drag to move, the corner to size,
+  // the handle above to turn. A selected one also moves with the arrow keys
+  // (Shift for bigger steps) and Delete removes it; its page's panel has Size
+  // and Turn sliders and Remove, for anyone who can't drag (WCAG 2.5.7).
+  const NO_SUBJECT = 'No subject found';
+  const CUT_SIZE_MIN = Math.round(CUTOUT_SIZE.min * 100);
+  const CUT_SIZE_MAX = Math.round(CUTOUT_SIZE.max * 100);
+  /** How far above a selected cut-out its turn handle sits, in CSS px. */
+  const TURN_GAP = 22;
+
+  function cutList(where: string): CutoutRef[] | null {
+    const [kind, key] = where.split('.');
+    if (kind === 'page') return doc.pages[Number(key)]?.cutouts ?? null;
+    if (kind === 'merged') return doc.merged[key as SpreadId]?.cutouts ?? null;
+    return null;
+  }
+
+  /** Each page on the stage, its cut-outs, and its box in the canvas's CSS pixels. */
+  function stagePlaces(): { where: string; list: CutoutRef[]; box: Box }[] {
+    const s = slides()[current];
+    const { w, h } = stageBox;
+    if (s.kind === 'single') return [{ where: `page.${s.panel}`, list: doc.pages[s.panel].cutouts, box: { x: 0, y: 0, w, h } }];
+    const m = doc.merged[s.spread.id];
+    if (m.on) return [{ where: `merged.${s.spread.id}`, list: m.cutouts, box: { x: 0, y: 0, w, h } }];
+    return [
+      { where: `page.${s.spread.left}`, list: doc.pages[s.spread.left].cutouts, box: { x: 0, y: 0, w: w / 2, h } },
+      { where: `page.${s.spread.right}`, list: doc.pages[s.spread.right].cutouts, box: { x: w / 2, y: 0, w: w / 2, h } },
+    ];
+  }
+
+  /** The selected cut-out, while it's on the page being edited. */
+  function selected(): { where: string; list: CutoutRef[]; box: Box; c: CutoutRef } | null {
+    if (!sel) return null;
+    const at = sel;
+    const place = stagePlaces().find((p) => p.where === at.where);
+    const c = place?.list[at.i];
+    return place && c ? { ...place, c } : null;
+  }
+
+  const stagePoint = (e: PointerEvent): Point => {
+    const r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const inBox = (pt: Point, b: Box) => pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h;
+
+  /** What a pointer is over: the selected one's handle, or the topmost cut-out on the page under it. */
+  function pieceUnder(pt: Point, reach: number): { where: string; i: number; box: Box; mode: 'move' | Handle } | null {
+    const s = selected();
+    const h = s && handleAt(s.c, s.box, pt, TURN_GAP, reach);
+    if (s && sel && h) return { where: s.where, i: sel.i, box: s.box, mode: h };
+    for (const p of stagePlaces().reverse()) {
+      if (!inBox(pt, p.box)) continue;
+      const i = pieceAt(p.list, p.box, pt);
+      if (i >= 0) return { where: p.where, i, box: p.box, mode: 'move' };
+    }
+    return null;
+  }
+
+  let piece: { where: string; i: number; box: Box; mode: 'move' | Handle; from: Point; start: CutoutRef; moved: boolean } | null = null;
+  function pieceDown(e: PointerEvent): boolean {
+    const pt = stagePoint(e);
+    const hit = pieceUnder(pt, e.pointerType === 'touch' ? 22 : 12);
+    if (!hit) {
+      if (sel) { sel = null; buildEdit(); queueRender(); }
+      return false;
+    }
+    const was = sel;
+    sel = { where: hit.where, i: hit.i };
+    piece = { ...hit, from: pt, start: { ...cutList(hit.where)![hit.i] }, moved: false };
+    canvas.setPointerCapture(e.pointerId);
+    if (!was || was.where !== sel.where || was.i !== sel.i) buildEdit();
+    queueRender();
+    return true;
+  }
+  function pieceMove(e: PointerEvent) {
+    if (!piece) return;
+    const c = cutList(piece.where)?.[piece.i];
+    if (!c) return;
+    const pt = stagePoint(e);
+    const centre = { x: piece.box.x + piece.start.x * piece.box.w, y: piece.box.y + piece.start.y * piece.box.h };
+    if (piece.mode === 'move') Object.assign(c, moveBy(piece.start, piece.box, pt.x - piece.from.x, pt.y - piece.from.y));
+    else if (piece.mode === 'size') c.size = sizeByDrag(piece.start.size, centre, piece.from, pt);
+    else c.turn = turnByDrag(piece.start.turn, centre, piece.from, pt);
+    piece.moved = true;
+    syncCutCtls();
+    queueRender();
+  }
+  function pieceUp() {
+    if (!piece) return;
+    const moved = piece.moved;
+    piece = null;
+    if (moved) changed();
+  }
+  canvas.addEventListener('pointerup', pieceUp);
+  canvas.addEventListener('pointercancel', pieceUp);
+
+  function pieceCursor(e: PointerEvent): string | null {
+    const hit = pieceUnder(stagePoint(e), 12);
+    return !hit ? null : hit.mode === 'size' ? 'nwse-resize' : hit.mode === 'turn' ? 'grab' : 'move';
+  }
+
+  /** The sliders follow a drag on the stage. */
+  function syncCutCtls() {
+    const s = selected();
+    if (!s) return;
+    const size = edit.querySelector<HTMLInputElement>('[data-cut="size"]');
+    const turn = edit.querySelector<HTMLInputElement>('[data-cut="turn"]');
+    if (size) size.value = String(Math.round(s.c.size * 100));
+    if (turn) turn.value = String(Math.round(s.c.turn));
+  }
+
+  /** The selected cut-out's outline and handles, on the stage only: never printed. */
+  function drawSelection(ctx: CanvasRenderingContext2D) {
+    const s = selected();
+    if (!s) return;
+    const p = placed(s.c, s.box);
+    const css = getComputedStyle(document.documentElement);
+    const fg = css.getPropertyValue('--fg').trim() || '#141312';
+    const bg = css.getPropertyValue('--bg').trim() || '#fbfaf6';
+    // As the rail marks its selected page: a 2px line, 2px out; a halo keeps it seen on any photo.
+    const o = 3;
+    ctx.save();
+    ctx.translate(p.cx, p.cy);
+    ctx.rotate(p.rad);
+    const line = (width: number, colour: string) => {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = colour;
+      ctx.strokeRect(-p.w / 2 - o, -p.h / 2 - o, p.w + o * 2, p.h + o * 2);
+      ctx.beginPath();
+      ctx.moveTo(0, -p.h / 2 - o);
+      ctx.lineTo(0, -p.h / 2 - TURN_GAP);
+      ctx.stroke();
+    };
+    line(4, bg);
+    line(2, fg);
+    // The handles sit where handles() finds them: the corner, and TURN_GAP above the top edge.
+    const knob = (x: number, y: number, round: boolean) => {
+      ctx.beginPath();
+      if (round) ctx.arc(x, y, 6, 0, Math.PI * 2);
+      else ctx.rect(x - 5.5, y - 5.5, 11, 11);
+      ctx.fillStyle = bg;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = fg;
+      ctx.stroke();
+    };
+    knob(p.w / 2, p.h / 2, false);
+    knob(0, -p.h / 2 - TURN_GAP, true);
+    ctx.restore();
+  }
+
+  function removeSelected() {
+    const s = selected();
+    if (!s || !sel) return;
+    s.list.splice(sel.i, 1);
+    sel = null;
+    changed(true);
+  }
+
+  const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  document.addEventListener('keydown', (e) => {
+    const s = selected();
+    if (!s || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+    if ((e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable="true"]') || document.querySelector('dialog[open]')) return;
+    const d = ARROWS[e.key];
+    if (d) {
+      e.preventDefault();
+      const step = e.shiftKey ? 0.05 : 0.01;
+      Object.assign(s.c, moveBy(s.c, { x: 0, y: 0, w: 1, h: 1 }, d[0] * step, d[1] * step));
+      changed();
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      removeSelected();
+    } else if (e.key === 'Escape') {
+      sel = null;
+      buildEdit();
+      queueRender();
+    }
+  });
+
+  /** Lift a photo's subject on the Mac and lay it on the page as a cut-out. */
+  async function cutOut(src: { kind: 'archive' | 'local'; id: string }, btn: HTMLElement | null, where = pickFor) {
+    if (btn?.getAttribute('aria-disabled') === 'true' || isBusy(btn)) return;
+    setBusy(btn, true);
+    try {
+      const res = await fetch('/api/zine/cutout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(src) });
+      const j = (await res.json().catch(() => ({}))) as { ok?: boolean; none?: boolean; key?: string; w?: number; h?: number; error?: string };
+      if (j.none) {
+        cuts.none.add(src.id);
+        if (btn) markNoSubject(btn, true);
+        else toast(NO_SUBJECT);
+        return;
+      }
+      if (!res.ok || !j.ok || !j.key || !j.w || !j.h) { toast(j.error || 'Couldn’t reach the Mac'); return; }
+      if (btn) picker.close();
+      addCutout(where, { key: j.key, w: j.w, h: j.h });
+    } catch {
+      toast('Couldn’t reach the Mac');
+    } finally {
+      setBusy(btn, false);
+    }
+  }
+
+  function addCutout(where: string, made: { key: string; w: number; h: number }) {
+    const list = cutList(where);
+    if (!list) return;
+    const aspect = pageAspect(doc.paper) * (where.startsWith('merged.') ? 2 : 1);
+    const n = list.length;
+    list.push({ ...made, x: Math.min(0.8, 0.5 + 0.08 * n), y: Math.min(0.8, 0.5 + 0.05 * n), size: fitSize(made.w, made.h, aspect, 1), turn: 0 });
+    sel = { where, i: list.length - 1 };
+    changed(true);
+  }
 
   function updateStageHint() {
     const s = slides()[current];
@@ -2302,11 +2582,14 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
 
   // ── Download ────────────────────────────────────────────────────────────
   function loadFull(ref: PhotoRef): Promise<HTMLImageElement> {
+    return loadUrl(ref.full);
+  }
+  function loadUrl(url: string): Promise<HTMLImageElement> {
     return new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => resolve(img);
       img.onerror = () => reject(new Error('a photo didn’t load'));
-      img.src = ref.full;
+      img.src = url;
     });
   }
 
@@ -2315,6 +2598,8 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     const refs = photosInDoc(doc);
     const loaded = new Map<string, HTMLImageElement>();
     await Promise.all(refs.map(async (r) => loaded.set(r.full, await loadFull(r))));
+    const cutImgs = new Map<string, HTMLImageElement>();
+    await Promise.all(allCutouts(doc).map(async (c) => cutImgs.set(c.key, await loadUrl(photoUrl(c.key)))));
     await document.fonts.ready;
     const { w, h } = sheetPixels(doc.paper);
     const out: { jpeg: Blob; w: number; h: number }[] = [];
@@ -2323,7 +2608,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
       const c = document.createElement('canvas');
       c.width = w;
       c.height = h;
-      drawSheet(c.getContext('2d')!, doc, w, h, { image: (r) => loaded.get(r.full) ?? null, hints: false }, false, sheet, edges);
+      drawSheet(c.getContext('2d')!, doc, w, h, { image: (r) => loaded.get(r.full) ?? null, cutout: (k) => cutImgs.get(k.key) ?? null, hints: false }, false, sheet, edges);
       const jpeg = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.92));
       c.width = c.height = 0;
       if (!jpeg) throw new Error('this browser couldn’t make the image');
@@ -2426,6 +2711,15 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     document.fonts.load('italic 500 40px Fraunces'),
     document.fonts.load('500 40px "JetBrains Mono"'),
   ]).finally(queueRender);
+  // Cut-outs are offered where the Mac can make them (#218): not without its helper.
+  void fetch('/api/zine/cutout', { cache: 'no-store' })
+    .then((r) => r.json())
+    .then((j: { ok?: boolean; available?: boolean; none?: string[] }) => {
+      if (!j?.ok || !j.available) return;
+      cuts = { available: true, none: new Set(j.none ?? []) };
+      buildEdit();
+    })
+    .catch(() => {});
   // The Mac's copy replaces the blank zine drawn above as soon as it answers.
   // Until then the page can't be edited, so nothing typed into the blank one
   // is quietly thrown away (over the Funnel the answer can take a moment).
