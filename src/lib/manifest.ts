@@ -185,14 +185,19 @@ export function setMotion(id: string, motion: Motion | null): Promise<Manifest |
   });
 }
 
-/** A moving photo's cover cut-out (motion/cutout.ts), kept only while the loops it
- *  was made from are still the photo's. False when they've changed or it's gone. */
-export function setCutout(id: string, from: Motion['loops'], cutout: Motion['cutout']): Promise<boolean> {
+/** A moving photo's cover video (motion/cover.ts), kept only while the loops it was
+ *  made from are still the photo's; the first cut-out goes. False when they've
+ *  changed or it's gone. */
+export function setCover(id: string, from: Motion['loops'], cover: NonNullable<Motion['cover']>): Promise<boolean> {
   return withLock(async () => {
     const photos = await readStore();
     const photo = photos.find((p) => p.id === id);
     if (!photo?.motion || JSON.stringify(photo.motion.loops) !== JSON.stringify(from)) return false;
-    const next = photos.map((p): Photo => (p.id === id && p.motion ? { ...p, motion: { ...p.motion, cutout } } : p));
+    const next = photos.map((p): Photo => {
+      if (p.id !== id || !p.motion) return p;
+      const { cutout: _first, ...motion } = p.motion;
+      return { ...p, motion: { ...motion, cover } };
+    });
     await writeJson(STORE_PATH, next);
     await rebuild();
     return true;
@@ -481,7 +486,9 @@ async function removePhotoLocked(id: string): Promise<{ manifest: Manifest; remo
   for (const loop of photo.motion?.loops ?? []) {
     await fs.rm(path.join(IMG_DIR, path.basename(loop.mp4)), { force: true });
   }
-  if (photo.motion?.cutout) await fs.rm(path.join(IMG_DIR, path.basename(photo.motion.cutout.mp4)), { force: true });
+  for (const extra of [photo.motion?.cover, photo.motion?.cutout]) {
+    if (extra) await fs.rm(path.join(IMG_DIR, path.basename(extra.mp4)), { force: true });
+  }
 
   await writeJson(STORE_PATH, photos.filter((p) => p.id !== id));
 

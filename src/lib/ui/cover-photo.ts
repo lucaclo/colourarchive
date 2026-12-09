@@ -1,8 +1,8 @@
 // The photograph behind the cover's title: an open album's cover (album-open.ts), or
 // the one picked for the home page (lib/home-cover.ts), if any. A photo's blur is
 // already in the page and shows at once; the photo follows. A moving photo's loop
-// then plays, its subject in front of the title once it has a cut-out
-// (cover-motion.ts); the Mac makes one the first time it's a cover.
+// then plays, at 60 fps and its subject in front of the title once it has a cover
+// video (cover-motion.ts); the Mac makes one the first time it's a cover.
 
 import { playCover } from './cover-motion';
 
@@ -14,18 +14,20 @@ function startMotion(frame: HTMLElement) {
   stopMotion();
   stopMotion = playCover(frame);
   const box = document.getElementById('cover-photo');
-  // Not made yet (attribute absent; empty means there's no subject).
-  if (frame.dataset.cutout !== undefined || !frame.dataset.loops || box?.dataset.makeCutout === undefined) return;
-  frame.dataset.cutout = ''; // asked once per page
-  fetch('/api/motion/cutout', {
+  // Not made yet (attribute absent).
+  if (frame.dataset.cover !== undefined || !frame.dataset.loops || box?.dataset.makeCover === undefined) return;
+  frame.dataset.cover = ''; // asked once per page
+  fetch('/api/motion/cover', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ id: frame.dataset.id }),
   })
     .then((r) => r.json())
-    .then((reply: { ok?: boolean; cutout?: { mp4: string } | null }) => {
-      if (!reply.ok || !reply.cutout?.mp4) return;
-      frame.dataset.cutout = reply.cutout.mp4;
+    .then((reply: { ok?: boolean; cover?: { mp4: string; fps: number; subject: boolean } }) => {
+      if (!reply.ok || !reply.cover?.mp4) return;
+      frame.dataset.cover = reply.cover.mp4;
+      frame.dataset.coverFps = String(reply.cover.fps);
+      if (reply.cover.subject) frame.dataset.coverSubject = '';
       if (frame === shown) {
         stopMotion();
         stopMotion = playCover(frame);

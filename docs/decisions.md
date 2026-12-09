@@ -4,6 +4,15 @@ Settled calls, newest first within each section. Don't re-open one without a rea
 from this session; if you do, say which line and why. Add new ones with the date.
 
 ## Product
+- 2026-12-08 · A moving cover plays at 60 fps: its own video (`<id>-cover.mp4`, `motion.cover`),
+  the frames between made by macOS on the Mac the first time it's a cover; under 50 fps only.
+  Every moving cover gets one, subject or not.
+- 2026-12-08 · Making an album from the results tray leaves the Archive as it is: the button
+  says Saved and the album joins the brand menu. No jump into the new album (Luca: "it shouldn't
+  remove images from the home screen").
+- 2026-12-08 · Plan again shows only on a photo taken within 10 km of another of Luca's photos
+  (hand-placed or GPS), in the viewer and on Scout's photo cards. Places stay on the Mac, so the
+  published site shows it on none.
 - 2026-12-08 · A moving photo as a cover plays its loop, and its subject goes in front of the
   title: only the title, never the kicker, colour band or buttons. The subject comes from Apple
   Vision's subject lifting, run on the Mac the first time the photo is a cover. It's kept as

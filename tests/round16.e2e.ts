@@ -241,7 +241,13 @@ test('#194 New album from a colour and from words, with the same photos in the s
   const name = await p.inputValue('#cf-tray-name');
   assert.ok(photos.some((x) => x.chapter === name), `the colour’s chapter: ${name}`);
   await p.keyboard.press('Enter');
-  await p.waitForURL('**/album/**');
+  // Making it leaves the Archive where it was (Luca, 8 Dec): no jump into the album.
+  await until(async () => (await p.textContent('#cf-tray-album')) === 'Saved', 'says Saved');
+  assert.equal(new URL(p.url()).pathname, '/', 'still the Archive');
+  assert.equal(await p.evaluate(() => document.documentElement.classList.contains('in-album')), false);
+  const made = p.locator('#brand-menu .bm-album', { hasText: name });
+  await made.waitFor({ state: 'attached' });
+  p = await page(`/album/${await made.getAttribute('data-slug')}`);
   await shows(p, want);
 
   p = await page('/?q=film');
@@ -249,7 +255,9 @@ test('#194 New album from a colour and from words, with the same photos in the s
   await p.click('#cf-tray-album');
   assert.equal(await p.inputValue('#cf-tray-name'), 'film');
   await p.keyboard.press('Enter');
-  await p.waitForURL('**/album/film');
+  await until(async () => (await p.textContent('#cf-tray-album')) === 'Saved', 'says Saved');
+  assert.equal(new URL(p.url()).pathname, '/');
+  p = await page('/album/film');
   await until(async () => (await inAlbum(p)).length === photos.filter((x) => x.medium === 'film').length, 'the film photos');
 
   p = await page('/?q=Ricoh+1999');
