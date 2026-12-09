@@ -41,6 +41,15 @@ from this session; if you do, say which line and why. Add new ones with the date
   64 px). Never harder to read than the default unless the default covers > 5% of the subject.
   Saved as align/valign with `auto: true`; placing by hand wins; loading moves nothing. Where no
   spot is clear and readable, a plate or a light ink is Luca's call. The Book has no text on photos.
+- 2026-12-09 · Chapter openers (#220): one figure each, its photo's subject cut out
+  (`<id>-figure.avif`, `photo.figure`, published), standing on the opener's foot in front of the name;
+  index, count and band stay on top. No letter's ink more than 20% behind it (counted on the letter
+  in its own font), at most half the name, first 40% of the first line clear; it shrinks to 55% of
+  the opener height, then stands beside the name. Luca's pick ("Opener figure" in the viewer's
+  Chapter menu) wins, else the chapter's first still with a single clear subject (worth cutting,
+  one piece ≥ 80%, not cut by a side or the top, ≥ 480 px tall, ≤ 1.25 × as wide as tall), found in
+  the background on the Mac, kept in `.archive/opener-figures.json`. Edges shrunk 2 px, fringe
+  recoloured. No figure: the plain opener.
 - 2026-12-08 · A still cover's subject layer is a plain element masked by `<id>-cover-mask.png`
   (CSS `mask-image`, its own copy of the scrim), not WebGL: nothing moves, and it works in Safari.
 - 2026-12-08 · A moving cover plays at 60 fps: its own video (`<id>-cover.mp4`, `motion.cover`),
