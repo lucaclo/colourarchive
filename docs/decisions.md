@@ -63,6 +63,11 @@ from this session; if you do, say which line and why. Add new ones with the date
   touch screens only). A still lays 6 copies of its layer under it at k/7 of the shift so the
   photo's own subject never shows twice (scaling to cover failed on a raised arm); copies exist
   only while moved. A moving cover moves 4 px, no copies. `translate` only. Reduce Motion: none.
+- 2026-12-09 · The Book's spreads (#219): when a spread comes into view (or the arrow keys cross
+  into it), a plate on white paper whose subject reaches its visible edge (alpha > 0.5 on ≥ 2% of
+  the edge) shows its subject 3% larger, grown from the opposite edge (corner, if it reaches two),
+  so the reached edge steps out by 3% of the plate (~4 px in the Spreads grid at 1440), fading
+  back over 400 ms. Once per spread per showing. Never full-bleed, Reduce Motion or print.
 - 2026-12-08 · A still cover's subject layer is a plain element masked by `<id>-cover-mask.png`
   (CSS `mask-image`, its own copy of the scrim), not WebGL: nothing moves, and it works in Safari.
 - 2026-12-08 · A moving cover plays at 60 fps: its own video (`<id>-cover.mp4`, `motion.cover`),

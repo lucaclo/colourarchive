@@ -323,6 +323,12 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   alone leaves it 16–31 ms behind. While running, copy `startTime` (`inStep` in cover-still.ts).
 - The Cover picker's `#pk-foot` outlives each opening: remove last time's `.pk-tilt` before adding
   one (`album-picker.ts`). `.pk-switch`'s `display` beats `hidden` without its `[hidden]` rule.
+- Playwright's `page.pdf()` follows `emulateMedia`: after `emulateMedia({ media: 'screen' })` it
+  prints with screen styles. Leave it on print (or null) before `page.pdf()`.
+- Playwright rounds a screenshot `clip` to whole CSS px; a sub-pixel band gives "0 height". Clip
+  wider and read the band from device pixels.
+- A `.bs-spread` row's step layer is its last child for 400 ms: its selectors use `:nth-child(2)`
+  for the right page, not `:last-child`.
 - The cover's subject layer darkens itself by the same scrim as `.cover-photo::after` (in its
   shader). Change that scrim and change `FRAG` in `lib/ui/cover-motion.ts` too, or the subject
   shows lighter than what's around it.
