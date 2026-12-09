@@ -7,14 +7,17 @@
  * same at 120px on screen as at 870px in print.
  */
 import { panelRect, isFlipped, spreadsFor, canMerge, sheetOf, panelOf, SHEET_PANELS, COVER_PANEL, BACK_PANEL, PAPER, NO_EDGES, panelInsets, type Edges, type Spread, type SpreadId } from './imposition';
-import { fontOf, inkOf, toneOf, type ZineDoc, type PageDoc, type CoverDoc, type MergeDoc, type PhotoRef, type TextStyle, type FrameStyle, type Tone } from './doc';
+import { fontOf, inkOf, toneOf, type ZineDoc, type PageDoc, type CoverDoc, type MergeDoc, type PhotoRef, type CutoutRef, type TextStyle, type FrameStyle, type Tone } from './doc';
 import type { Block, Rect } from './caption-spot';
+import { placed } from './pieces';
 
 type Ctx = CanvasRenderingContext2D;
 
 export interface RenderOpts {
   /** A loaded image for this photo, or null while it is still loading. */
   image: (ref: PhotoRef) => CanvasImageSource | null;
+  /** A loaded PNG for this cut-out (#218), or null while it loads. None given, none drawn. */
+  cutout?: (c: CutoutRef) => CanvasImageSource | null;
   /** Editor hints (empty-page prompts, a ghost title). Never printed. */
   hints: boolean;
   /** On-screen preview: an untitled cover says "Untitled", faintly, rather
@@ -81,6 +84,29 @@ function containRect(ref: PhotoRef, x: number, y: number, w: number, h: number) 
   const dw = ref.w * scale;
   const dh = ref.h * scale;
   return { x: x + (w - dw) / 2, y: y + (h - dh) / 2, w: dw, h: dh };
+}
+
+/**
+ * A page's cut-outs (#218), above its photo and under its text, each turned
+ * about its centre. Kept to the page, as the printed sheet cuts it.
+ */
+function drawCutouts(ctx: Ctx, list: readonly CutoutRef[], x: number, y: number, w: number, h: number, o: RenderOpts) {
+  if (!list.length || !o.cutout) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  for (const c of list) {
+    const img = o.cutout(c);
+    if (!img) continue;
+    const p = placed(c, { x, y, w, h });
+    ctx.save();
+    ctx.translate(p.cx, p.cy);
+    ctx.rotate(p.rad);
+    ctx.drawImage(img, -p.w / 2, -p.h / 2, p.w, p.h);
+    ctx.restore();
+  }
+  ctx.restore();
 }
 
 // ── Text ───────────────────────────────────────────────────────────────────
@@ -220,6 +246,7 @@ function drawInner(ctx: Ctx, doc: ZineDoc, page: PageDoc, x: number, y: number, 
   if (page.photo && page.fit === 'fill') {
     if (img) drawCover(ctx, img, page.photo, box.x, box.y, box.w, box.h);
     keyline(ctx, page, box.x, box.y, box.w, box.h, u);
+    drawCutouts(ctx, page.cutouts, x, y, w, h, o);
     const m = u * 8;
     const caption = page.caption.trim() ? captionLines(ctx, doc, page.caption, page, u, box.w - m * 2) : [];
     drawBlock(ctx, caption, page, box.x + m, box.y + m, box.w - m * 2, box.h - m * 2, { photo: true }, { x: box.x, w: box.w });
@@ -241,9 +268,10 @@ function drawInner(ctx: Ctx, doc: ZineDoc, page: PageDoc, x: number, y: number, 
     const r = containRect(page.photo, area.x, area.y, area.w, area.h);
     if (img) ctx.drawImage(img, r.x, r.y, r.w, r.h);
     keyline(ctx, page, r.x, r.y, r.w, r.h, u);
-  } else if (o.hints) {
+  } else if (o.hints && !page.cutouts.length) {
     emptyHint(ctx, x, y, w, h, u, 'Drop a photo');
   }
+  drawCutouts(ctx, page.cutouts, x, y, w, h, o);
   if (caption.length) {
     const ty = y + Math.max(ins.t, safe);
     const th = h - Math.max(ins.t, safe) - Math.max(ins.b, safe);
@@ -296,6 +324,7 @@ function drawCoverPage(ctx: Ctx, doc: ZineDoc, page: PageDoc, text: CoverDoc, fr
     drawCover(ctx, img, page.photo, box.x, box.y, box.w, box.h);
   }
   if (page.photo) keyline(ctx, page, box.x, box.y, box.w, box.h, u);
+  drawCutouts(ctx, page.cutouts, x, y, w, h, o);
   const ghost = front && (o.hints || o.untitled) && !text.title.trim();
   const title = (ghost ? (o.hints ? 'Name your zine' : 'Untitled') : text.title).trim();
   const m = u * 9;
@@ -333,7 +362,8 @@ export function drawSpread(ctx: Ctx, doc: ZineDoc, spread: Spread, x: number, y:
   if (merged.photo) {
     if (img) drawCover(ctx, img, merged.photo, box.x, box.y, box.w, box.h);
     keyline(ctx, merged, box.x, box.y, box.w, box.h, u);
-  } else if (o.hints) emptyHint(ctx, x, y, w, h, u, 'Drop one photo for both pages');
+  } else if (o.hints && !merged.cutouts.length) emptyHint(ctx, x, y, w, h, u, 'Drop one photo for both pages');
+  drawCutouts(ctx, merged.cutouts, x, y, w, h, o);
   if (merged.caption.trim()) {
     const m = u * 8;
     const lines = captionLines(ctx, doc, merged.caption, merged, u, box.w - m * 2);

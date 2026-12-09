@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { readZine, saveZine, savePhoto, readPhoto, localPhotoKeys, isPhotoKey, EMPTY_ZINE_VERSION, MAX_ZINE_BYTES } from './zine-store';
+import { readZine, saveZine, savePhoto, readPhoto, readCutout, cutoutPath, cutoutKeys, isCutoutKey, localPhotoKeys, isPhotoKey, EMPTY_ZINE_VERSION, MAX_ZINE_BYTES } from './zine-store';
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 
@@ -19,7 +19,7 @@ const doc = (title: string, local: string[] = []) => ({
 
 test('before the first save there is no zine', async () => {
   const { file, dir } = await place();
-  assert.deepEqual(await readZine(file, dir), { doc: null, version: EMPTY_ZINE_VERSION, photos: [] });
+  assert.deepEqual(await readZine(file, dir), { doc: null, version: EMPTY_ZINE_VERSION, photos: [], cutouts: [] });
 });
 
 test('a save based on the version on disk is written and read back', async () => {
@@ -109,4 +109,49 @@ test('a save clears photos nothing uses once they are a day old, and keeps the r
   await fs.utimes(path.join(dir, 'local-1-used.jpg'), old, old);
   await saveZine({ version: EMPTY_ZINE_VERSION, doc: doc('Kept', ['local-1-used']) }, file, dir);
   assert.deepEqual((await readZine(file, dir)).photos.sort(), ['local-1-used', 'local-3-new']);
+});
+
+// ── Cut-outs (#218) ─────────────────────────────────────────────────────────
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const withCuts = (title: string, pages: string[][]) => ({
+  cover: { title },
+  pages: pages.map((keys) => ({ photo: null, cutouts: keys.map((key) => ({ key, w: 10, h: 20, x: 0.5, y: 0.5, size: 0.4, turn: 0 })) })),
+});
+async function putCut(dir: string, key: string) {
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(cutoutPath(key, dir), PNG);
+}
+
+test('cut-out keys are only the Mac’s own', () => {
+  assert.ok(isCutoutKey('cut-1731790000000-k3j9x2'));
+  for (const bad of ['local-1-a', 'cut-', 'cut-../x', 'cut-A', 7, null]) assert.equal(isCutoutKey(bad), false, String(bad));
+  assert.deepEqual([...cutoutKeys(withCuts('x', [['cut-1-a'], ['cut-2-b', 'cut-1-a']]))].sort(), ['cut-1-a', 'cut-2-b']);
+});
+
+test('removing the last piece that uses a cut-out deletes its file at the save; a shared one stays', async () => {
+  const { file, dir } = await place();
+  for (const k of ['cut-1-a', 'cut-2-b']) await putCut(dir, k);
+  let r = await saveZine({ version: EMPTY_ZINE_VERSION, doc: withCuts('One', [['cut-1-a', 'cut-2-b'], ['cut-2-b']]) }, file, dir);
+  assert.equal(r.status, 200);
+  assert.deepEqual((await readZine(file, dir)).cutouts.sort(), ['cut-1-a', 'cut-2-b']);
+  // One of the two pieces using cut-2-b goes: its file stays.
+  r = await saveZine({ version: (r as { version: string }).version, doc: withCuts('One', [['cut-1-a', 'cut-2-b'], []]) }, file, dir);
+  assert.deepEqual((await readZine(file, dir)).cutouts.sort(), ['cut-1-a', 'cut-2-b']);
+  // The last piece using cut-1-a goes: so does its file, at once.
+  await saveZine({ version: (r as { version: string }).version, doc: withCuts('One', [['cut-2-b'], []]) }, file, dir);
+  assert.deepEqual((await readZine(file, dir)).cutouts, ['cut-2-b']);
+  assert.equal(await readCutout('cut-1-a', dir), null);
+  assert.deepEqual(new Uint8Array((await readCutout('cut-2-b', dir))!), PNG);
+});
+
+test('a cut-out made but not saved yet is kept for the day’s grace', async () => {
+  const { file, dir } = await place();
+  await putCut(dir, 'cut-3-new');
+  await putCut(dir, 'cut-4-old');
+  const old = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+  await fs.utimes(cutoutPath('cut-4-old', dir), old, old);
+  await saveZine({ version: EMPTY_ZINE_VERSION, doc: withCuts('Kept', [[]]) }, file, dir);
+  assert.deepEqual((await readZine(file, dir)).cutouts, ['cut-3-new']);
+  assert.equal(await readCutout('../evil', dir), null);
 });
