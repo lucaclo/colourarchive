@@ -13,11 +13,9 @@
   60 fps covers, tray album stays, Plan again within 10 km), so push and PR after #224 merges, on
   Luca's word. Open: #221 (Match already has subject/background masks; close it, or build the
   narrower Vision-subject version that lands only if `match:bench` improves). Try on devices:
-  #213 tilt direction on the iPhone, #214 in Safari, moving covers in Safari and on the iPhone,
-  the 60 fps loops on the Mac display. Luca's call: the Girard plate has no clear caption spot
+  #213 tilt direction on the iPhone, #214 in Safari, moving covers in Safari, on the iPhone and in
+  the Mac app (#208 was never tried there), the 60 fps loops on the Mac display. Luca's call: the Girard plate has no clear caption spot
   (#217): plate, or light ink.
-- Moving covers merged as #208 (8 Dec). Not tried: Safari, iPhone/iPad,
-  the Mac app (the Swift helper compiled from the server there).
 - Round 18 (`replica/round-18/`, branch `round-18`, uncommitted): read `after.md`, then commit
   and open a PR on Luca's word. Try on a real iPhone and iPad: Review's swipe down (U2), the
   printer test sheet on the home printer (B2), the bands in Insights (A4). Open calls: keep
