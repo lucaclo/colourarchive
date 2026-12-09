@@ -87,6 +87,26 @@ export interface PhotoRef {
   panY: number;
 }
 
+/**
+ * A photo's subject alone, cut out on the Mac (#218, cutout-make.ts), placed
+ * freely over a page: above its photo, under its text. A PNG with
+ * transparency, kept with the zine by key.
+ */
+export interface CutoutRef {
+  /** The PNG's key on the Mac (`cut-…`, src/lib/zine-store.ts). */
+  key: string;
+  /** Its pixels. */
+  w: number;
+  h: number;
+  /** Its centre, as fractions of the box it sits on (the page, or both pages of a joined spread). */
+  x: number;
+  y: number;
+  /** Its width, as a fraction of that box's width. */
+  size: number;
+  /** Turned clockwise, in degrees. */
+  turn: number;
+}
+
 export interface TextStyle {
   align: Align;
   valign: VAlign;
@@ -94,6 +114,12 @@ export interface TextStyle {
   ink: Ink;
   plate: Plate;
   case: Case;
+  /**
+   * The align and valign were chosen to keep the text off the photo's subject
+   * when the photo went in (#217), not set by hand: a new photo may choose
+   * again. Setting either by hand drops it.
+   */
+  auto?: true;
 }
 
 /** The paper round a photo. */
@@ -108,6 +134,7 @@ export interface PageDoc extends TextStyle, FrameStyle {
   photo: PhotoRef | null;
   fit: Fit;
   caption: string;
+  cutouts: CutoutRef[];
 }
 
 export interface CoverDoc extends TextStyle {
@@ -120,6 +147,7 @@ export interface MergeDoc extends TextStyle, FrameStyle {
   on: boolean;
   photo: PhotoRef | null;
   caption: string;
+  cutouts: CutoutRef[];
 }
 
 export interface ZineDoc {
@@ -148,7 +176,7 @@ const PLAIN_TEXT = { plate: 'none', case: 'normal' } as const;
 const BLEED: FrameStyle = { border: 'none', frame: 'even', tone: 'white', rule: 'none' };
 
 export function freshPage(): PageDoc {
-  return { photo: null, fit: 'fit', caption: '', align: 'center', valign: 'bottom', size: 'm', ink: 'black', ...PLAIN_TEXT, ...BLEED, border: 'm' };
+  return { photo: null, fit: 'fit', caption: '', cutouts: [], align: 'center', valign: 'bottom', size: 'm', ink: 'black', ...PLAIN_TEXT, ...BLEED, border: 'm' };
 }
 
 function freshCover(): CoverDoc {
@@ -156,7 +184,7 @@ function freshCover(): CoverDoc {
 }
 
 function freshMerge(): MergeDoc {
-  return { on: false, photo: null, caption: '', align: 'center', valign: 'bottom', size: 'm', ink: 'white', ...PLAIN_TEXT, ...BLEED };
+  return { on: false, photo: null, caption: '', cutouts: [], align: 'center', valign: 'bottom', size: 'm', ink: 'white', ...PLAIN_TEXT, ...BLEED };
 }
 
 /**
@@ -218,12 +246,41 @@ function reviveFields(r: Partial<ZineDoc>, base: ZineDoc): ZineDoc {
       const page = { ...p, ...saved };
       // Saved before borders existed: keep how it looked.
       if (saved && !saved.border) page.border = page.fit === 'fill' ? 'none' : 'm';
+      page.cutouts = reviveCutouts(saved?.cutouts);
       return page;
     }),
     cover: { ...base.cover, ...r.cover },
     back: { ...base.back, ...r.back },
-    merged: Object.fromEntries(SPREAD_IDS.map((id) => [id, { ...base.merged[id], ...r.merged?.[id] }])) as Record<SpreadId, MergeDoc>,
+    merged: Object.fromEntries(SPREAD_IDS.map((id) => {
+      const m = { ...base.merged[id], ...r.merged?.[id] };
+      m.cutouts = reviveCutouts(r.merged?.[id]?.cutouts);
+      return [id, m];
+    })) as Record<SpreadId, MergeDoc>,
   };
+}
+
+/** The largest and smallest a cut-out can be, as a share of its box's width. */
+export const CUTOUT_SIZE = { min: 0.05, max: 1.5 } as const;
+
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+/** Cut-outs saved before they existed are none; one that isn't whole is dropped, the rest kept in range. */
+function reviveCutouts(raw: unknown): CutoutRef[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((c: Partial<CutoutRef>) => {
+    if (!c || typeof c.key !== 'string' || !/^cut-[a-z0-9-]{1,64}$/.test(c.key) || !finite(c.w) || !finite(c.h) || c.w <= 0 || c.h <= 0) return [];
+    const clamp = (v: unknown, lo: number, hi: number, d: number) => (finite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+    return [{
+      key: c.key, w: c.w, h: c.h,
+      x: clamp(c.x, -0.5, 1.5, 0.5), y: clamp(c.y, -0.5, 1.5, 0.5),
+      size: clamp(c.size, CUTOUT_SIZE.min, CUTOUT_SIZE.max, 0.5),
+      turn: clamp(c.turn, -180, 180, 0),
+    }];
+  });
+}
+
+/** Every cut-out in a zine, shown or not (a spread keeps its pages' while joined). */
+export function allCutouts(doc: ZineDoc): CutoutRef[] {
+  return [...doc.pages.flatMap((p) => p.cutouts), ...Object.values(doc.merged).flatMap((m) => m.cutouts)];
 }
 
 /** Swap the two pages of a spread. */
@@ -298,6 +355,7 @@ export const READING_ORDER: readonly number[] = readingOrder(8);
 export function isEmpty(doc: ZineDoc): boolean {
   return (
     photosInDoc(doc).length === 0 &&
+    allCutouts(doc).length === 0 &&
     !doc.cover.title && !doc.cover.subtitle && !doc.cover.author &&
     readingOrder(doc.format).every((slot) => !doc.pages[slot].caption)
   );

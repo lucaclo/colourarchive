@@ -13,7 +13,10 @@ import { openAlbum, openedAlbum, redrawAlbum } from './album-open';
 import { openPicker } from './album-picker';
 import { startSortMenu } from './album-sort';
 import { offerUndelete } from './album-undelete';
-import { homeCover, showCover } from './cover-photo';
+import { titleOf, type CoverTitle } from '../cover-title';
+import { openBrush } from './brush-subject';
+import { homeCover, homeScroll, homeTitle, replayReveal, showCover } from './cover-photo';
+import type { TitleChoice } from './album-picker';
 import { startSave } from './save-photos';
 import { hideUndoBar, showUndoBar } from './undo-bar';
 
@@ -272,7 +275,13 @@ export function startAlbumEdit() {
   });
   $('album-cover').addEventListener('click', () => {
     const a = openedAlbum();
-    if (a) openPicker({ from: a.photos, cover: a.cover, pick: (id) => change(() => ({ op: 'cover', id })) });
+    if (a) {
+      openPicker({
+        from: a.photos, cover: a.cover, pick: (id) => change(() => ({ op: 'cover', id })),
+        scroll: scrollFor(a.cover, Boolean(a.coverScroll), (on) => change(() => ({ op: 'coverScroll', value: on }))),
+        title: titleFor(a.cover, titleOf(a), (t) => change(() => ({ op: 'coverTitle', ...t }))),
+      });
+    }
   });
   $('album-delete').addEventListener('click', async () => {
     const a = openedAlbum();
@@ -291,8 +300,56 @@ export function startAlbumEdit() {
   // ── The home page's Cover, in the brand menu ────────────────────────────
   $('bm-cover').addEventListener('click', () => {
     $('brand').focus({ preventScroll: true }); // where closing the picker comes back to: the menu has gone
-    openPicker({ from: everyPhoto(), cover: homeCover(), pick: setHomeCover, clear: () => setHomeCover(null) });
+    openPicker({
+      from: everyPhoto(), cover: homeCover(), pick: setHomeCover, clear: () => setHomeCover(null),
+      scroll: scrollFor(homeCover(), homeScroll(), setHomeScroll),
+      title: titleFor(homeCover(), homeTitle(), setHomeTitle),
+    });
   });
+  /** A moving cover's title choice: offered only for a moving cover, and not under Reduce Motion. */
+  function titleFor(id: string | null, now: CoverTitle, set: (t: Partial<CoverTitle>) => Promise<boolean>): TitleChoice | undefined {
+    const frame = id === null ? null : document.querySelector<HTMLElement>(`.archive .frame[data-id="${CSS.escape(id)}"]`);
+    if (!frame?.hasAttribute('data-loops') || matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    return { now, set, brush: () => openBrush(frame, replayReveal) };
+  }
+  async function setHomeTitle(t: Partial<CoverTitle>): Promise<boolean> {
+    try {
+      const res = await fetch('/api/cover', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(t) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const { title } = (await res.json()) as { title: CoverTitle };
+      const box = $('cover-photo');
+      if (title.mode === 'auto') delete box.dataset.homeMode;
+      else box.dataset.homeMode = title.mode;
+      if (title.reveal === 'slide') delete box.dataset.homeReveal;
+      else box.dataset.homeReveal = title.reveal;
+      if (!openedAlbum()) showCover(homeCover(), homeScroll(), homeTitle());
+      return true;
+    } catch (err) {
+      console.warn('[cover] not saved', err);
+      showSaveNote('');
+      return false;
+    }
+  }
+  /** Plays as you scroll: offered only for a moving cover, and not under Reduce Motion. */
+  function scrollFor(id: string | null, on: boolean, set: (on: boolean) => Promise<boolean>) {
+    const moving = id !== null && document.querySelector(`.archive .frame[data-id="${CSS.escape(id)}"]`)?.hasAttribute('data-loops');
+    return moving && !matchMedia('(prefers-reduced-motion: reduce)').matches ? { on, set } : undefined;
+  }
+  async function setHomeScroll(on: boolean): Promise<boolean> {
+    try {
+      const res = await fetch('/api/cover', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scroll: on }) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const box = $('cover-photo');
+      if (on) box.dataset.homeScroll = '';
+      else delete box.dataset.homeScroll;
+      if (!openedAlbum()) showCover(homeCover(), on, homeTitle());
+      return true;
+    } catch (err) {
+      console.warn('[cover] not saved', err);
+      showSaveNote('');
+      return false;
+    }
+  }
   const everyPhoto = () => [...document.querySelectorAll<HTMLElement>('.archive .frame')]
     .sort((x, y) => Number(x.dataset.rank) - Number(y.dataset.rank)).map(idOf);
   async function setHomeCover(id: string | null) {
@@ -300,7 +357,7 @@ export function startAlbumEdit() {
       const res = await fetch('/api/cover', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       $('cover-photo').dataset.home = id ?? '';
-      if (!openedAlbum()) showCover(id);
+      if (!openedAlbum()) showCover(id, homeScroll(), homeTitle());
     } catch (err) {
       console.warn('[cover] not saved', err);
       showSaveNote('');

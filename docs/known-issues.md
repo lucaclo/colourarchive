@@ -31,6 +31,9 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
 - Don't test writes against the real archive (`~/Pictures/Colour Archive`, D1). Use a
   throwaway `COLOUR_ARCHIVE_DATA` dev server on :4400, plus `COLOUR_ARCHIVE_INBOX` /
   `COLOUR_ARCHIVE_PHOTOS_LIBRARY`. The shell can't read iCloud Drive or Photos (TCC).
+  `COLOUR_ARCHIVE_PHOTOS_LIBRARY` names a `Photos.sqlite` file: a folder makes
+  `/api/scout/places` 500 (ENOTSUP on copy), which Scout e2e count as a page problem. For none,
+  give a path that doesn't exist; `COLOUR_ARCHIVE_INBOX=off` turns the inbox off.
   Plain `npm run dev` uses the repo's development copy, which no longer publishes.
 - `check:photos` (`--fix`, `--prune` write), `doctor`, `drift`, `deploy:site` and any
   `PUBLIC_STATIC=true` build read the real archive, found from the app's settings.
@@ -250,12 +253,107 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   Check: `ffprobe -count_frames` on the cover equals the helper's `"frames"`.
 - In headless Chrome a looping video holds ~2 frames at its restart (50 ms), with `loop` or with
   two copies taking turns. A video that isn't in the page gets no frames decoded after a seek.
+- `npm run a11y` blocks every non-GET, so it can't open the moving-photo maker (its upload is a
+  POST). `tests/round19-subject.e2e.ts` runs axe on the open maker instead.
+- In Playwright, `response.body()` from `waitForResponse` can come back empty for a response the
+  page reads as a blob (the subject PNG). Pass it through `page.route` with `route.fetch()` and
+  `route.fulfill({ response, body })` to keep the bytes.
+- Archive photos and Inspiration board pictures share ids (content hashes) and `IMG_DIR` file
+  names. Removing a photo from the archive deletes `<id>-*.avif` the board may still show. An e2e
+  that adds board pictures to the archive and removes them must keep and restore those files
+  (`tests/round19-still-cover.e2e.ts` does). The app itself doesn't check yet.
+- A still cover's front layer (`.cover-still::after`) copies the `.cover-photo::after` gradient,
+  as `FRAG` in `cover-motion.ts` does: change all three together.
+- `npm run a11y` blocks `POST /api/cover/mask`; for it to see a still cover's subject layer, the
+  mask must already exist.
+- Vision finds no subject in a small, dark, low-contrast figure (`DSC06160` gets 0%): that cover
+  stores null and keeps its title in front.
+- `cover.ts` → `store.ts` → `smooth.ts` import each other: never use another of the three's
+  exports at the top level (a `const X = COVER_FPS` gave "Cannot access before initialization").
+  Re-export instead.
+- Functions passed to `page.evaluate` from a tsx-run test can fail with `__name is not defined`;
+  run `page.evaluate('window.__name = (f) => f')` first.
+- With six 60 fps loops playing in headless Chromium (software decode) some loops show 49–58
+  frames a second though the median frame time is 16.7 ms. Judge smoothness on the Mac's display.
+- ffmpeg's `vstack` drops colour primaries and transfer: tag after it (`stackArgs` does).
+- A still cover's breath scales the images inside `#cover-photo`, never the box, so its scrim
+  stays put. The subject layer scales whole (its mask must follow), so its `::after` runs
+  `coverBreatheBack` (1/1.04): change the scale in both keyframes together. A layer added after
+  the breath began is put in step by `currentTime` (`inStep`); check with
+  `document.getAnimations()`, where all `coverBreathe*` share one `currentTime`.
+- A routed upload in Playwright (`page.route` + `route.fetch()`) sends the XHR's File body empty
+  (staging token `e3b0c442…`, the sha256 of nothing). Read the clip reply with a direct API post.
+- With `setpts` ffmpeg still assumes the input's rate and fills in duplicate frames: give `-r`
+  with it (`slowArgs`).
+- The maker's `.mm-len` shows the picked span, not the loop: a pass lasts span − crossfade.
+- Text with `visibility: hidden` drops out of the accessible name. To hide a heading's words but
+  keep its name, use `opacity: 0` (`lib/ui/title-swap.ts`).
+- The cover h1 stays a plain text node until a moving cover first hides it; `album-open` sets its
+  `textContent` and title-swap starts again. Anything new that writes the cover h1 should write
+  `textContent`, not `innerHTML`.
+- A single figure never covers 90% of the 1440 cover title's box: `tests/round19-title-swap.e2e.ts`
+  uses a drawn tram (1100×300 in a 1280×720 clip), which Vision lifts as one subject.
+- The title-swap check's `drawImage` from the video into a `willReadFrequently` canvas costs
+  4–5 ms on the frames it runs: keep it to 1 in 4.
+- A `.mine-pin` (or any MapLibre marker element) must not set `position: relative`: it beats
+  `.maplibregl-marker`'s absolute and every marker after the first is laid out in flow, off its
+  place. Check: a pin's rect centre against `map.project` of its place.
+- Plan again with `po` (camera offset) finishes before the place's zone is known, so its
+  "at HH:MM" is in the browser's zone while Scout's clock uses the place's. Not fixed.
+- Scout flies to a link's place after load: before measuring map positions in an e2e, call
+  `map.stop()`, `jumpTo` and wait for `idle`, or a projected point drifts.
+- `sips` renders a PDF at 72 dpi and scales it up, too soft to compare thin type; use
+  `qlmanage -t -s 2400 -o <dir> file.pdf` (pdftoppm isn't installed).
+- `src/lib/motion/smooth.test.ts` has failed once with ffmpeg "Error opening output … No such file
+  or directory" in its temp folder; a rerun passed. Worth a look if it recurs.
+- Covering a share of a letter's box isn't legibility: an italic letter's telling stroke can be a
+  third of its box but half its ink. Measure ink (draw the character in the computed font).
+- sharp runs a pipeline in its own order, not call order: `removeAlpha()` or `resize()` after
+  `joinChannel()` silently drops the joined alpha or doesn't resize. Split into separate `sharp()`
+  calls through `.raw()` buffers (`opener-figures.ts`).
+- A probe whose text contains `$$eval(` is blocked by the security hook; use `locator.evaluateAll`.
+- `requestVideoFrameCallback` doesn't fire for a seek that lands on the frame already shown (the
+  first seek at load): a scroll-played cover draws on `seeked` instead.
+- Playwright's `route.fulfill({ path })` sends no Range support, so Chrome can't seek the video
+  (every seek lands on 0). To test seeking, answer Range with a 206
+  (`tests/round19-scroll-play.e2e.ts` `open`).
+- lavfi `gradients` is random without `seed=`: the round 19 e2e clips set `seed=1` so Vision sees
+  the same clip every time (it once missed the small aside tram).
+- Scaling a cover's subject layer to cover its own outline fails on concave outlines (a raised
+  arm: 5% of the figure showed at 8 px). Copies under it at steps of the shift work (6: 0.07% at
+  1440, 0.41% at 390). Check with `round19-depth`'s red check.
+- A CSS animation made mid-breath (a copy, a new layer) starts a frame or two late; `currentTime`
+  alone leaves it 16–31 ms behind. While running, copy `startTime` (`inStep` in cover-still.ts).
+- The Cover picker's `#pk-foot` outlives each opening: remove last time's `.pk-tilt` before adding
+  one (`album-picker.ts`). `.pk-switch`'s `display` beats `hidden` without its `[hidden]` rule.
+- Playwright's `page.pdf()` follows `emulateMedia`: after `emulateMedia({ media: 'screen' })` it
+  prints with screen styles. Leave it on print (or null) before `page.pdf()`.
+- Playwright rounds a screenshot `clip` to whole CSS px; a sub-pixel band gives "0 height". Clip
+  wider and read the band from device pixels.
+- A `.bs-spread` row's step layer is its last child for 400 ms: its selectors use `:nth-child(2)`
+  for the right page, not `:last-child`.
+- Zine cut-outs live in `<data>/.archive/zine/` as `cut-*.png` beside `no-subject.json` (photos
+  Vision found no subject in). A probe that makes cut-outs must restore both, not only `zine.json`.
+- Playwright won't click a control with `aria-disabled="true"` (it waits for it to be enabled):
+  to test that it does nothing, click with `force: true`.
 - The cover's subject layer darkens itself by the same scrim as `.cover-photo::after` (in its
   shader). Change that scrim and change `FRAG` in `lib/ui/cover-motion.ts` too, or the subject
   shows lighter than what's around it.
 - In a fresh worktree the dev server is plain HTTP (no dev cert) and `public/img` is empty. To see
   photos, symlink a throwaway's `.archive/public/img/*` into it one by one, and delete the links
   afterwards (a file made later needs its own link).
+- `[data-reveal]` is the design system's develop-on-scroll (every child gets a view-timeline
+  animation). The cover's held title is `[data-title-reveal]`; don't shorten it.
+- A cover's title reveal (`lib/ui/title-reveal.ts`) moves a copy over a transparent h1. Anything that
+  writes the cover h1 mid-reveal is overwritten visually until it lands (1.6 s); `releaseTitle` shows
+  it at once. CSS shows a held title after 4 s if no script runs (`revealSafe`).
+- The Cover picker is opaque, so a reveal asked for while it's open (a new style, a brushed subject)
+  waits for `picker-closed`. The subject brush listens for Escape at the window in capture; the
+  picker's own capture handler skips while `.brush-sheet` is open. Add a sheet over the picker the same way.
+- `cover.solid` is only what Vision lifted in 90% of frames: Kyoto's pagoda flickers, so its solid is
+  the right-hand building. Slide out then emerges from the building; Subject… brushes the pagoda in.
+- In dev, `/img` comes from the worktree's `public/img`, not `COLOUR_ARCHIVE_DATA`: a solid or brush PNG
+  the server writes to the throwaway 404s until it's copied (or linked) in.
 
 ## Albums
 - A prerendered dynamic route in dev keeps getStaticPaths' first answer until a source file
@@ -405,6 +503,10 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   `{ type: 'app-action' }`. Outside the app (dev, the published site) `app` is null and a
   POST answers 409. The first `/api/updates` on a cold server waits up to 3 s for the
   published stamp, and the panel stays empty until it answers.
+- To tell which version Luca was on at a given minute, read
+  `~/Library/Logs/Colour Archive/update.log` ("Installed … 0.2.N"). File mtimes inside
+  `/Applications/Colour Archive.app` are the CI build's (kept from the zip), so they
+  can look earlier than they are. Use `stat -f %Sc` (change time) for the local install.
 - The round trip's step 8 (launch 6) is Update Now; it leaves a 5-minute timer, so the
   script lingers ~5 min after `E2E PASS` and still exits 0. Its screen capture of the
   reopened window lands in scratch as `launch6-front.png`.

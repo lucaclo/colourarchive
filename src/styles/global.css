@@ -638,6 +638,21 @@ code, kbd, samp { font-family: var(--font-data); }
 @keyframes chapterDrift { to { translate: 0 -9vh; } }
 @keyframes chapterTitleOut { to { opacity: 0; } }
 
+/* An opener's figure (#220, lib/ui/opener-figure.ts): one photo's subject, cut out,
+   standing on the opener's foot in front of the name, behind everything else (the
+   index, count and band stay on top, as round a cover's subject). Placed from the
+   name's lines by script; until then (or with none), at the right, short. Nothing
+   moves, so Reduce Motion is the same. */
+.chapter-gap.has-figure { overflow: hidden; }
+.chapter-gap > .chapter-figure {
+  position: absolute; z-index: 2; bottom: 0; right: var(--edge);
+  height: 70%; width: auto; max-width: none;
+  object-fit: contain; object-position: bottom center;
+  pointer-events: none; user-select: none;
+}
+.chapter-gap.has-figure > :not(.chapter-figure, .chapter-title) { z-index: 3; }
+.archive.overview .chapter-figure { display: none; }
+
 /* Wide screens: an editorial split. The name sits large at the foot of the
    colour field, flush left, with what it holds (count, palette) answering
    it on the right — the field becomes a page with a title on it, not a
@@ -1250,6 +1265,16 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
   transform-style: preserve-3d;
   transition: transform 250ms ease-out;         /* smooths the cursor-parallax set by JS */
 }
+/* While a moving cover's subject hides the title, it turns into the kicker's words
+   (lib/ui/title-swap.ts). Those are laid over the title on one line, sized there to fit
+   its box, so the h1 keeps its size; the title only goes transparent, so it stays the
+   h1's name. */
+.cover h1 > .title-alt {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%;
+  white-space: nowrap; visibility: hidden;
+}
+.cover h1.swapped > .title-words { opacity: 0; }
+.cover h1.swapped > .title-alt { visibility: visible; }
 .cover-sub {
   font-family: var(--font-label); color: var(--muted);
   font-size: var(--label-size); letter-spacing: 0.16em; text-transform: uppercase; margin: 0;
@@ -2558,6 +2583,8 @@ html.mm-open, html.mm-open body { overflow: hidden; }
 @media (pointer: coarse) { .mm-seg > button::after { content: ''; position: absolute; inset: -3px; } }
 .mm-size { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--hit); font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--secondary); }
 .mm-size input { width: 9rem; height: var(--hit); margin: 0; accent-color: var(--fg); background: transparent; cursor: pointer; }
+.mm-slow { flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--hit); font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--secondary); cursor: pointer; }
+.mm-slow[hidden] { display: none; }
 .mm-all { margin-left: auto; }
 /* A failed make: Add & remove's own corner note (.inbox-note, upload.astro),
    in the stage's corner rather than over the tab bar. */
@@ -2571,8 +2598,10 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   .mm-title { font-size: 1.3rem; }
   .mm-controls { padding: var(--sp-1) var(--sp-3) var(--sp-2); }
   .mm-track { --mm-hit: var(--hit); margin: 0 1rem; }
-  .mm-size { order: 3; flex: 1 1 100%; }
-  .mm-size input { flex: 1 1 auto; width: auto; }
+  /* Brush/Erase and Size on one line, the four fills evenly on the next. */
+  .mm-size { flex: 1 1 40%; }
+  .mm-size input { flex: 1 1 auto; width: auto; min-width: 0; }
+  .mm-tools > .btn { flex: 1 1 20%; margin-left: 0; padding-inline: 0; }
 }
 
 /* ---- Albums -----------------------------------------------------------------
@@ -2672,6 +2701,56 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
   .pk-item::after { top: 4px; right: 4px; width: 20px; height: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { .album-picker { animation: none; } }
+/* Cover: its switches, kept in view under the photos (down over the sheet's own bottom padding). */
+.pk-foot {
+  position: sticky; bottom: calc(-1 * (env(safe-area-inset-bottom, 0px) + var(--sp-7))); z-index: 2;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-1) var(--sp-4);
+  margin: var(--sp-5) calc(-1 * var(--page-pad)) calc(-1 * (env(safe-area-inset-bottom, 0px) + var(--sp-7)));
+  padding: var(--sp-2) var(--page-pad) calc(env(safe-area-inset-bottom, 0px) + var(--sp-2));
+  background: var(--glass-bg-strong); border-top: 1px solid var(--separator);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+.pk-foot[hidden] { display: none; }
+.pk-switch {
+  display: inline-flex; align-items: center; gap: 0.5rem; min-height: var(--hit); cursor: pointer;
+  font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500; color: var(--secondary);
+}
+.pk-switch:hover { color: var(--fg); }
+.pk-switch[hidden], .pk-tilt[hidden] { display: none; }
+.pk-tilt {
+  display: inline-flex; align-items: center; gap: 0.5rem; min-height: var(--hit); cursor: pointer;
+  font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500; color: var(--secondary);
+}
+.pk-tilt:hover { color: var(--fg); }
+@media (prefers-reduced-motion: reduce) { .pk-tilt { display: none; } }
+/* A moving cover's title (lib/cover-title.ts,): its two choices and the subject brush. */
+.pk-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-1) var(--sp-3); }
+.pk-title[hidden] { display: none; }
+.pk-title-label { font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500; color: var(--secondary); }
+.pk-seg > button {
+  appearance: none; border: 0; background: transparent; cursor: pointer; border-radius: var(--r-pill);
+  min-height: 2rem; padding: 0 0.8rem;
+  font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500; color: var(--secondary);
+}
+.pk-seg > button:hover { color: var(--fg); }
+.pk-seg > button[aria-pressed='true'] { color: var(--fg); background: var(--fill-active); }
+.pk-seg > button:disabled { opacity: 0.4; cursor: default; }
+.pk-brush-btn { min-height: 2rem; }
+/* Subject…: the brush over the cover's photo (lib/ui/brush-subject.ts), over the picker. */
+.brush-sheet {
+  position: fixed; inset: 0; z-index: 95; display: flex; flex-direction: column; gap: var(--sp-3);
+  background: var(--bg); padding: var(--sp-3) var(--page-pad) calc(env(safe-area-inset-bottom, 0px) + var(--sp-4));
+}
+.brush-sheet[hidden] { display: none; }
+.bs-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.bs-title { margin: 0; font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--secondary); text-align: center; }
+.bs-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; }
+.bs-frame { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
+.bs-photo { display: block; max-width: 100%; max-height: calc(100svh - 12rem); width: auto; height: auto; user-select: none; -webkit-user-drag: none; }
+.bs-mask { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.55; cursor: crosshair; touch-action: none; }
+.bs-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2) var(--sp-4); }
+.bs-size { display: inline-flex; align-items: center; gap: 0.5rem; font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--secondary); }
+.bs-note { margin: 0; min-height: 1.2em; text-align: center; font-family: var(--font-ui); font-size: var(--t-caption); color: var(--muted); }
 
 /* Why a change didn't save: a small note in the corner, the reason one tap away. */
 .album-note {
@@ -2806,6 +2885,7 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
 .lba-menu { outline: none; }
 .lba-sep { height: 1px; margin: 0.3rem 0.55rem; background: color-mix(in oklab, #fff 14%, transparent); }
 .lba-sep[hidden], .lba-new[hidden], .lba-field[hidden] { display: none; }
+.lba-sep:has(+ .lbc-figure[hidden]), .lbc-figure[hidden] { display: none; }
 .lb-albums .lbc-sw { background-size: cover; background-position: center; }
 .lba-field { margin-top: 0.25rem; }
 .lbc-opt[aria-disabled='true'] { cursor: default; color: var(--secondary); }
@@ -2899,3 +2979,70 @@ html.selecting .archive .frame { cursor: pointer; }
 /* The video the canvases are drawn from: in the page, so it decodes, but unseen. */
 .cover-photo .cover-src { position: absolute; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
 .cover.has-depth > :not(.cover-photo, .cover-depth, h1) { z-index: 3; }
+/* A still cover's subject (lib/ui/cover-still.ts): the photo again, under the same
+   scrim as .cover-photo::after, cut to the subject by its mask with the photo's fit. */
+.cover > .cover-still {
+  overflow: hidden;
+  -webkit-mask-size: cover; mask-size: cover;
+  -webkit-mask-position: center; mask-position: center;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+}
+.cover-still img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cover-still::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.6) 80%, var(--bg));
+}
+@media (prefers-reduced-motion: reduce) { .cover > .cover-still { transition: none; } }
+/* A moving cover whose subject stands still reveals its title (lib/ui/title-reveal.ts,).
+   [data-title-reveal]: the reveal is coming, so the title's words and the rest are held back
+   (shown anyway after 4 s if no script runs); .revealing: it's playing, a copy of the
+   title moving over the h1 (transparent, so it keeps its size and its words); .reveal-rest:
+   the title has landed and the rest fades in. */
+.cover[data-title-reveal] > h1 { color: transparent; animation: revealSafe 400ms 4s forwards; }
+.cover[data-title-reveal] > :is(.cover-kicker, .cover-spectrum, .album-actions, .scroll-hint) {
+  opacity: 0; animation: revealSafeRest 400ms 4s forwards;
+}
+@keyframes revealSafe { to { color: var(--fg); } }
+@keyframes revealSafeRest { to { opacity: 1; } }
+.cover.revealing > :is(h1, .cover-kicker, .cover-spectrum, .album-actions, .scroll-hint) { animation: none; }
+.cover.revealing > :is(.cover-kicker, .cover-spectrum, .album-actions, .scroll-hint) { transition: opacity 600ms var(--ease); }
+.cover.revealing > h1 { position: relative; }
+.title-reveal {
+  position: absolute; inset: 0; color: var(--fg); pointer-events: none;
+  will-change: transform, opacity, filter;
+}
+.title-reveal.one-line { white-space: nowrap; }
+.title-window { position: absolute; top: -0.4em; bottom: -0.4em; pointer-events: none; }
+/* Taller than the h1, so its mask doesn't cut the descenders; the copy sits where the h1 does. */
+.title-window > .title-reveal { top: 0.4em; bottom: 0.4em; right: auto; }
+/* Rise: each letter in its own window, clipped at the foot of its line. */
+.tr-cell { position: absolute; white-space: pre; clip-path: inset(-0.6em -0.6em 0 -0.6em); }
+.tr-glyph { display: block; }
+.cover > .title-behind { transition: opacity 600ms var(--ease); }
+@media (prefers-reduced-motion: reduce) {
+  .cover[data-title-reveal] > h1 { color: inherit; animation: none; }
+  .cover[data-title-reveal] > :is(.cover-kicker, .cover-spectrum, .album-actions, .scroll-hint) { opacity: 1; animation: none; }
+}
+/* Depth (lib/ui/cover-depth.ts): the subject layer moves a little with the scroll or the
+   tilt, a still's copies (.cover-smear) under it at steps of the way. The individual
+   property, so it composes with the breath's transform; a still's scrim is moved back,
+   so it stays on the photo's. */
+.cover > .cover-depth { translate: var(--depth-x, 0px) var(--depth-y, 0px); }
+.cover-still::after { translate: calc(var(--depth-x, 0px) * -1) calc(var(--depth-y, 0px) * -1); }
+@media (prefers-reduced-motion: reduce) { .cover > .cover-depth, .cover-still::after { translate: none; } }
+/* A still cover breathes (lib/ui/cover-still.ts): its photo and its subject layer push in
+   by 4% toward the subject (--breathe-at) and back, one animation on both so they can't
+   drift. The images scale, not .cover-photo, so its scrim stays put; the subject layer's
+   own scrim is scaled back. Held off screen. */
+@keyframes coverBreathe { to { transform: scale(1.04); } }
+@keyframes coverBreatheBack { to { transform: scale(calc(1 / 1.04)); } }
+@media (prefers-reduced-motion: no-preference) {
+  .cover.breathe > .cover-photo > img, .cover.breathe > .cover-still, .cover.breathe > .cover-still::after {
+    transform-origin: var(--breathe-at, 50% 50%); will-change: transform;
+    animation: coverBreathe 20s var(--ease-io) infinite alternate both;
+  }
+  .cover.breathe > .cover-still::after { animation-name: coverBreatheBack; }
+  .cover.breathe-paused > .cover-photo > img, .cover.breathe-paused > .cover-still, .cover.breathe-paused > .cover-still::after {
+    animation-play-state: paused;
+  }
+}

@@ -204,6 +204,67 @@ export function setCover(id: string, from: Motion['loops'], cover: NonNullable<M
   });
 }
 
+/** The subject brushed by hand on a moving photo's cover, or null to take it away.
+ *  False when the photo is gone or isn't moving. */
+export function setCoverBrush(id: string, brush: NonNullable<Motion['coverBrush']> | null): Promise<boolean> {
+  return withLock(async () => {
+    const photos = await readStore();
+    const photo = photos.find((p) => p.id === id);
+    if (!photo?.motion) return false;
+    await writeJson(STORE_PATH, photos.map((p): Photo => {
+      if (p.id !== id || !p.motion) return p;
+      const { coverBrush: _old, ...motion } = p.motion;
+      return { ...p, motion: brush ? { ...motion, coverBrush: brush } : motion };
+    }));
+    await rebuild();
+    return true;
+  });
+}
+
+/** A still's cover mask (motion/cover-mask.ts), or null for nothing worth cutting. Kept
+ *  only on a still photo still in the archive: false when it's gone or has become a
+ *  moving photo (its cover video does the job). */
+export function setCoverMask(id: string, mask: NonNullable<Photo['coverMask']> | null): Promise<boolean> {
+  return withLock(async () => {
+    const photos = await readStore();
+    const photo = photos.find((p) => p.id === id);
+    if (!photo || photo.motion) return false;
+    await writeJson(STORE_PATH, photos.map((p): Photo => (p.id === id ? { ...p, coverMask: mask } : p)));
+    await rebuild();
+    return true;
+  });
+}
+
+/** A still's opener figure (lib/opener-figures.ts). Kept only on a still still in the
+ *  archive with a subject: false when it's gone, moving, or has no mask. */
+export function setFigure(id: string, figure: NonNullable<Photo['figure']>): Promise<boolean> {
+  return withLock(async () => {
+    const photos = await readStore();
+    const photo = photos.find((p) => p.id === id);
+    if (!photo || photo.motion || !photo.coverMask) return false;
+    await writeJson(STORE_PATH, photos.map((p): Photo => (p.id === id ? { ...p, figure } : p)));
+    await rebuild();
+    return true;
+  });
+}
+
+/** A moving photo's loops made smooth (motion/smooth.ts): `swap` puts the new files in
+ *  place, under the store's lock, only while the loops are still those of `from`
+ *  (a re-make or a removal since gives false), then the store says their rate. */
+export function setLoopsFps(id: string, from: Motion, fps: number, swap: () => Promise<boolean>): Promise<boolean> {
+  return withLock(async () => {
+    const photos = await readStore();
+    const motion = photos.find((p) => p.id === id)?.motion;
+    const same = (m: Motion) => JSON.stringify([m.loops, m.duration, m.fps]);
+    if (!motion || same(motion) !== same(from)) return false;
+    if (!(await swap())) return false;
+    const next = photos.map((p): Photo => (p.id === id && p.motion ? { ...p, motion: { ...p.motion, fps } } : p));
+    await writeJson(STORE_PATH, next);
+    await rebuild();
+    return true;
+  });
+}
+
 const mtimeOf = async (p: string): Promise<number> => {
   try {
     return (await fs.stat(p)).mtimeMs;
@@ -489,6 +550,14 @@ async function removePhotoLocked(id: string): Promise<{ manifest: Manifest; remo
   for (const extra of [photo.motion?.cover, photo.motion?.cutout]) {
     if (extra) await fs.rm(path.join(IMG_DIR, path.basename(extra.mp4)), { force: true });
   }
+  // Its steady subject and the one brushed by hand go with it.
+  for (const png of [photo.motion?.cover?.solid, photo.motion?.coverBrush?.png]) {
+    if (png) await fs.rm(path.join(IMG_DIR, path.basename(png.split('?')[0])), { force: true });
+  }
+  // A still cover's subject (motion/cover-mask.ts) is made again if it comes back.
+  if (photo.coverMask) await fs.rm(path.join(IMG_DIR, path.basename(photo.coverMask.png)), { force: true });
+  // So is its opener figure (lib/opener-figures.ts).
+  if (photo.figure) await fs.rm(path.join(IMG_DIR, path.basename(photo.figure.avif)), { force: true });
 
   await writeJson(STORE_PATH, photos.filter((p) => p.id !== id));
 

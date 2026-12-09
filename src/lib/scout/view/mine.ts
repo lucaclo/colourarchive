@@ -22,8 +22,11 @@
  */
 
 import type { GeoJSONSource, Map as MapLibreMap, Marker, Popup } from 'maplibre-gl';
-import type { LatLon } from '../geo';
+import { initialBearing, type LatLon } from '../geo';
 import { mineFeatures, minePinSize, type MinePhoto } from '../mine';
+import { encodePlanAgain } from '../share';
+import { ASSUMED_HFOV_DEG, maskCentroidX, subjectBearing, subjectLight } from '../subject-light';
+import { sunPosition } from '../sun';
 import { $, on } from './dom';
 
 type MapLibreModule = typeof import('maplibre-gl');
@@ -289,6 +292,7 @@ export function createMineLayer(ports: MinePorts): MineLayer {
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && placingId) startPlacing(null);
+    if (event.key === 'Escape' && facing) endFacing();
   });
 
   /* ── Placing ───────────────────────────────────────────────────────── */
@@ -469,6 +473,25 @@ export function createMineLayer(ports: MinePorts): MineLayer {
     caption.textContent = [photo.chapter, when, photo.source === 'gps' ? 'from GPS' : photo.source === 'phone' ? 'from your iPhone' : 'placed by hand']
       .filter(Boolean)
       .join(' · ');
+    // Issue #222: the light on its subject, under the date. With no heading
+    // yet, the card asks for one, once; a drag on the map answers it.
+    const light = document.createElement('p');
+    light.className = 'mine-card-light';
+    light.hidden = true;
+    let bearing: number | undefined;
+    if (photo.heading !== undefined && photo.takenAt) {
+      const heading = photo.heading;
+      const takenAt = photo.takenAt;
+      const place = { lat: photo.lat, lon: photo.lon };
+      void subjectX(photo.id).then((x) => {
+        const b = subjectBearing(heading, x, photo.hfov ?? ASSUMED_HFOV_DEG);
+        const words = subjectLight(sunPosition(place.lat, place.lon, new Date(takenAt)), b);
+        if (!words) return;
+        bearing = b;
+        light.textContent = words;
+        light.hidden = false;
+      });
+    }
     const actions = document.createElement('div');
     actions.className = 'mine-card-actions';
     const at = { lat: photo.lat, lon: photo.lon };
@@ -493,16 +516,175 @@ export function createMineLayer(ports: MinePorts): MineLayer {
     // Issue #160: its lens, here, at the next time the light repeats.
     if (photo.plan) {
       const query = `${photo.plan}&at=${photo.lat},${photo.lon}`;
-      actions.append(action('Plan again', () => (location.href = `/scout?${query}`)));
+      // With the light named, Plan again looks for the same light on the subject.
+      actions.append(action('Plan again', () => (location.href = `/scout?${query}${bearing === undefined ? '' : `&${encodePlanAgain({ bearing })}`}`)));
     }
     // A GPS position is the file's, not a choice made here, so there is no
     // placement to take back.
     if (photo.source === 'placed' || photo.source === 'phone') actions.append(action('Remove', () => (popup?.remove(), void save(photo.id, null))));
-    card.append(caption, actions);
+    card.append(caption, light);
+    if (photo.heading === undefined && photo.takenAt) {
+      const ask = document.createElement('p');
+      ask.append(action('Which way were you facing?', () => startFacing(photo)));
+      ask.className = 'mine-card-ask';
+      card.append(ask);
+    }
+    card.append(actions);
     popup = new ports.lib.Popup({ offset: 28, maxWidth: '260px', closeButton: true, className: 'mine-popup' })
       .setLngLat([photo.lon, photo.lat])
       .setDOMContent(card)
       .addTo(map);
+  }
+
+  /* ── The subject, and which way you faced (issue #222) ───────────────── */
+
+  /** Where the subject sits across the frame (0..1), from its #209 cover mask;
+   *  null for the frame's centre: no mask, a moving photo (409), or no server. */
+  const subjectXs = new Map<string, Promise<number | null>>();
+  function subjectX(id: string): Promise<number | null> {
+    let known = subjectXs.get(id);
+    if (!known) {
+      known = (async () => {
+        try {
+          const response = await fetch('/api/cover/mask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) });
+          const data = response.ok ? await response.json() : null;
+          if (!data?.ok || !data.mask) return null;
+          const img = new Image();
+          img.src = data.mask;
+          await img.decode();
+          const w = 96;
+          const h = Math.max(1, Math.round((w * img.naturalHeight) / img.naturalWidth));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const g = canvas.getContext('2d', { willReadFrequently: true });
+          if (!g) return null;
+          g.drawImage(img, 0, 0, w, h);
+          return maskCentroidX(g.getImageData(0, 0, w, h).data, w, h);
+        } catch {
+          return null;
+        }
+      })();
+      subjectXs.set(id, known);
+    }
+    return known;
+  }
+
+  /** The drag that sets a heading: a DOM layer over the map, a line from the
+   *  photo's place to the pointer. Arrow keys turn it, Enter keeps it. */
+  let facing: { photo: MinePhoto; overlay: HTMLElement; heading: number | null; redraw(): void } | null = null;
+  function startFacing(photo: MinePhoto) {
+    const map = ports.map();
+    if (!map || photo.lat === undefined || photo.lon === undefined) return;
+    popup?.remove();
+    endFacing();
+    const from = { lat: photo.lat, lon: photo.lon };
+    const ns = 'http://www.w3.org/2000/svg';
+    const overlay = document.createElement('div');
+    overlay.className = 'mine-facing';
+    overlay.tabIndex = 0;
+    overlay.setAttribute('role', 'slider');
+    overlay.setAttribute('aria-valuemin', '0');
+    overlay.setAttribute('aria-valuemax', '359');
+    // The arrow keys count from north until a drag says otherwise.
+    overlay.setAttribute('aria-valuenow', '0');
+    const label = document.createElement('p');
+    label.className = 'mine-facing-ask';
+    label.id = 'mine-facing-ask';
+    label.textContent = 'Which way were you facing?';
+    overlay.setAttribute('aria-labelledby', label.id);
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('aria-hidden', 'true');
+    const line = document.createElementNS(ns, 'line');
+    svg.append(line);
+    overlay.append(svg, label);
+    map.getContainer().append(overlay);
+    const state = { photo, overlay, heading: null as number | null, redraw };
+    facing = state;
+    function redraw() {
+      const m = ports.map();
+      if (!m) return;
+      const p = m.project([from.lon, from.lat]);
+      line.setAttribute('x1', String(p.x));
+      line.setAttribute('y1', String(p.y));
+      const h = state.heading;
+      line.style.display = h === null ? 'none' : '';
+      if (h !== null) {
+        const r = 120;
+        // A short ray along the heading, turned with the map's own bearing.
+        const a = ((h - m.getBearing()) * Math.PI) / 180;
+        line.setAttribute('x2', String(p.x + r * Math.sin(a)));
+        line.setAttribute('y2', String(p.y - r * Math.cos(a)));
+        overlay.setAttribute('aria-valuenow', String(Math.round(h)));
+      }
+    }
+    const headingAt = (event: PointerEvent): number | null => {
+      const m = ports.map();
+      if (!m) return null;
+      const box = overlay.getBoundingClientRect();
+      const x = event.clientX - box.left;
+      const y = event.clientY - box.top;
+      const p = m.project([from.lon, from.lat]);
+      if (Math.hypot(x - p.x, y - p.y) < 12) return null;
+      const to = m.unproject([x, y]);
+      return initialBearing(from, { lat: to.lat, lon: to.lng });
+    };
+    let dragging = false;
+    overlay.addEventListener('pointerdown', (event) => {
+      dragging = true;
+      overlay.setPointerCapture(event.pointerId);
+      state.heading = headingAt(event) ?? state.heading;
+      redraw();
+    });
+    overlay.addEventListener('pointermove', (event) => {
+      if (!dragging) return;
+      state.heading = headingAt(event) ?? state.heading;
+      redraw();
+    });
+    overlay.addEventListener('pointerup', () => {
+      if (!dragging) return;
+      dragging = false;
+      if (state.heading !== null) void keepHeading(photo, state.heading);
+    });
+    overlay.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        state.heading = ((state.heading ?? 0) + (event.key === 'ArrowRight' ? 5 : 355)) % 360;
+        redraw();
+      } else if (event.key === 'Enter' && state.heading !== null) {
+        event.preventDefault();
+        void keepHeading(photo, state.heading);
+      }
+    });
+    map.on('move', redraw);
+    redraw();
+    overlay.focus();
+  }
+
+  function endFacing() {
+    if (!facing) return;
+    ports.map()?.off('move', facing.redraw);
+    facing.overlay.remove();
+    facing = null;
+  }
+
+  async function keepHeading(photo: MinePhoto, heading: number) {
+    endFacing();
+    const rounded = Math.round(heading * 10) / 10 % 360;
+    photo.heading = rounded;
+    openCard(photo);
+    try {
+      const data = await fetch('/api/scout/mine', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: photo.id, heading: rounded }),
+      }).then((r) => r.json());
+      if (!data.ok) throw new Error(data.error);
+    } catch (err) {
+      delete photo.heading;
+      popup?.remove();
+      ports.notify(`Could not save that: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   // Marked dirty by anything that can change the stacks, and rebuilt on the

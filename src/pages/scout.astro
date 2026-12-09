@@ -2313,7 +2313,9 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     background: #222 center / cover no-repeat;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
     cursor: pointer;
-    position: relative;
+    /* MapLibre's own for a marker: `relative` put every pin after the first
+       in flow, drawn beside its place by the width of the pins before it. */
+    position: absolute;
   }
   /* Zoomed out a pin shrinks to 22px; its target doesn't. */
   .scout-map :global(.mine-pin)::after { content: ''; position: absolute; inset: -6px; }
@@ -2391,6 +2393,33 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     font-size: 0.78rem;
     line-height: 1.35;
     color: color-mix(in oklab, var(--fg) 82%, transparent);
+  }
+  /* Issue #222: the light on the subject, a second caption line under the date. */
+  .scout-map :global(.mine-card p.mine-card-light) { margin-top: -0.3rem; }
+  .scout-map :global(.mine-card p.mine-card-ask) { margin-top: -0.3rem; }
+  .scout-map :global(.mine-card .mine-card-ask button) {
+    min-height: 30px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--fg);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    text-decoration-color: color-mix(in oklab, var(--fg) 45%, transparent);
+    cursor: pointer;
+  }
+  .scout-map :global(.mine-card .mine-card-ask button:focus-visible) { outline: 2px solid var(--fg); outline-offset: 2px; }
+  /* The drag that answers it: a DOM layer over the map, never a map layer. */
+  .scout-map :global(.mine-facing) { position: absolute; inset: 0; z-index: 3; cursor: crosshair; touch-action: none; }
+  .scout-map :global(.mine-facing:focus-visible) { outline: 2px solid #f0b866; outline-offset: -2px; }
+  .scout-map :global(.mine-facing svg) { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .scout-map :global(.mine-facing line) { stroke: #f0b866; stroke-width: 3; stroke-linecap: round; }
+  .scout-map :global(.mine-facing-ask) {
+    position: absolute; top: calc(var(--safe-top, 0px) + 4.5rem); left: 50%; transform: translateX(-50%);
+    margin: 0; padding: 0.45rem 0.85rem; border-radius: 999px;
+    background: color-mix(in oklab, #100f0e 90%, transparent); color: #ece9e3;
+    font: 500 0.82rem var(--font-ui); white-space: nowrap; pointer-events: none;
   }
   .scout-map :global(.mine-card .mine-card-actions) { display: flex; flex-wrap: wrap; gap: 0.3rem; }
   .scout-map :global(.mine-card .mine-card-actions button) {

@@ -6,8 +6,11 @@ import { readNotes } from '../lib/notes';
 import { oklchCss, readableInk } from '../lib/color';
 import { oklchToHex } from '../lib/colour-search';
 import { DEFAULT_TRIM, TRIMS, checkPages, padToEven, paginate, withColophon } from '../lib/book-pages';
+import { coverMaskAttr } from '../lib/ui/cover-still';
 
 export const prerender = false;
+// The published site has no Mac to lift a subject (#219).
+const STATIC = import.meta.env.PUBLIC_STATIC === 'true';
 
 const manifest = await readManifest();
 // The version rides on the save bar; every save names it (see saveBookCuration).
@@ -140,7 +143,7 @@ const accent = manifest.chapters[0]
       </div>
     </section>
 
-    <section class="book-spreads" id="book-spreads" hidden aria-label="Spreads">
+    <section class="book-spreads" id="book-spreads" hidden aria-label="Spreads" data-make-mask={STATIC ? undefined : ''}>
       {/* Issue #170: the proof on Blurb's paper. */}
       <div class="book-proofbar" id="book-proofbar" hidden>
         <span>Proof</span>
@@ -207,6 +210,8 @@ const accent = manifest.chapters[0]
                       data-w={p.width}
                       data-h={p.height}
                       data-large={(p.derivatives[1] ?? p.derivatives[p.derivatives.length - 1]).avif}
+                      data-cover-mask={coverMaskAttr(p.coverMask)}
+                      data-moving={p.motion ? '1' : undefined}
                       style={`aspect-ratio:${p.width}/${p.height}`}
                       aria-label={`${p.filename}: drag the handle or use the arrow keys to move it within this chapter`}
                     >
@@ -1028,6 +1033,8 @@ const accent = manifest.chapters[0]
   import { holdToSpeak } from '../lib/voice-note';
   import { isBusy, setBusy } from '../lib/ui/busy';
   import type { ProofMark } from '../lib/proof';
+  import { overlap, stepOut, visibleCrop, type Crop, type StepPlate } from '../lib/ui/book-step';
+  import { maskState, wantsMask } from '../lib/ui/cover-still';
 
   // Voice notes (issue #149): the words land in the note for a look, then Save.
   {
@@ -1206,6 +1213,8 @@ const accent = manifest.chapters[0]
   spineIn?.addEventListener('input', () => { spineIn.dataset.touched = '1'; });
 
   const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+  // #219: each plate drawn on white paper, and what of it shows.
+  const plates = new WeakMap<HTMLImageElement, { id: string; crop: Crop }>();
   function pageEl(page: Page | null, number: number | null): HTMLElement {
     const trim = TRIMS[state.trim];
     const el = document.createElement(page && page.kind === 'photo' ? 'button' : 'div');
@@ -1266,6 +1275,11 @@ const accent = manifest.chapters[0]
         const img = document.createElement('img');
         img.src = thumbs.get(pl.id) || '';
         img.alt = '';
+        // #219: a plate on white paper (not a full-bleed page) can let its subject
+        // step over it; what shows of it is what the page doesn't clip.
+        const shows = page.treatment === 'bleed' ? null : overlap(pl.clip, { x: 0, y: 0, w: trim.widthMM, h: trim.heightMM });
+        const crop = shows && visibleCrop(pl.box, shows);
+        if (crop) plates.set(img, { id: pl.id, crop });
         img.style.left = pct(pl.box.x, trim.widthMM);
         img.style.top = pct(pl.box.y, trim.heightMM);
         img.style.width = pct(pl.box.w, trim.widthMM);
@@ -1428,7 +1442,57 @@ const accent = manifest.chapters[0]
       frag.append(row);
     }
     spreadList.replaceChildren(frag);
+    watchTurns();
     syncControls();
+  }
+
+  // --- The subject steps over the frame (#219) ------------------------------
+  // A spread is turned to when it comes into view, or when the arrow keys cross
+  // into it. Coming into view, each spread steps once per look at Spreads (an edit
+  // that redraws them doesn't replay what was already seen); the arrow keys always.
+  const canMakeMask = spreadsEl.dataset.makeMask !== undefined;
+  const turnedTo = new Set<string>();
+  const turnKey = (row: HTMLElement) =>
+    [...row.querySelectorAll<HTMLImageElement>('img')].map((i) => plates.get(i)?.id ?? '').join('|');
+  let turns: IntersectionObserver | null = null;
+  function turn(row: HTMLElement) {
+    const stepping: StepPlate[] = [];
+    for (const img of row.querySelectorAll<HTMLImageElement>('img')) {
+      const plate = plates.get(img);
+      const cell = plate && cellOf(plate.id);
+      if (!plate || !cell) continue;
+      const mask = maskState(cell.dataset.coverMask);
+      if (mask.kind === 'mask') stepping.push({ ...plate, img, png: mask.png });
+      else if (wantsMask({ loops: cell.dataset.moving, coverMask: cell.dataset.coverMask }, canMakeMask)) askMask(cell);
+    }
+    if (stepping.length) void stepOut(row, stepping);
+  }
+  /** On the Mac, a still with no mask yet asks for one, once, so it's there next time. */
+  function askMask(cell: HTMLElement) {
+    cell.dataset.coverMask = '';
+    fetch('/api/cover/mask', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: cell.dataset.id }),
+    })
+      .then((r) => r.json())
+      .then((reply: { ok?: boolean; mask?: string | null }) => { if (reply.ok && reply.mask) cell.dataset.coverMask = reply.mask; })
+      .catch(() => {}); // nothing steps out
+  }
+  function watchTurns() {
+    turns?.disconnect();
+    turns = new IntersectionObserver((seen) => {
+      for (const e of seen) {
+        if (!e.isIntersecting) continue;
+        const row = e.target as HTMLElement;
+        turns?.unobserve(row);
+        const key = turnKey(row);
+        if (turnedTo.has(key)) continue;
+        turnedTo.add(key);
+        turn(row);
+      }
+    }, { threshold: 0.6 });
+    for (const row of spreadList.children) turns.observe(row);
   }
 
   function selectedPage(): Extract<Page, { kind: 'photo' }> | null {
@@ -1481,6 +1545,8 @@ const accent = manifest.chapters[0]
     const next = all[i + (e.key === 'ArrowRight' ? 1 : -1)];
     if (!next) return;
     e.preventDefault();
+    const row = next.closest<HTMLElement>('.bs-spread');
+    if (row && row !== document.activeElement?.closest('.bs-spread')) turn(row);
     next.focus();
     selected = next.dataset.first!;
     syncControls();
@@ -1547,6 +1613,7 @@ const accent = manifest.chapters[0]
     spreadsEl.hidden = !spreadsOn;
     if (list) list.hidden = spreadsOn;
     if (!spreadsOn) setProofOn(false);
+    turnedTo.clear();
     render();
   });
   // A reorder, exclusion or move in the list view. A proof is of the book as
@@ -1982,9 +2049,10 @@ const accent = manifest.chapters[0]
   .book-spread-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: var(--sp-6) var(--sp-5); }
   .bs-spread { display: grid; grid-template-columns: 1fr 1fr; }
   .bs-spread > .bs-page:not(.bs-none) { box-shadow: 0 12px 30px -16px rgb(0 0 0 / 0.7); }
-  /* The gutter: a soft fold line on the inside edge of each page. */
+  /* The gutter: a soft fold line on the inside edge of each page. The right page
+     by place, not :last-child: a stepping subject (#219) is laid in the row after it. */
   .bs-spread > .bs-page:first-child:not(.bs-none) { box-shadow: inset -6px 0 8px -6px rgb(0 0 0 / 0.18), 0 12px 30px -16px rgb(0 0 0 / 0.7); }
-  .bs-spread > .bs-page:last-child:not(.bs-none) { box-shadow: inset 6px 0 8px -6px rgb(0 0 0 / 0.18), 0 12px 30px -16px rgb(0 0 0 / 0.7); }
+  .bs-spread > .bs-page:nth-child(2):not(.bs-none) { box-shadow: inset 6px 0 8px -6px rgb(0 0 0 / 0.18), 0 12px 30px -16px rgb(0 0 0 / 0.7); }
   .bs-page {
     position: relative; display: block; width: 100%; padding: 0; border: 0; margin: 0; overflow: hidden;
     background: #fff; color: inherit; font: inherit;
@@ -1992,6 +2060,16 @@ const accent = manifest.chapters[0]
   button.bs-page { cursor: pointer; }
   .bs-page.bs-none { background: transparent; box-shadow: none; }
   .bs-page img { position: absolute; object-fit: cover; display: block; }
+  /* #219: a subject stepping over the paper, laid in the spread (the page clips)
+     over its plate, cut by its mask; book-step.ts moves it and takes it away. */
+  .bs-spread { position: relative; }
+  .bs-step {
+    position: absolute; z-index: 2; pointer-events: none;
+    -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  }
+  .bs-step img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  @media (prefers-reduced-motion: reduce) { .bs-step { display: none; } }
+  @media print { .bs-step { display: none !important; } }
   /* A note's lines, as the print sets them under the plate (#117). */
   .bs-cap { position: absolute; background: #c9c4bb; border-radius: 1px; }
   .bs-page[aria-pressed='true'] { outline: 2px solid var(--mark); outline-offset: 2px; z-index: 1; }
@@ -2065,5 +2143,5 @@ const accent = manifest.chapters[0]
   .book-floor-use { background: var(--fg) !important; color: var(--bg) !important; border-color: var(--fg) !important; }
   .book-floor-use:disabled { opacity: 0.4; cursor: default; }
   .bs-spread > :first-child .bs-num { left: 4%; }
-  .bs-spread > :last-child .bs-num { right: 4%; }
+  .bs-spread > :nth-child(2) .bs-num { right: 4%; }
 </style>

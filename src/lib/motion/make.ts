@@ -62,7 +62,7 @@ async function make(token: string, b: Record<string, unknown>): Promise<MakeOutc
   const mask = await readMask(b.mask);
   if (mask === 'bad') return { status: 'bad-mask' };
   if (mask === 'blank') return { status: 'blank-mask' };
-  const plan = normaliseRecipe({ start: b.start, end: b.end, still: b.still }, staged.duration);
+  const plan = normaliseRecipe({ start: b.start, end: b.end, still: b.still, slow: b.slow }, staged.duration);
   if (!plan) return { status: 'bad-recipe' };
 
   const clip = path.join(dir, staged.clip);

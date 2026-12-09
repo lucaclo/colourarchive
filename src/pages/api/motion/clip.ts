@@ -3,12 +3,15 @@ import { createReadStream } from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { hasFfmpeg } from '../../../lib/motion/ffmpeg';
+import { canMakeFrames } from '../../../lib/motion/smooth';
 import { addClip, dropStaging, proxyFile, MAX_CLIP_BYTES } from '../../../lib/motion/store';
 
 export const prerender = false;
 
 // A clip for a moving photo (lib/motion/store.ts).
-//   POST    the raw file as the body; x-file-name is its name, encodeURIComponent'd
+//   POST    the raw file as the body; x-file-name is its name, encodeURIComponent'd.
+//           The reply's `frames` says whether this Mac can make the frames in
+//           between, so the maker offers Slow (lib/motion/smooth.ts).
 //   GET     ?token=… the proxy the page brushes on
 //   DELETE  ?token=… drop it from staging
 
@@ -17,6 +20,7 @@ export const POST: APIRoute = async ({ request }) => {
     if (!(await hasFfmpeg())) return json({ ok: false, error: 'Moving photos need ffmpeg' }, 503);
     if (Number(request.headers.get('content-length')) > MAX_CLIP_BYTES) return json({ ok: false, error: 'Too large' }, 413);
     if (!request.body) return json({ ok: false, error: 'Not a clip we can read' }, 400);
+    const frames = canMakeFrames(); // asked while the clip comes in
     const outcome = await addClip(request.body, nameOf(request.headers.get('x-file-name')));
     switch (outcome.status) {
       case 'too-large': return json({ ok: false, error: 'Too large' }, 413);
@@ -25,7 +29,7 @@ export const POST: APIRoute = async ({ request }) => {
       case 'pq': return json({ ok: false, error: 'HDR10 clips aren’t supported yet' }, 400);
     }
     const { status: _status, ...clip } = outcome;
-    return json({ ok: true, ...clip });
+    return json({ ok: true, ...clip, frames: await frames });
   } catch (err) {
     console.error('[motion] clip failed', err);
     return json({ ok: false, error: 'Couldn’t add this clip' }, 500);

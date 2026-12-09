@@ -34,6 +34,7 @@ photos.rolls.json
 # Albums: their names and photos stay private (src/lib/albums.ts)
 albums.json
 /cover.json
+/opener-figures.json
 # Photographers you follow, and their cached public work — private
 photographers.json
 instagram.json

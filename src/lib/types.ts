@@ -12,7 +12,7 @@ export interface Exif {
   // Decimal degrees, from GPS EXIF. Only ever set in memory during ingest:
   // it is moved to the private photos.gps.json before the photo is stored,
   // because photos.json and manifest.json are public (issue #139).
-  location?: { lat: number; lon: number };
+  location?: { lat: number; lon: number; heading?: number }; // heading: GPSImgDirection, degrees
   offset?: string; // the camera's own UTC offset, from OffsetTimeOriginal ("+01:00")
 }
 
@@ -39,9 +39,23 @@ export interface Derivative {
 export interface Motion {
   loops: { width: number; mp4: string }[]; // narrowest first; mp4 is a /img/... path
   duration: number; // seconds, one pass of the loop
+  /** The loops' frame rate: 60 once macOS has made the frames in between (motion/smooth.ts).
+   *  Absent: made before the rate was kept, at the clip's own (30 at most). */
+  fps?: number;
   /** For the cover (motion/cover.ts): the widest loop at 60 fps, and with a subject,
-   *  its mask stacked underneath (twice the height). Absent: not made yet. */
-  cover?: { width: number; height: number; mp4: string; fps: number; subject: boolean };
+   *  its mask stacked underneath (twice the height). Absent: not made yet. `gop`: a
+   *  keyframe every this many frames, for a cover that plays as you scroll; absent, x264's own. */
+  cover?: {
+    width: number; height: number; mp4: string; fps: number; subject: boolean; gop?: number;
+    /** With a subject: it stands still (motion/stillness.ts), so the cover reveals its title
+     *  rather than drawing the subject in front. Absent: not measured yet. */
+    still?: boolean;
+    /** The steady subject the title slides out from behind (`<id>-cover-solid.png`). */
+    solid?: string;
+  };
+  /** The subject brushed by hand for the title to slide out from behind (`<id>-cover-brush.png`,
+   *  white, its alpha the subject, the whole frame); it wins over `cover.solid`. */
+  coverBrush?: { png: string; width: number; height: number };
   /** The first cover cut-outs (Dec 2026, at the loop's rate): replaced by `cover`. */
   cutout?: { width: number; height: number; mp4: string } | null;
 }
@@ -72,6 +86,13 @@ export interface Photo {
   addedAt: string; // when ingested
   source?: string; // attribution for inspiration items (photographer / URL)
   motion?: Motion; // a moving photo's loops; kept in the client manifest
+  /** A still's subject for the cover (motion/cover-mask.ts): a white PNG whose alpha is
+   *  the subject, drawn over the title. null: checked, nothing worth cutting, not asked
+   *  again. Absent: not checked yet. A moving photo never has one (its cover video does it). */
+  coverMask?: { png: string; width: number; height: number } | null;
+  /** Its subject cut out for a chapter opener (lib/opener-figures.ts): a transparent AVIF
+   *  trimmed to the subject, made from the photo and its cover mask. Absent: not made. */
+  figure?: { avif: string; width: number; height: number };
   // --- Similarity features (stored, stripped from the client manifest) ------
   embedding?: number[];  // 384-d DINOv2 visual fingerprint (subject + composition)
   colourGrid?: number[]; // 4x4 grid of OKLab [L,a,b] per cell — colour & tonal layout

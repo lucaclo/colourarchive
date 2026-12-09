@@ -9,9 +9,11 @@
 // The stage is a canvas at the proxy's own size, CSS-scaled to fit. Each
 // frame draws the still, then the playing proxy masked by what was brushed,
 // so the stage is the finished photo, give or take the server's crossfade.
+// Slow plays the proxy at half speed, as the loop will be.
 
-import { MIN_LOOP, MAX_LOOP, defaultRecipe } from '../motion/recipe';
-import { setBusy } from './busy';
+import { MIN_LOOP, SLOW, defaultRecipe, maxSpan, shownLength } from '../motion/recipe';
+import { subjectRect } from '../motion/subject-fit';
+import { isBusy, setBusy } from './busy';
 
 export type MakerRow = { filename: string; status: string; error?: string; [key: string]: unknown };
 
@@ -21,7 +23,11 @@ declare global {
   }
 }
 
-type Clip = { token: string; name: string; duration: number; width: number; height: number; fps: number; trimmed: boolean };
+type Clip = {
+  token: string; name: string; duration: number; width: number; height: number; fps: number; trimmed: boolean;
+  /** This Mac can make the frames in between: Slow is offered. */
+  frames?: boolean;
+};
 type Handle = 'start' | 'end' | 'still';
 
 const STEP = 0.1;
@@ -34,6 +40,7 @@ const TINT_FADE = 600;
 const SEND_SHARE = 0.8;
 const COULDNT = 'Couldn’t add this clip';
 const MAKE_FAILED = 'Couldn’t make it';
+const NO_SUBJECT = 'No subject found';
 
 interface Session {
   file: File;
@@ -47,6 +54,7 @@ interface Session {
   start: number;
   end: number;
   still: number;
+  slow: boolean;
   ready: boolean;
   making: boolean;
   brushed: boolean;
@@ -161,7 +169,13 @@ function build() {
   const hStill = slider('mm-still', 'Still');
   track.append(rail, span, playhead, hStart, hEnd, hStill);
   const length = make('span', 'mm-len');
-  time.append(track, length);
+  // Offered only where the Mac can make the frames in between (see ready).
+  const slowLabel = make('label', 'mm-slow');
+  slowLabel.hidden = true;
+  const slow = make('input', 'switch');
+  slow.type = 'checkbox';
+  slowLabel.append(slow, make('span', '', 'Slow'));
+  time.append(track, length, slowLabel);
 
   const tools = make('div', 'mm-row mm-tools');
   const seg = make('div', 'mm-seg');
@@ -182,14 +196,17 @@ function build() {
   sizeLabel.append(make('span', '', 'Size'), size);
   const all = button('btn mm-all', 'All');
   const clear = button('btn mm-clear', 'Clear');
-  tools.append(seg, sizeLabel, all, clear);
+  // The still frame's subject as the brush, or everything but it (the Mac finds it).
+  const subject = button('btn mm-subject', 'Subject');
+  const rest = button('btn mm-rest', 'Rest');
+  tools.append(seg, sizeLabel, all, clear, subject, rest);
   controls.append(time, tools);
 
   root.append(head, stage, controls);
   document.body.append(root);
   return {
     root, cancel, add, stage, view, still, loop, canvas, ring, wait, waitText, bar, fill,
-    controls, track, span, playhead, hStart, hEnd, hStill, length, brush, erase, size, all, clear,
+    controls, track, span, playhead, hStart, hEnd, hStill, length, slowLabel, slow, brush, erase, size, all, clear, subject, rest,
     note, noteTitle, noteText, noteClose, noteBody,
   };
 }
@@ -251,12 +268,12 @@ function hideNote() {
   ui.noteTitle.setAttribute('aria-expanded', 'false');
 }
 
-/** "Couldn’t make it", with the server's reason behind a tap when it says more. */
-function showNote(reason: string) {
+/** "Couldn’t make it" (or `title`), with the server's reason behind a tap when it says more. */
+function showNote(reason: string, title = MAKE_FAILED) {
   if (!ui) return;
   hideNote();
-  const more = Boolean(reason) && reason !== MAKE_FAILED;
-  ui.noteText.textContent = MAKE_FAILED;
+  const more = Boolean(reason) && reason !== title;
+  ui.noteText.textContent = title;
   ui.noteBody.textContent = more ? reason : '';
   ui.noteTitle.disabled = !more;
   if (more) {
@@ -334,6 +351,62 @@ function showRing(e: PointerEvent) {
   ui.ring.style.top = `${e.clientY - stage.top}px`;
 }
 
+let finding = false; // Subject or Rest is asking the Mac
+
+/**
+ * Subject: the brush becomes the subject of the still frame. Rest: everything
+ * but it. The Mac finds it (POST /api/motion/subject); with none found the
+ * brush is left as it was and the corner note says so.
+ */
+async function fillSubject(which: 'subject' | 'rest', btn: HTMLButtonElement) {
+  const s = current;
+  if (!ui || !s?.ready || s.making || finding || isBusy(btn)) return;
+  finding = true;
+  hideNote();
+  setBusy(btn, true);
+  let img: ImageBitmap | null = null;
+  let reason = '';
+  try {
+    const res = await fetch('/api/motion/subject', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: s.token, at: s.still }),
+    });
+    if (res.status === 200) img = await createImageBitmap(await res.blob());
+    else if (res.status !== 204) {
+      const data = await res.json().catch(() => ({}));
+      console.warn('[motion] subject:', data.error || `HTTP ${res.status}`);
+      if (res.status === 501 && data.error) reason = data.error; // the helper can't run here
+    }
+  } catch (err) {
+    console.warn('[motion] subject:', err);
+    reason = 'Connection lost';
+  } finally {
+    finding = false;
+    setBusy(btn, false);
+  }
+  if (current !== s || !s.ready || s.making) {
+    img?.close();
+    return;
+  }
+  if (!img) {
+    showNote(reason, NO_SUBJECT);
+    return;
+  }
+  const r = subjectRect(img.width, img.height, w, h);
+  mctx.globalCompositeOperation = 'source-over';
+  mctx.clearRect(0, 0, w, h);
+  if (which === 'rest') {
+    mctx.fillStyle = '#fff';
+    mctx.fillRect(0, 0, w, h);
+    mctx.globalCompositeOperation = 'destination-out';
+  }
+  mctx.drawImage(img, r.x, r.y, r.w, r.h);
+  mctx.globalCompositeOperation = 'source-over';
+  img.close();
+  s.brushed = anyBrushed();
+  tintFrom = performance.now();
+  syncAdd();
+}
+
 // --- The timeline -----------------------------------------------------------
 
 function paintTimeline() {
@@ -345,7 +418,7 @@ function paintTimeline() {
   ui.hStill.style.left = pct(s.still);
   ui.span.style.left = pct(s.start);
   ui.span.style.width = pct(s.end - s.start);
-  ui.length.textContent = secs(s.end - s.start);
+  ui.length.textContent = secs(shownLength(s.end - s.start, s.slow));
   const aria = (el: HTMLElement, now: number, min: number, max: number) => {
     el.setAttribute('aria-valuemin', String(cents(min)));
     el.setAttribute('aria-valuemax', String(cents(max)));
@@ -375,11 +448,12 @@ function seekLoop(t: number) {
   ui.loop.currentTime = t;
 }
 
-/** Move one handle; the loop keeps within MIN_LOOP..MAX_LOOP by pushing the other. */
+/** Move one handle; the loop keeps within MIN_LOOP..maxSpan by pushing the other. */
 function setTime(which: Handle, t: number) {
   const s = current;
   if (!s) return;
   const D = s.duration;
+  const longest = maxSpan(s.slow);
   t = cents(clamp(t, 0, D));
   if (which === 'still') {
     s.still = t;
@@ -387,11 +461,11 @@ function setTime(which: Handle, t: number) {
   } else if (which === 'start') {
     s.start = Math.min(t, cents(D - MIN_LOOP));
     if (s.end - s.start < MIN_LOOP) s.end = cents(Math.min(D, s.start + MIN_LOOP));
-    if (s.end - s.start > MAX_LOOP) s.end = cents(s.start + MAX_LOOP);
+    if (s.end - s.start > longest) s.end = cents(s.start + longest);
   } else {
     s.end = Math.max(t, cents(Math.min(MIN_LOOP, D)));
     if (s.end - s.start < MIN_LOOP) s.start = cents(Math.max(0, s.end - MIN_LOOP));
-    if (s.end - s.start > MAX_LOOP) s.start = cents(s.end - MAX_LOOP);
+    if (s.end - s.start > longest) s.start = cents(s.end - longest);
   }
   paintTimeline();
 }
@@ -449,6 +523,22 @@ function restartLoop() {
   if (!ui || !current) return;
   seekLoop(current.start);
   ui.loop.play().catch(() => {});
+}
+
+/** Slow on or off: the proxy plays as the loop will, and a span too long for it ends sooner. */
+function setSlow(on: boolean) {
+  const s = current;
+  if (!ui || !s) return;
+  s.slow = on;
+  ui.slow.checked = on;
+  const rate = on ? 1 / SLOW : 1;
+  ui.loop.defaultPlaybackRate = rate;
+  ui.loop.playbackRate = rate;
+  if (s.end - s.start > maxSpan(on)) {
+    setTime('end', s.start + maxSpan(on));
+    restartLoop();
+  }
+  paintTimeline();
 }
 
 // --- The stage --------------------------------------------------------------
@@ -601,6 +691,8 @@ function ready(s: Session, clip: Clip) {
   const own = ui.loop.duration;
   s.duration = Number.isFinite(own) && own > 0 ? Math.min(clip.duration, own) : clip.duration;
   Object.assign(s, defaultRecipe(s.duration));
+  ui.slowLabel.hidden = !clip.frames;
+  setSlow(false);
   s.ready = true;
   ui.wait.hidden = true;
   ui.controls.inert = false;
@@ -641,7 +733,7 @@ async function addIt() {
   o.fillStyle = '#000';
   o.fillRect(0, 0, w, h);
   o.drawImage(mask, 0, 0);
-  const body = { token: s.token, start: s.start, end: s.end, still: s.still, mask: out.toDataURL('image/png') };
+  const body = { token: s.token, start: s.start, end: s.end, still: s.still, slow: s.slow, mask: out.toDataURL('image/png') };
   let reason = MAKE_FAILED;
   try {
     const res = await fetch('/api/motion/make', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -684,6 +776,10 @@ function finish(rows: MakerRow[] | null) {
     v.removeAttribute('src');
     v.load();
   }
+  ui.loop.defaultPlaybackRate = 1;
+  ui.loop.playbackRate = 1;
+  ui.slow.checked = false;
+  ui.slowLabel.hidden = true;
   if (s.url) URL.revokeObjectURL(s.url);
   mctx.clearRect(0, 0, mask.width, mask.height);
   w = 0;
@@ -785,6 +881,13 @@ function wire(u: UI) {
     current.brushed = false;
     syncAdd();
   });
+  u.slow.addEventListener('change', () => {
+    // Not while making: what was sent is what's made.
+    if (current?.ready && !current.making) setSlow(u.slow.checked);
+    else u.slow.checked = Boolean(current?.slow);
+  });
+  u.subject.addEventListener('click', () => void fillSubject('subject', u.subject));
+  u.rest.addEventListener('click', () => void fillSubject('rest', u.rest));
 
   wireHandle(u.hStart, 'start');
   wireHandle(u.hEnd, 'end');
@@ -812,7 +915,7 @@ function run(file: File): Promise<MakerRow[] | null> {
     accent = readAccent();
     const s: Session = {
       file, resolve, xhr: null, sent: false, cancelled: false, token: '', url: '',
-      duration: 0, start: 0, end: 0, still: 0, ready: false, making: false, brushed: false,
+      duration: 0, start: 0, end: 0, still: 0, slow: false, ready: false, making: false, brushed: false,
     };
     current = s;
     document.documentElement.classList.add('mm-open');

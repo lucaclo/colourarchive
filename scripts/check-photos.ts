@@ -21,6 +21,8 @@
  *   • a width never declared  → regenerate the whole set for that photograph
  *   • a missing loop (.mp4)   → render a moving photo's loops again from its
  *                               kept clip in Photos/.motion/<id>
+ *   • loops under 50 fps      → make them again at 60 where macOS can
+ *                               (src/lib/motion/smooth.ts); not a fault
  *   • an orphan file          → left alone unless --prune, because deleting is the
  *                               one action here that cannot be undone by a rebuild
  *
@@ -54,6 +56,7 @@ import { readStore, replaceDerivatives } from '../src/lib/manifest.ts';
 import { readInspStore, replaceInspDerivatives } from '../src/lib/inspiration.ts';
 import { renderDerivatives } from '../src/lib/ingest.ts';
 import { reattachMotion } from '../src/lib/motion/store.ts';
+import { needsSmoothing, smoothPhoto, LOOP_FPS } from '../src/lib/motion/smooth.ts';
 import type { Derivative, Photo } from '../src/lib/types.ts';
 
 const args = new Set(process.argv.slice(2));
@@ -156,8 +159,11 @@ async function main() {
   const records = first.owners;
   let report = first.audit;
   console.log(describeAudit(report).join('\n'));
+  // Loops made before they were smooth: nothing missing, so the exit code doesn't change.
+  const slow = records.flatMap((o) => o.photos).filter((p) => needsSmoothing(p.motion));
+  if (slow.length) console.log(`${slow.length} moving photo${slow.length === 1 ? '' : 's'} under 50 fps${FIX ? '' : ' (--fix)'}`);
 
-  if (auditClean(report) && !PRUNE) return;
+  if (auditClean(report) && !PRUNE && !(FIX && slow.length)) return;
 
   if (!FIX && !PRUNE) {
     if (broken(report)) console.log('\nRun with --fix to put the files back in step with the manifest.');
@@ -192,6 +198,16 @@ async function main() {
       });
       if (motion) console.log(`  ✓ ${name} — rendered loops ${motion.loops.map((l) => l.width).join(', ')}`);
       else console.log(`  ✗ ${name} — no clip in ${path.basename(PHOTOS_DIR)}/.motion to render its loops from, left as it is`);
+    }
+
+    // Loops under 50 fps (the ones just rendered again are already smooth, or can't be).
+    for (const photo of slow) {
+      const outcome = await smoothPhoto(photo.id).catch((err) => {
+        console.warn(err);
+        return 'kept' as const;
+      });
+      if (outcome === 'smooth') console.log(`  ✓ ${photo.filename} — loops at ${LOOP_FPS} fps`);
+      else if (outcome === 'kept') console.log(`  · ${photo.filename} — loops kept at their own rate`);
     }
 
     console.log('');

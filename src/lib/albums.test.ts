@@ -165,6 +165,37 @@ describe('ops', () => {
     assert.deepEqual(errorOf(one(albums, { op: 'cover', slug: 'a' })), [400, 'Expected a photo id']);
   });
 
+  it('Plays as you scroll: on is kept with the album, off leaves nothing, and it reaches the page', async () => {
+    const albums = run({ op: 'create', name: 'A', photos: ['a', 'b'] });
+    const on = albumOf(one(albums, { op: 'coverScroll', slug: 'a', value: true }));
+    assert.equal(on.coverScroll, true);
+    assert.equal(albumView(on, photosById(manifest(['a', 'b']))).coverScroll, true, 'in what the page is handed');
+    const off = albumOf(one([on], { op: 'coverScroll', slug: 'a', value: false }));
+    assert.equal('coverScroll' in off, false);
+    assert.deepEqual(errorOf(one(albums, { op: 'coverScroll', slug: 'a', value: 'yes' })), [400, 'Expected true or false']);
+    // Through the file and back.
+    const file = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'albums-')), 'albums.json');
+    await fs.writeFile(file, JSON.stringify({ albums: [on, { ...off, slug: 'b', coverScroll: 'yes' }] }));
+    assert.deepEqual((await readAlbums(file)).albums.map((a) => a.coverScroll), [true, undefined], 'only true is read as on');
+  });
+
+  it('A moving cover\'s title choice: kept with the album, one part at a time, nothing for auto and slide', async () => {
+    const albums = run({ op: 'create', name: 'A', photos: ['a', 'b'] });
+    const reveal = albumOf(one(albums, { op: 'coverTitle', slug: 'a', mode: 'reveal' }));
+    assert.deepEqual([reveal.coverMode, reveal.coverReveal], ['reveal', undefined]);
+    const focus = albumOf(one([reveal], { op: 'coverTitle', slug: 'a', reveal: 'focus' }));
+    assert.deepEqual([focus.coverMode, focus.coverReveal], ['reveal', 'focus'], 'the mode stays');
+    assert.equal(albumView(focus, photosById(manifest(['a', 'b']))).coverReveal, 'focus', 'in what the page is handed');
+    const back = albumOf(one([focus], { op: 'coverTitle', slug: 'a', mode: 'auto', reveal: 'slide' }));
+    assert.equal('coverMode' in back || 'coverReveal' in back, false);
+    assert.deepEqual(errorOf(one(albums, { op: 'coverTitle', slug: 'a', mode: 'sideways' })), [400, 'Expected auto, front or reveal']);
+    assert.deepEqual(errorOf(one(albums, { op: 'coverTitle', slug: 'a', reveal: 'spin' })), [400, 'Expected slide, rise or focus']);
+    assert.deepEqual(errorOf(one(albums, { op: 'coverTitle', slug: 'a' })), [400, 'Expected a mode or a reveal']);
+    const file = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'albums-')), 'albums.json');
+    await fs.writeFile(file, JSON.stringify({ albums: [focus, { ...back, slug: 'b', coverMode: 'x', coverReveal: 'rise' }] }));
+    assert.deepEqual((await readAlbums(file)).albums.map((a) => [a.coverMode, a.coverReveal]), [['reveal', 'focus'], [undefined, 'rise']]);
+  });
+
   it('public takes true or false', () => {
     const albums = run({ op: 'create', name: 'A' });
     assert.equal(albumOf(one(albums, { op: 'public', slug: 'a', value: true })).public, true);

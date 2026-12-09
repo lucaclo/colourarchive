@@ -7,15 +7,24 @@
  */
 import fs from 'node:fs/promises';
 import { GPS_PATH, LOCATIONS_PATH, PLACE_DISMISSED_PATH } from './paths';
-import { parsePlacedLocations, type PlacedLocations } from './scout/mine';
+import { parseHeadings, parsePlacedLocations, type PlacedLocations } from './scout/mine';
 import type { LatLon } from './scout/geo';
 
-export async function readPlacedLocations(): Promise<PlacedLocations> {
+async function readLocationsFile(): Promise<unknown> {
   try {
-    return parsePlacedLocations(JSON.parse(await fs.readFile(LOCATIONS_PATH, 'utf8')));
+    return JSON.parse(await fs.readFile(LOCATIONS_PATH, 'utf8'));
   } catch {
     return {};
   }
+}
+
+export async function readPlacedLocations(): Promise<PlacedLocations> {
+  return parsePlacedLocations(await readLocationsFile());
+}
+
+/** Headings set on Scout (issue #222), by id: on a placement, or on their own for a GPS-placed photo. */
+export async function readPlacedHeadings(): Promise<Record<string, number>> {
+  return parseHeadings(await readLocationsFile());
 }
 
 async function writeTo(file: string, value: unknown): Promise<void> {
@@ -23,7 +32,12 @@ async function writeTo(file: string, value: unknown): Promise<void> {
   await fs.writeFile(tmp, JSON.stringify(value, null, 2));
   await fs.rename(tmp, file);
 }
-const write = (placed: PlacedLocations) => writeTo(LOCATIONS_PATH, placed);
+/** Placements, plus a bare `{ heading }` for a heading whose photo has no placement. */
+const write = (placed: PlacedLocations, headings: Record<string, number>) => {
+  const out: Record<string, unknown> = { ...placed };
+  for (const [id, heading] of Object.entries(headings)) out[id] = { ...(placed[id] ?? {}), heading };
+  return writeTo(LOCATIONS_PATH, out);
+};
 
 let writeChain: Promise<unknown> = Promise.resolve();
 function serialized(fn: () => Promise<void>): Promise<void> {
@@ -36,10 +50,29 @@ function serialized(fn: () => Promise<void>): Promise<void> {
  *  back to its GPS, if it has any. */
 export function setPlacedLocation(id: string, at: LatLon | null, via?: 'phone'): Promise<void> {
   return serialized(async () => {
-    const placed = await readPlacedLocations();
+    const raw = await readLocationsFile();
+    const placed = parsePlacedLocations(raw);
+    const headings = parseHeadings(raw);
+    // A move keeps the heading; removing the placement takes it too.
     if (at) placed[id] = { lat: at.lat, lon: at.lon, ...(via ? { via } : {}) };
-    else delete placed[id];
-    await write(placed);
+    else {
+      delete placed[id];
+      delete headings[id];
+    }
+    await write(placed, headings);
+  });
+}
+
+/** Which way the camera faced for one photo (issue #222), or (with `null`) forget it. */
+export function setPlacedHeading(id: string, heading: number | null): Promise<void> {
+  return serialized(async () => {
+    const raw = await readLocationsFile();
+    const placed = parsePlacedLocations(raw);
+    const headings = parseHeadings(raw);
+    if (heading === null) delete headings[id];
+    else headings[id] = heading;
+    for (const p of Object.values(placed)) delete p.heading;
+    await write(placed, headings);
   });
 }
 
@@ -53,11 +86,11 @@ export async function readGpsLocations(): Promise<PlacedLocations> {
 }
 
 /** Record GPS read at ingest. */
-export function addGpsLocations(found: Record<string, LatLon>): Promise<void> {
+export function addGpsLocations(found: Record<string, LatLon & { heading?: number }>): Promise<void> {
   if (Object.keys(found).length === 0) return Promise.resolve();
   return serialized(async () => {
     const gps = await readGpsLocations();
-    for (const [id, at] of Object.entries(found)) gps[id] = { lat: at.lat, lon: at.lon };
+    for (const [id, at] of Object.entries(found)) gps[id] = { lat: at.lat, lon: at.lon, ...(at.heading !== undefined ? { heading: at.heading } : {}) };
     await writeTo(GPS_PATH, gps);
   });
 }

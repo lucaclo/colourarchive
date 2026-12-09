@@ -4,6 +4,88 @@ Settled calls, newest first within each section. Don't re-open one without a rea
 from this session; if you do, say which line and why. Add new ones with the date.
 
 ## Product
+- 2026-12-09 · Moving covers whose subject stands still reveal the title instead of hiding it
+  (Luca's answers): still means the picture under Vision's mask hardly changes (`MAX_MOTION` 5 gray
+  levels over 0.1 s; Kyoto 1.4, the trams ~17), not that the mask is steady. Three reveals, picked in
+  the Cover picker per album and for the home cover: Slide out (default), Rise, Focus. Title mode
+  Auto / In front / Reveal overrides the measure. Slide out goes from behind the subject brushed by hand
+  (Subject…), else the steady part Vision found, else plays Rise. Once each time the cover appears,
+  ~1.6 s, then the kicker and buttons fade in and the loop plays behind a plain title. Moving covers
+  only; stills keep the subject in front and the breath. Covers made earlier are measured the first
+  time they're shown (no Vision rerun, no bulk pass).
+- 2026-12-08 · Round 19 (#223), Luca's yes: #220 a figure on each chapter opener; #221 Match
+  treats the subject and the rest apart, landing only if `npm run match:bench` improves; #213's
+  tilt switch sits in the Cover picker (iPhone asks for motion the first time it's turned on).
+- 2026-12-08 · Moving photos: Subject and Rest (after Clear) fill the brush with the still frame's
+  subject, or everything but it, found on the Mac (Vision, `POST /api/motion/subject`, from the proxy
+  at the still time). No subject or no helper: the brush stays and the corner note says "No subject
+  found" (the reason behind a tap).
+- 2026-12-08 · Every moving photo's loops play at 60 fps: made at the clip's rate, then under
+  50 fps the frames between are made by macOS (`lib/motion/smooth.ts`, the cover helper's `frames`
+  step), still seamless. Older Macs (before 15.4) keep the clip's rate, with nothing said. Loops
+  made before are redone the first time they play on the Mac and by `check:photos --fix`;
+  `motion.fps` records the rate. Replaces the 2026-12-01 output-rate wording.
+- 2026-12-08 · A still cover breathes: photo and subject layer scale 1 → 1.04 over 20 s and back
+  (`--ease-io`, alternate: `--ease` mirrored rushes through rest), about the subject's centre from
+  its mask (the photo's centre with none). One CSS animation, origin in `--breathe-at` on `.cover`.
+  Off under Reduce Motion and for moving covers; held off screen or with the page hidden.
+- 2026-12-08 · Moving photos: Slow (#215), a switch after the loop length: half speed, frames made
+  at 120 fps by macOS and played at 60. The length shown and the 8 s limit count the slowed length
+  (so at most 4 s of clip). Offered only where this Mac can make the frames (the clip upload's
+  `frames`). The recipe keeps `slow`; made where macOS can't, it plays at half its own rate until
+  it's redone at 60.
+- 2026-12-08 · #212: on a moving cover, while its subject covers ≥ 90% of the title's text box,
+  the title turns into the photo count (the kicker's first part) and back on the next pass.
+  Measured as it plays (every 4th frame, the mask drawn 96 px wide), not when the cover is made.
+  The words go over the title on one line, shrunk only if they must fit; the h1 never changes
+  size and its name stays the title. Covers that never hide the title change nothing.
+- 2026-12-08 · Scout (#222): a placed photo's card names the light on its subject with
+  `lighting.ts`'s bands, relative to the camera-to-subject bearing (heading + mask centroid through
+  the lens's field of view, 50° with no lens): behind ≤ 45°, in their face ≥ 135°, rim counts as
+  behind. Headings live in `photos.locations.json` (private); the camera's GPSImgDirection wins.
+  Plan again with a bearing matches the words at the photo's altitude on the same side of noon.
+- 2026-12-09 · Zine text over a photo (#217) goes, when a photo is placed or a page set to Fill, to
+  whichever of its nine positions is clear of the subject (within 0.2% of the least, or ≤ 2%), and
+  among those the most readable (least of the box under 3:1 with the text's own colour, read at
+  64 px). Never harder to read than the default unless the default covers > 5% of the subject.
+  Saved as align/valign with `auto: true`; placing by hand wins; loading moves nothing. Where no
+  spot is clear and readable, a plate or a light ink is Luca's call. The Book has no text on photos.
+- 2026-12-09 · Chapter openers (#220): one figure each, its photo's subject cut out
+  (`<id>-figure.avif`, `photo.figure`, published), standing on the opener's foot in front of the name;
+  index, count and band stay on top. No letter's ink more than 20% behind it (counted on the letter
+  in its own font), at most half the name, first 40% of the first line clear; it shrinks to 55% of
+  the opener height, then stands beside the name. Luca's pick ("Opener figure" in the viewer's
+  Chapter menu) wins, else the chapter's first still with a single clear subject (worth cutting,
+  one piece ≥ 80%, not cut by a side or the top, ≥ 480 px tall, ≤ 1.25 × as wide as tall), found in
+  the background on the Mac, kept in `.archive/opener-figures.json`. Edges shrunk 2 px, fringe
+  recoloured. No figure: the plain opener.
+- 2026-12-09 · Plays as you scroll (#214): a switch in the Cover picker's foot, for a moving cover
+  only, off by default, hidden under Reduce Motion. Kept with the cover choice (`cover.json`
+  `scroll`, an album's `coverScroll`), so it holds everywhere, published site included, and stays on
+  when the home photo changes. On: the cover stands still and the first screen of scrolling seeks it
+  first frame to last, back on the way up. Its file is re-encoded once with a keyframe every 4
+  frames (`motion.cover.gop: 4`, Vision not rerun), kept when the switch goes off. Amends "it plays
+  on its own" for covers with the switch on.
+- 2026-12-09 · Cover depth (#213): the subject layer moves against the title, on the Mac up to
+  8 px further than the page as the cover scrolls away, on a phone with tilt once "Move with tilt"
+  is on (Cover picker foot, off by default, kept on the device; iPhone asks when it's turned on;
+  touch screens only). A still lays 6 copies of its layer under it at k/7 of the shift so the
+  photo's own subject never shows twice (scaling to cover failed on a raised arm); copies exist
+  only while moved. A moving cover moves 4 px, no copies. `translate` only. Reduce Motion: none.
+- 2026-12-09 · The Book's spreads (#219): when a spread comes into view (or the arrow keys cross
+  into it), a plate on white paper whose subject reaches its visible edge (alpha > 0.5 on ≥ 2% of
+  the edge) shows its subject 3% larger, grown from the opposite edge (corner, if it reaches two),
+  so the reached edge steps out by 3% of the plate (~4 px in the Spreads grid at 1440), fading
+  back over 400 ms. Once per spread per showing. Never full-bleed, Reduce Motion or print.
+- 2026-12-09 · Zine cut-outs (#218): "Add as cut-out" on a page's panel (shown when the serving
+  Mac has the cover helper) lifts a photo's subject with the still mask at print size (up to
+  300 dpi across a joined spread, lift capped at 4096 px), edges pulled in and unmixed from the background. A subject over 1% of the picture is
+  enough. A cut-out lies over its page or joined spread, kept relative to its box (centre as
+  fractions, width 5–150% of the box, turn ±180°); drag to move, handles to size and turn, Size,
+  Turn and Remove on the panel. Each make gets a new key; its PNG goes on the save that drops its
+  last piece. Outline and handles never print.
+- 2026-12-08 · A still cover's subject layer is a plain element masked by `<id>-cover-mask.png`
+  (CSS `mask-image`, its own copy of the scrim), not WebGL: nothing moves, and it works in Safari.
 - 2026-12-08 · A moving cover plays at 60 fps: its own video (`<id>-cover.mp4`, `motion.cover`),
   the frames between made by macOS on the Mac the first time it's a cover; under 50 fps only.
   Every moving cover gets one, subject or not.

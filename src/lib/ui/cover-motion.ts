@@ -9,8 +9,23 @@
 // title, which darkens it by the same scrim. Both are drawn from the same frame,
 // so the subject never slips off itself. Without a cover video (not made yet, or the published site
 // before it was): the plain loop, title in front. Reduce Motion: the still.
+// While the subject hides the title, the title can turn into other words (title-swap.ts).
+// Plays as you scroll: the cover video stands still, and the first screen of scrolling
+// seeks it through (cover-scroll.ts); each frame is drawn as it lands, the same way.
+
+// The subject's canvas moves a little with the scroll or the tilt (cover-depth.ts), by
+// CSS alone: what's drawn into it doesn't change.
+// A subject that stands still isn't drawn in front at all (`title` other than front,
+// lib/cover-title.ts): its outline only flickers there; the title reveals itself
+// instead (title-reveal.ts, played by cover-photo.ts).
+
+import { moveDepth, MOVING_SHIFT, unshift } from './cover-depth';
+import { scrollScrub } from './cover-scroll';
+import { titleSwap, type Box } from './title-swap';
 
 const DPR_CAP = 2;
+/** The title's cover by the subject is measured on every this-many-th frame drawn. */
+const SWAP_EVERY = 4;
 
 type Loop = { width: number; mp4: string };
 const loopsOf = (frame: HTMLElement): Loop[] =>
@@ -168,10 +183,12 @@ function watch(box: HTMLElement, play: () => void, pause: () => void, end: () =>
 }
 
 /**
- * Play this frame's loop on the cover. The returned function takes it all down
- * again. Nothing (a no-op) under Reduce Motion or with no loop.
+ * Play this frame's loop on the cover; with `scroll`, as the page scrolls. `title`:
+ * front draws the subject in front of the title; anything else, the picture alone. The
+ * returned function takes it all down again. Nothing (a no-op) under Reduce Motion or
+ * with no loop.
  */
-export function playCover(frame: HTMLElement): () => void {
+export function playCover(frame: HTMLElement, scroll = false, title: 'front' | 'reveal' | 'plain' = 'front'): () => void {
   const box = document.getElementById('cover-photo');
   const cover = box?.parentElement;
   if (!box || !cover || matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {};
@@ -179,7 +196,7 @@ export function playCover(frame: HTMLElement): () => void {
   if (!src) return playLoop(frame, box);
 
   const stacked = frame.dataset.coverSubject !== undefined;
-  const front = stacked ? frontLayer() : null;
+  const front = stacked && title === 'front' ? frontLayer() : null;
   const backCanvas = document.createElement('canvas');
   const back = backCanvas.getContext('2d', { alpha: false });
   if (!back) return playLoop(frame, box);
@@ -195,12 +212,19 @@ export function playCover(frame: HTMLElement): () => void {
     cover.classList.add('has-depth');
   }
 
-  // One copy, in the page (unseen) so it decodes, looping on its own.
-  const v = video(src, true);
+  // One copy, in the page (unseen) so it decodes, looping on its own; or sought to the scroll.
+  const v = video(src, !scroll);
+  const scrub = scroll ? scrollScrub(v, Number(frame.dataset.coverFps) || 0, () => draw()) : null;
   v.className = 'cover-src';
   box.append(v);
   let shown = false;
   const dpr = Math.min(devicePixelRatio || 1, DPR_CAP);
+  const swap = front ? titleSwap(cover) : null;
+  const depth = front ? moveDepth(front.canvas, cover, MOVING_SHIFT) : null;
+  // The title's box where the subject under it was drawn, before it moved.
+  const unmoved = (b: Box) => (depth ? unshift(b, depth.now()) : b);
+  let swapFrom = Infinity; // once the subject has faded in
+  let drawn = 0;
 
   function draw() {
     const w = v.videoWidth;
@@ -219,9 +243,18 @@ export function playCover(frame: HTMLElement): () => void {
     if (!shown) {
       shown = true;
       for (const l of layers) l.classList.add('on');
+      swapFrom = performance.now() + (parseFloat(getComputedStyle(front?.canvas ?? backCanvas).transitionDuration) || 0) * 1000;
+    }
+    // Scrolled: also the frame it comes to rest on.
+    if (swap && (++drawn % SWAP_EVERY === 0 || scrub?.resting) && performance.now() >= swapFrom) {
+      const bw = cover!.clientWidth;
+      const bh = cover!.clientHeight;
+      const share = swap.check(v, w, h, coverRect(w, h, bw, bh), bw, bh, unmoved);
+      if (share !== null) front!.canvas.dataset.share = share.toFixed(3);
     }
   }
   // Each new frame as it's shown; without frame callbacks, once a display frame.
+  // Scrolled: each frame as a seek lands (the scrub calls draw).
   let frameCb = 0;
   let raf = 0;
   const hasCallback = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
@@ -230,7 +263,7 @@ export function playCover(frame: HTMLElement): () => void {
     if (hasCallback) frameCb = v.requestVideoFrameCallback(tick);
     else raf = requestAnimationFrame(tick);
   };
-  tick();
+  if (!scrub) tick();
   const resized = new ResizeObserver(() => { if (v.paused) draw(); });
   resized.observe(box);
 
@@ -242,7 +275,10 @@ export function playCover(frame: HTMLElement): () => void {
     fallback = playLoop(frame, box);
   }, { once: true });
 
-  const stop = watch(box, () => void v.play().catch(() => {}), () => v.pause(), () => {
+  const play = scrub ? () => scrub.start() : () => void v.play().catch(() => {});
+  const pause = scrub ? () => scrub.stop() : () => v.pause();
+  const stop = watch(box, play, pause, () => {
+    scrub?.stop();
     if (frameCb) v.cancelVideoFrameCallback(frameCb);
     cancelAnimationFrame(raf);
     resized.disconnect();
@@ -252,6 +288,8 @@ export function playCover(frame: HTMLElement): () => void {
     v.remove();
     for (const l of layers) l.remove();
     cover.classList.remove('has-depth');
+    depth?.stop();
+    swap?.stop();
   });
   return () => {
     stop();

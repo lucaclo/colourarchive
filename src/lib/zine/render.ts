@@ -6,14 +6,18 @@
  * Sizes are in units of one-hundredth of a page's width, so a page reads the
  * same at 120px on screen as at 870px in print.
  */
-import { panelRect, isFlipped, spreadsFor, canMerge, sheetOf, panelOf, SHEET_PANELS, COVER_PANEL, BACK_PANEL, PAPER, NO_EDGES, panelInsets, type Edges, type Spread } from './imposition';
-import { fontOf, inkOf, toneOf, type ZineDoc, type PageDoc, type CoverDoc, type MergeDoc, type PhotoRef, type TextStyle, type FrameStyle, type Tone } from './doc';
+import { panelRect, isFlipped, spreadsFor, canMerge, sheetOf, panelOf, SHEET_PANELS, COVER_PANEL, BACK_PANEL, PAPER, NO_EDGES, panelInsets, type Edges, type Spread, type SpreadId } from './imposition';
+import { fontOf, inkOf, toneOf, type ZineDoc, type PageDoc, type CoverDoc, type MergeDoc, type PhotoRef, type CutoutRef, type TextStyle, type FrameStyle, type Tone } from './doc';
+import type { Block, Rect } from './caption-spot';
+import { placed } from './pieces';
 
 type Ctx = CanvasRenderingContext2D;
 
 export interface RenderOpts {
   /** A loaded image for this photo, or null while it is still loading. */
   image: (ref: PhotoRef) => CanvasImageSource | null;
+  /** A loaded PNG for this cut-out (#218), or null while it loads. None given, none drawn. */
+  cutout?: (c: CutoutRef) => CanvasImageSource | null;
   /** Editor hints (empty-page prompts, a ghost title). Never printed. */
   hints: boolean;
   /** On-screen preview: an untitled cover says "Untitled", faintly, rather
@@ -80,6 +84,29 @@ function containRect(ref: PhotoRef, x: number, y: number, w: number, h: number) 
   const dw = ref.w * scale;
   const dh = ref.h * scale;
   return { x: x + (w - dw) / 2, y: y + (h - dh) / 2, w: dw, h: dh };
+}
+
+/**
+ * A page's cut-outs (#218), above its photo and under its text, each turned
+ * about its centre. Kept to the page, as the printed sheet cuts it.
+ */
+function drawCutouts(ctx: Ctx, list: readonly CutoutRef[], x: number, y: number, w: number, h: number, o: RenderOpts) {
+  if (!list.length || !o.cutout) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  for (const c of list) {
+    const img = o.cutout(c);
+    if (!img) continue;
+    const p = placed(c, { x, y, w, h });
+    ctx.save();
+    ctx.translate(p.cx, p.cy);
+    ctx.rotate(p.rad);
+    ctx.drawImage(img, -p.w / 2, -p.h / 2, p.w, p.h);
+    ctx.restore();
+  }
+  ctx.restore();
 }
 
 // ── Text ───────────────────────────────────────────────────────────────────
@@ -219,6 +246,7 @@ function drawInner(ctx: Ctx, doc: ZineDoc, page: PageDoc, x: number, y: number, 
   if (page.photo && page.fit === 'fill') {
     if (img) drawCover(ctx, img, page.photo, box.x, box.y, box.w, box.h);
     keyline(ctx, page, box.x, box.y, box.w, box.h, u);
+    drawCutouts(ctx, page.cutouts, x, y, w, h, o);
     const m = u * 8;
     const caption = page.caption.trim() ? captionLines(ctx, doc, page.caption, page, u, box.w - m * 2) : [];
     drawBlock(ctx, caption, page, box.x + m, box.y + m, box.w - m * 2, box.h - m * 2, { photo: true }, { x: box.x, w: box.w });
@@ -240,9 +268,10 @@ function drawInner(ctx: Ctx, doc: ZineDoc, page: PageDoc, x: number, y: number, 
     const r = containRect(page.photo, area.x, area.y, area.w, area.h);
     if (img) ctx.drawImage(img, r.x, r.y, r.w, r.h);
     keyline(ctx, page, r.x, r.y, r.w, r.h, u);
-  } else if (o.hints) {
+  } else if (o.hints && !page.cutouts.length) {
     emptyHint(ctx, x, y, w, h, u, 'Drop a photo');
   }
+  drawCutouts(ctx, page.cutouts, x, y, w, h, o);
   if (caption.length) {
     const ty = y + Math.max(ins.t, safe);
     const th = h - Math.max(ins.t, safe) - Math.max(ins.b, safe);
@@ -251,26 +280,9 @@ function drawInner(ctx: Ctx, doc: ZineDoc, page: PageDoc, x: number, y: number, 
   }
 }
 
-/** The cover or back cover: a full-bleed photo, a wash, and the masthead. */
-function drawCoverPage(ctx: Ctx, doc: ZineDoc, page: PageDoc, text: CoverDoc, front: boolean, x: number, y: number, w: number, h: number, o: RenderOpts) {
-  const u = w / 100;
-  const img = page.photo && o.image(page.photo);
-  const light = inkOf(text.ink).light;
-  const framed = page.border !== 'none';
-  // With no border and no photo, a light title gets a dark page to sit on.
-  ctx.fillStyle = !framed && !page.photo && light ? NIGHT : toneOf(page.tone).hex;
-  ctx.fillRect(x, y, w, h);
-  const box = photoBox(page, x, y, w, h, u);
-  if (page.photo && img) {
-    // The photo is printed as it is: the title's colour never tints it.
-    drawCover(ctx, img, page.photo, box.x, box.y, box.w, box.h);
-  }
-  if (page.photo) keyline(ctx, page, box.x, box.y, box.w, box.h, u);
+/** A cover's masthead as lines: the title, shrunk to fit four lines, then the subtitle and author. */
+function coverLines(ctx: Ctx, doc: ZineDoc, text: CoverDoc, title: string, u: number, maxW: number): Line[] {
   const f = fontOf(doc.font);
-  const ghost = front && (o.hints || o.untitled) && !text.title.trim();
-  const title = (ghost ? (o.hints ? 'Name your zine' : 'Untitled') : text.title).trim();
-  const m = u * 9;
-  const maxW = w - m * 2;
   const lines: Line[] = [];
   if (title) {
     const shown = f.upper || text.case === 'upper' ? title.toUpperCase() : title;
@@ -294,6 +306,30 @@ function drawCoverPage(ctx: Ctx, doc: ZineDoc, page: PageDoc, text: CoverDoc, fr
   };
   small(text.subtitle, 0.3);
   small(text.author, 0.26);
+  return lines;
+}
+
+/** The cover or back cover: a full-bleed photo, a wash, and the masthead. */
+function drawCoverPage(ctx: Ctx, doc: ZineDoc, page: PageDoc, text: CoverDoc, front: boolean, x: number, y: number, w: number, h: number, o: RenderOpts) {
+  const u = w / 100;
+  const img = page.photo && o.image(page.photo);
+  const light = inkOf(text.ink).light;
+  const framed = page.border !== 'none';
+  // With no border and no photo, a light title gets a dark page to sit on.
+  ctx.fillStyle = !framed && !page.photo && light ? NIGHT : toneOf(page.tone).hex;
+  ctx.fillRect(x, y, w, h);
+  const box = photoBox(page, x, y, w, h, u);
+  if (page.photo && img) {
+    // The photo is printed as it is: the title's colour never tints it.
+    drawCover(ctx, img, page.photo, box.x, box.y, box.w, box.h);
+  }
+  if (page.photo) keyline(ctx, page, box.x, box.y, box.w, box.h, u);
+  drawCutouts(ctx, page.cutouts, x, y, w, h, o);
+  const ghost = front && (o.hints || o.untitled) && !text.title.trim();
+  const title = (ghost ? (o.hints ? 'Name your zine' : 'Untitled') : text.title).trim();
+  const m = u * 9;
+  const maxW = w - m * 2;
+  const lines = coverLines(ctx, doc, text, title, u, maxW);
   if (!lines.length) return;
   ctx.save();
   if (ghost) ctx.globalAlpha = 0.55;
@@ -326,13 +362,80 @@ export function drawSpread(ctx: Ctx, doc: ZineDoc, spread: Spread, x: number, y:
   if (merged.photo) {
     if (img) drawCover(ctx, img, merged.photo, box.x, box.y, box.w, box.h);
     keyline(ctx, merged, box.x, box.y, box.w, box.h, u);
-  } else if (o.hints) emptyHint(ctx, x, y, w, h, u, 'Drop one photo for both pages');
+  } else if (o.hints && !merged.cutouts.length) emptyHint(ctx, x, y, w, h, u, 'Drop one photo for both pages');
+  drawCutouts(ctx, merged.cutouts, x, y, w, h, o);
   if (merged.caption.trim()) {
     const m = u * 8;
     const lines = captionLines(ctx, doc, merged.caption, merged, u, box.w - m * 2);
     const ground: Ground = merged.photo ? { photo: true } : { photo: false, tone: merged.tone };
     drawBlock(ctx, lines, merged, box.x + m, box.y + m, box.w - m * 2, box.h - m * 2, ground, { x: box.x, w: box.w });
   }
+}
+
+/** Text that sits on its photo, laid out but not drawn (#217). Units are the page's px. */
+export interface TextOnPhoto {
+  /** Where the photo's whole frame is drawn: it runs past `clip` when it fills. */
+  frame: Rect;
+  /** The part of the photo that shows. */
+  clip: Rect;
+  /** The box the text is aligned in. */
+  area: Rect;
+  block: Block;
+  /** The text's colour as drawn on the photo, or null when a plate behind it makes it readable anywhere. */
+  ink: string | null;
+}
+
+/** Where a filling photo's whole frame is drawn in its box, panned (as drawCover does). */
+function coverFrame(ref: PhotoRef, box: Rect): Rect {
+  const g = coverGeometry(ref.w, ref.h, box.w, box.h);
+  return { x: box.x - g.overflowX / 2 - (ref.panX * g.overflowX) / 2, y: box.y - g.overflowY / 2 - (ref.panY * g.overflowY) / 2, w: g.w, h: g.h };
+}
+
+/** The colour text is drawn in over a photo, or null when it has a plate behind it. */
+const inkOnPhoto = (style: TextStyle): string | null => (style.plate === 'none' ? inkHex(style, { photo: true }) : null);
+
+/** The lines' size, and the plate's padding and band, as drawBlock draws them. */
+function blockOf(ctx: Ctx, lines: Line[], style: TextStyle, band: { x: number; w: number }): Block {
+  const textH = lines.reduce((s, l) => s + l.px * 1.12 + l.gapAfter, 0) - (lines.at(-1)?.gapAfter ?? 0);
+  const textW = Math.max(...lines.map((l) => { ctx.font = l.font; setTrack(ctx, l.track ?? 0); return ctx.measureText(l.text).width; }));
+  setTrack(ctx, 0);
+  const pad = style.plate === 'none' ? 0 : lines[0].px * 0.55;
+  return { textW, textH, pad, band: style.plate === 'band' ? band : null };
+}
+
+/**
+ * A caption or title over a photo that fills its box, for choosing where it
+ * goes: a filling inside page, a joined spread (`w` is both pages), or a
+ * cover. Null when there's no photo, no text, or the text sits on paper (a
+ * fitted page's caption goes on the mount above or below the picture).
+ */
+export function textOnPhoto(ctx: Ctx, doc: ZineDoc, place: { panel: number } | { merged: SpreadId }, w: number, h: number): TextOnPhoto | null {
+  if ('merged' in place) {
+    const m = doc.merged[place.merged];
+    if (!m.photo || !m.caption.trim()) return null;
+    const u = w / 200;
+    const clip = photoBox(m, 0, 0, w, h, u);
+    const mm = u * 8;
+    const lines = captionLines(ctx, doc, m.caption, m, u, clip.w - mm * 2);
+    if (!lines.length) return null;
+    return { frame: coverFrame(m.photo, clip), clip, area: { x: clip.x + mm, y: clip.y + mm, w: clip.w - mm * 2, h: clip.h - mm * 2 }, block: blockOf(ctx, lines, m, { x: clip.x, w: clip.w }), ink: inkOnPhoto(m) };
+  }
+  const page = doc.pages[place.panel];
+  if (!page.photo) return null;
+  const u = w / 100;
+  const clip = photoBox(page, 0, 0, w, h, u);
+  if (place.panel === COVER_PANEL || place.panel === BACK_PANEL) {
+    const text = place.panel === COVER_PANEL ? doc.cover : doc.back;
+    const m = u * 9;
+    const lines = coverLines(ctx, doc, text, text.title.trim(), u, w - m * 2);
+    if (!lines.length) return null;
+    return { frame: coverFrame(page.photo, clip), clip, area: { x: m, y: m, w: w - m * 2, h: h - m * 2 }, block: blockOf(ctx, lines, text, { x: 0, w }), ink: inkOnPhoto(text) };
+  }
+  if (page.fit !== 'fill' || !page.caption.trim()) return null;
+  const m = u * 8;
+  const lines = captionLines(ctx, doc, page.caption, page, u, clip.w - m * 2);
+  if (!lines.length) return null;
+  return { frame: coverFrame(page.photo, clip), clip, area: { x: clip.x + m, y: clip.y + m, w: clip.w - m * 2, h: clip.h - m * 2 }, block: blockOf(ctx, lines, page, { x: clip.x, w: clip.w }), ink: inkOnPhoto(page) };
 }
 
 /** The fold line down the middle of an open spread, for the editor only. */

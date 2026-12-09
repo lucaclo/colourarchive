@@ -97,6 +97,7 @@ test('a re-make that succeeds replaces both loops, only when committed', async (
   assert.deepEqual(pending.motion, {
     loops: [{ width: 960, mp4: `/img/${ID}-loop-960.mp4` }, { width: 1920, mp4: `/img/${ID}-loop-1920.mp4` }],
     duration: 2.4,
+    fps: 30, // not a video, so kept at the clip's rate
   });
   assert.equal(await fs.readFile(loopFile(960), 'utf8'), 'old 960', 'nothing in place before the commit');
   await pending.commit();
@@ -129,6 +130,39 @@ test('keeping clones the clip, mask and recipe into .motion/<id> and leaves stag
   assert.equal(await fs.readFile(path.join(keptDir(ID)!, 'clip.mov'), 'utf8'), 'the clip');
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(keptDir(ID)!, 'recipe.json'), 'utf8')).recipe, { start: 0, end: 3, still: 1 });
   assert.equal(await fs.readFile(path.join(dir, 'clip.mov'), 'utf8'), 'the clip', 'staging keeps its clip');
+});
+
+test('a slow recipe is kept slow, and reads back as the same plan (a restore makes it slow again)', async () => {
+  const slowPlan = normaliseRecipe({ start: 0, end: 2, still: 1, slow: true }, 6)!;
+  const kept = await keepFiles(TOKEN, ID, slowPlan, staged);
+  await kept.done();
+  const saved = JSON.parse(await fs.readFile(path.join(keptDir(ID)!, 'recipe.json'), 'utf8'));
+  assert.deepEqual(saved.recipe, { start: 0, end: 2, still: 1, slow: true });
+  assert.deepEqual(normaliseRecipe(saved.recipe, saved.duration), slowPlan);
+  // Back as it was for the tests after.
+  await (await keepFiles(TOKEN, ID, plan, staged)).done();
+});
+
+test('slow loops: asked slow, their pass twice as long; refused when they can’t be slowed', async () => {
+  const slowJob = { ...job, plan: normaliseRecipe({ start: 0, end: 3, still: 1, slow: true }, 6)! };
+  const asked: boolean[] = [];
+  const pending = await renderLoops(slowJob, fakeRender(), async (_files, slow) => {
+    asked.push(slow);
+    return 60;
+  });
+  assert.deepEqual(asked, [true]);
+  assert.equal(pending.motion.duration, 4.8, 'the slowed length');
+  assert.equal(pending.motion.fps, 60);
+  await pending.discard();
+  const plain = await renderLoops(job, fakeRender(), async (_files, slow) => {
+    asked.push(slow);
+    return null;
+  });
+  assert.equal(plain.motion.duration, 2.4);
+  await plain.discard();
+  assert.deepEqual(asked, [true, false]);
+  await assert.rejects(renderLoops(slowJob, fakeRender(), async () => null), /couldn’t slow/);
+  assert.deepEqual(await imgFiles(), [`${ID}-loop-1920.mp4`, `${ID}-loop-960.mp4`], 'no temporary file left');
 });
 
 test('undo puts back the kept folder a re-make replaced; done lets the old one go', async () => {

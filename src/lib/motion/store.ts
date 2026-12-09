@@ -10,8 +10,9 @@ import { readStore, setMotion } from '../manifest';
 import type { Motion } from '../types';
 import { expectedLoopTags, loopName } from './loops';
 import { probeClip, type Probe } from './probe';
-import { isToken, normaliseRecipe, MIN_LOOP, type LoopPlan, type Recipe } from './recipe';
-import { makeProxy, renderLoop, PROXY_SECONDS } from './render';
+import { isToken, normaliseRecipe, MIN_LOOP, SLOW, type LoopPlan, type Recipe } from './recipe';
+import { makeProxy, outputFps, renderLoop, PROXY_SECONDS } from './render';
+import { smoothInPlace } from './smooth';
 
 // Where a moving photo's clip lives. A clip arrives into staging, named by
 // the first 16 hex characters of its sha256, and waits there while the page
@@ -265,11 +266,16 @@ export interface PendingLoops {
 
 /**
  * Render every loop a still of this width gets, into IMG_DIR under temporary
- * names. Only when all of them are made can they be committed over the final
- * names, so a re-make that fails half way leaves the photo's old loops as
+ * names, then at 60 fps where macOS can (./smooth.ts), at half speed when the
+ * plan is slow. Only when all of them are made can they be committed over the
+ * final names, so a re-make that fails half way leaves the photo's old loops as
  * they were. On a failure here, only this call's temporary files are deleted.
  */
-export async function renderLoops(job: LoopsJob, render: typeof renderLoop = renderLoop): Promise<PendingLoops> {
+export async function renderLoops(
+  job: LoopsJob,
+  render: typeof renderLoop = renderLoop,
+  smooth: (files: string[], slow: boolean) => Promise<number | null> = smoothInPlace,
+): Promise<PendingLoops> {
   await fs.mkdir(IMG_DIR, { recursive: true });
   const temps: { part: string; file: string }[] = [];
   const discard = () => Promise.all(temps.map((t) => fs.rm(t.part, { force: true }).catch(() => {}))).then(() => {});
@@ -278,8 +284,8 @@ export async function renderLoops(job: LoopsJob, render: typeof renderLoop = ren
     let duration = 0;
     for (const tag of expectedLoopTags(job.stillWidth)) {
       const name = loopName(job.id, tag);
-      // A dotfile: never served, never audited.
-      const part = path.join(IMG_DIR, `.${name}.${randomUUID().slice(0, 8)}.part`);
+      // A dotfile: never served, never audited. Ending in .mp4 for AVFoundation (./smooth.ts).
+      const part = path.join(IMG_DIR, `.${name}.${randomUUID().slice(0, 8)}.part.mp4`);
       temps.push({ part, file: path.join(IMG_DIR, name) });
       const made = await render(
         { clip: job.clip, plan: job.plan, maskPng: job.maskPng, width: tag === 'full' ? job.stillWidth : tag, out: part },
@@ -288,7 +294,13 @@ export async function renderLoops(job: LoopsJob, render: typeof renderLoop = ren
       loops.push({ width: made.width, mp4: imgUrl(name) });
       duration = made.duration;
     }
-    const motion = { loops: loops.sort((a, b) => a.width - b.width), duration };
+    const slow = job.plan.slow === true;
+    const smoothed = await smooth(temps.map((t) => t.part), slow);
+    if (slow && smoothed === null) throw new Error('couldn’t slow the loops');
+    // Kept at the clip's rate when they can't be made smooth.
+    const fps = smoothed ?? outputFps(job.probe.fps);
+    if (slow) duration = Math.round(duration * SLOW * 1000) / 1000;
+    const motion = { loops: loops.sort((a, b) => a.width - b.width), duration, fps };
     const commit = async () => {
       for (const t of temps) await fs.rename(t.part, t.file);
     };
@@ -302,7 +314,7 @@ export async function renderLoops(job: LoopsJob, render: typeof renderLoop = ren
 const recipeOf = (plan: LoopPlan, staged: StagedClip): KeptRecipe => {
   const { duration, width, height, fps, hdr, capturedAt, make, model } = staged.probe;
   return {
-    recipe: { start: plan.start, end: plan.end, still: plan.still },
+    recipe: { start: plan.start, end: plan.end, still: plan.still, ...(plan.slow ? { slow: true } : {}) },
     duration: staged.duration,
     name: staged.name,
     clip: staged.clip,

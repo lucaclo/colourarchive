@@ -4,16 +4,20 @@
 - Round 17 (the photo viewer) and Cover-in-menu merged to `main` on 6 Dec, on Luca's word,
   after #204 (albums open in place, Mac app v0.2.25). A release comes only from a merge to
   `main`; work left uncommitted in a worktree never reaches the app.
+- #224 (60 fps covers, tray album stays, Plan again within 10 km) merged 9 Dec on Luca's
+  word; it releases the next Mac app.
 - CI `smoke` fails in the same 15 Scout tests on `main` as on #163 (not required,
   network-dependent); worth a look.
 
 ## Next
-- Branch `cover-smooth-albums` (uncommitted): moving covers at 60 fps, the tray's New album
-  stays on the Archive, Plan again only within 10 km of another photo. Commit and PR on Luca's
-  word. Round 19 filed: #209–#222, tracking #223, plan in `replica/round-19/plan.md`.
-  Step 1 (#209, #210, #211) can go to three builders once that PR merges. Open: #220, #221 need a yes.
-- Moving covers merged as #208 (8 Dec). Not tried: Safari, iPhone/iPad,
-  the Mac app (the Swift helper compiled from the server there).
+- Title reveal for still moving covers: merged with Round 19 (#225) on Luca's word, 9 Dec. Try on
+  the iPhone and in Safari (mask-image on the slide window, WAAPI filter on Focus).
+- Round 19 (#209–#220 and #222) is PR #225 from `round-19` (`.claude/worktrees/cover-depth`);
+  merge on Luca's word once `verify` is green. Open: #221 (Match already has subject/background masks; close it, or build the
+  narrower Vision-subject version that lands only if `match:bench` improves). Try on devices:
+  #213 tilt direction on the iPhone, #214 in Safari, moving covers in Safari, on the iPhone and in
+  the Mac app (#208 was never tried there), the 60 fps loops on the Mac display. Luca's call: the Girard plate has no clear caption spot
+  (#217): plate, or light ink.
 - Round 18 (`replica/round-18/`, branch `round-18`, uncommitted): read `after.md`, then commit
   and open a PR on Luca's word. Try on a real iPhone and iPad: Review's swipe down (U2), the
   printer test sheet on the home printer (B2), the bands in Insights (A4). Open calls: keep
@@ -68,6 +72,19 @@
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
 
+- 2026-12-09 · round-19 → main (#225) · Still subjects reveal the title: Kyoto's flickering mask
+  fixed by measuring motion under it (`motion/stillness.ts`, `measure-cover.ts`), three reveals
+  (`ui/title-reveal.ts`), Title/Reveal/Subject… in the Cover picker (`cover-title.ts`,
+  `ui/brush-subject.ts`, `POST /api/cover/brush`). Seen in headless Chrome on a throwaway with the
+  real Kyoto and tram clips. 2846 tests, check, lint, build green. Open: try on
+  the iPhone and in Safari (mask-image on the slide window, WAAPI filter on Focus).
+- 2026-12-09 · round-19 · Round 19, 13 of 14 issues: still and moving covers share one subject
+  mask (#209), smoother loops and slow motion (#210, #215), the maker fits the subject on a phone
+  (#211), title swap to the count (#212), cover depth with tilt in the Cover picker (#213), scroll
+  play (#214), breath on ease-in-out (#216), captions on readable areas (#217), zine cut-outs
+  (#218), Book subjects step out (#219), opener figures (#220), light on a placed photo's subject
+  (#222). Builders in worktrees, every Done-when rerun; 2827 unit tests, check, lint, build and all
+  13 round 19 e2e green on the combined branch. Open: #221, the push after #224.
 - 2026-12-08 · cover-smooth-albums · "less choppy, seamless, higher fps": the cover video is now
   the widest loop at 60 fps, the frames between made by macOS (VideoToolbox frame-rate conversion,
   7 s for a 7 s loop; ffmpeg's minterpolate took ~90 s), the last frame joined to the first. Every
