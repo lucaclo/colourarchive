@@ -138,6 +138,8 @@ export function auditPhotos(photos: Photo[], present: Iterable<string>): Audit {
     for (const extra of [photo.motion?.cover, photo.motion?.cutout]) if (extra) owned.add(fileOf(extra.mp4));
     // So is a still cover's subject (`<id>-cover-mask.png`), made again the same way.
     if (photo.coverMask) owned.add(fileOf(photo.coverMask.png));
+    // And its chapter opener figure (`<id>-figure.avif`), made again from that mask.
+    if (photo.figure) owned.add(fileOf(photo.figure.avif));
   }
 
   const orphans = [...files].filter((f) => !owned.has(f)).sort();

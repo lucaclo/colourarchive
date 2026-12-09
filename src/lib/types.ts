@@ -79,6 +79,9 @@ export interface Photo {
    *  the subject, drawn over the title. null: checked, nothing worth cutting, not asked
    *  again. Absent: not checked yet. A moving photo never has one (its cover video does it). */
   coverMask?: { png: string; width: number; height: number } | null;
+  /** Its subject cut out for a chapter opener (lib/opener-figures.ts): a transparent AVIF
+   *  trimmed to the subject, made from the photo and its cover mask. Absent: not made. */
+  figure?: { avif: string; width: number; height: number };
   // --- Similarity features (stored, stripped from the client manifest) ------
   embedding?: number[];  // 384-d DINOv2 visual fingerprint (subject + composition)
   colourGrid?: number[]; // 4x4 grid of OKLab [L,a,b] per cell — colour & tonal layout

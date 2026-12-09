@@ -638,6 +638,21 @@ code, kbd, samp { font-family: var(--font-data); }
 @keyframes chapterDrift { to { translate: 0 -9vh; } }
 @keyframes chapterTitleOut { to { opacity: 0; } }
 
+/* An opener's figure (#220, lib/ui/opener-figure.ts): one photo's subject, cut out,
+   standing on the opener's foot in front of the name, behind everything else (the
+   index, count and band stay on top, as round a cover's subject). Placed from the
+   name's lines by script; until then (or with none), at the right, short. Nothing
+   moves, so Reduce Motion is the same. */
+.chapter-gap.has-figure { overflow: hidden; }
+.chapter-gap > .chapter-figure {
+  position: absolute; z-index: 2; bottom: 0; right: var(--edge);
+  height: 70%; width: auto; max-width: none;
+  object-fit: contain; object-position: bottom center;
+  pointer-events: none; user-select: none;
+}
+.chapter-gap.has-figure > :not(.chapter-figure, .chapter-title) { z-index: 3; }
+.archive.overview .chapter-figure { display: none; }
+
 /* Wide screens: an editorial split. The name sits large at the foot of the
    colour field, flush left, with what it holds (count, palette) answering
    it on the right — the field becomes a page with a title on it, not a
@@ -2820,6 +2835,7 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
 .lba-menu { outline: none; }
 .lba-sep { height: 1px; margin: 0.3rem 0.55rem; background: color-mix(in oklab, #fff 14%, transparent); }
 .lba-sep[hidden], .lba-new[hidden], .lba-field[hidden] { display: none; }
+.lba-sep:has(+ .lbc-figure[hidden]), .lbc-figure[hidden] { display: none; }
 .lb-albums .lbc-sw { background-size: cover; background-position: center; }
 .lba-field { margin-top: 0.25rem; }
 .lbc-opt[aria-disabled='true'] { cursor: default; color: var(--secondary); }
