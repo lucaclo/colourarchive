@@ -310,7 +310,7 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   third of its box but half its ink. Measure ink (draw the character in the computed font).
 - sharp runs a pipeline in its own order, not call order: `removeAlpha()` or `resize()` after
   `joinChannel()` silently drops the joined alpha or doesn't resize. Split into separate `sharp()`
-  calls through `.raw()` buffers (`opener-figures.ts`).
+  calls through `.raw()` buffers (found making #220's opener figures, since removed).
 - A probe whose text contains `$$eval(` is blocked by the security hook; use `locator.evaluateAll`.
 - `requestVideoFrameCallback` doesn't fire for a seek that lands on the frame already shown (the
   first seek at load): a scroll-played cover draws on `seeked` instead.

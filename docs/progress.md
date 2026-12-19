@@ -72,6 +72,12 @@
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
 
+- 2026-12-19 · remove-opener-figures · Chapter openers have no figure (Luca: remove it): #220's
+  finding, cutting, placement, `/api/opener-figure`, the Chapter menu's "Opener figure", CSS and
+  tests gone; openers are plain again. `photo.figure` stays as a legacy field, owned so it's never
+  an orphan; `check:photos --fix` deletes `<id>-figure.avif`, the field and opener-figures.json
+  (`legacy-figures.test.ts`). 2827 tests, check, lint, build green; seen at 1440 on a throwaway.
+  Open: run `npm run check:photos -- --fix` on the real archive after the merge, on Luca's word.
 - 2026-12-09 · round-19 → main (#225) · Still subjects reveal the title: Kyoto's flickering mask
   fixed by measuring motion under it (`motion/stillness.ts`, `measure-cover.ts`), three reveals
   (`ui/title-reveal.ts`), Title/Reveal/Subject… in the Cover picker (`cover-title.ts`,

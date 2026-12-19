@@ -23,6 +23,9 @@
  *                               kept clip in Photos/.motion/<id>
  *   • loops under 50 fps      → make them again at 60 where macOS can
  *                               (src/lib/motion/smooth.ts); not a fault
+ *   • opener figures (#220)   → the feature is gone: each `<id>-figure.avif`, the
+ *                               `figure` field naming it and opener-figures.json
+ *                               are deleted; not a fault
  *   • an orphan file          → left alone unless --prune, because deleting is the
  *                               one action here that cannot be undone by a rebuild
  *
@@ -49,10 +52,10 @@
 import './use-real-archive.ts';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { IMG_DIR, INSPIRATION_DIR, PHOTOS_DIR, imgUrl } from '../src/lib/paths.ts';
+import { IMG_DIR, INSPIRATION_DIR, OPENER_FIGURES_PATH, PHOTOS_DIR, imgUrl } from '../src/lib/paths.ts';
 import { auditPhotos, auditClean, describeAudit, expectedTags, fileOf, GENERATED } from '../src/lib/derivatives.ts';
 import type { Audit } from '../src/lib/derivatives.ts';
-import { readStore, replaceDerivatives } from '../src/lib/manifest.ts';
+import { dropFigures, readStore, replaceDerivatives } from '../src/lib/manifest.ts';
 import { readInspStore, replaceInspDerivatives } from '../src/lib/inspiration.ts';
 import { renderDerivatives } from '../src/lib/ingest.ts';
 import { reattachMotion } from '../src/lib/motion/store.ts';
@@ -127,6 +130,29 @@ async function dropStale(photo: Photo, owner: Owner, present: Set<string>): Prom
   return true;
 }
 
+/** A chapter opener figure's file (#220, removed): only that feature wrote these names. */
+const FIGURE_FILE = /^[0-9a-f]{16}-figure\.avif$/;
+
+/**
+ * What the removed opener figures (#220) left: photos with a `figure` field, their
+ * `<id>-figure.avif` files, and opener-figures.json. Nothing shows them now.
+ */
+async function leftFigures(photos: Photo[]): Promise<{ photos: number; files: string[]; picks: boolean }> {
+  const files = (await listImages()).filter((f) => FIGURE_FILE.test(f));
+  const picks = await fs.access(OPENER_FIGURES_PATH).then(() => true, () => false);
+  return { photos: photos.filter((p) => p.figure).length, files, picks };
+}
+
+/** Take them away: the fields first (under the store's check), then the files. */
+async function removeFigures(): Promise<void> {
+  const named = await dropFigures();
+  // Only names the feature wrote: a field naming any other file deletes nothing.
+  const files = new Set([...named, ...(await listImages())].filter((f) => FIGURE_FILE.test(f)));
+  for (const file of files) await fs.rm(path.join(IMG_DIR, file), { force: true });
+  await fs.rm(OPENER_FIGURES_PATH, { force: true });
+  console.log(`  ✓ opener figures removed — ${named.length} photo${named.length === 1 ? '' : 's'}, ${files.size} file${files.size === 1 ? '' : 's'}, ${path.basename(OPENER_FIGURES_PATH)}`);
+}
+
 /** The records asserting a file that is not there — the part that fails a run. */
 const broken = (report: Audit): number => report.missing.length + report.undeclared.length;
 
@@ -162,8 +188,14 @@ async function main() {
   // Loops made before they were smooth: nothing missing, so the exit code doesn't change.
   const slow = records.flatMap((o) => o.photos).filter((p) => needsSmoothing(p.motion));
   if (slow.length) console.log(`${slow.length} moving photo${slow.length === 1 ? '' : 's'} under 50 fps${FIX ? '' : ' (--fix)'}`);
+  // Opener figures left from #220: not a fault either.
+  const left = await leftFigures(records.find((o) => o.label === 'archive')?.photos ?? []);
+  const figures = left.photos > 0 || left.files.length > 0 || left.picks;
+  if (figures) {
+    console.log(`Opener figures left from #220: ${left.photos} photo${left.photos === 1 ? '' : 's'}, ${left.files.length} file${left.files.length === 1 ? '' : 's'}${left.picks ? `, ${path.basename(OPENER_FIGURES_PATH)}` : ''}${FIX ? '' : ' (--fix)'}`);
+  }
 
-  if (auditClean(report) && !PRUNE && !(FIX && slow.length)) return;
+  if (auditClean(report) && !PRUNE && !(FIX && (slow.length || figures))) return;
 
   if (!FIX && !PRUNE) {
     if (broken(report)) console.log('\nRun with --fix to put the files back in step with the manifest.');
@@ -230,6 +262,7 @@ async function main() {
         console.log(`  ✓ ${found.photo.filename} — dropped a declaration for a format no longer generated`);
       }
     }
+    if (figures) await removeFigures();
   }
 
   if (PRUNE) {

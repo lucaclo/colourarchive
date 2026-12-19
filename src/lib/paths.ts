@@ -112,8 +112,8 @@ export const FEEDBACK_DIR = kept('feedback');
 export const ALBUMS_PATH = kept('albums.json');
 // The photo picked for the home page's cover (lib/home-cover.ts). Git-ignored.
 export const COVER_PATH = kept('cover.json');
-// Each colour chapter's opener figure (lib/opener-figures.ts): the photo picked by hand,
-// and the one found when none is. Git-ignored like the cover.
+// Legacy: the chapter opener figures' picks (#220, removed). Nothing reads it now;
+// `check:photos --fix` deletes it. Git-ignored like the cover.
 export const OPENER_FIGURES_PATH = kept('opener-figures.json');
 export const NOTES_PATH = kept('src', 'data', 'notes.json');
 // Scout's curated list of named photographers to look for near a spot — see
