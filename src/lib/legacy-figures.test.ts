@@ -78,3 +78,16 @@ test('check:photos reports figures left from #220; --fix takes them away', async
   const again = await check();
   assert.doesNotMatch(again.out, /Opener figures/);
 });
+
+test('--fix deletes only figure files, whatever a figure field names', async () => {
+  await archiveWithFigures();
+  // A field naming another of the photo's files must not take that file with it.
+  const odd = { ...photo(), figure: { ...figure, avif: `/img/${ID}-full.avif` } };
+  await fs.writeFile(store, JSON.stringify([odd]));
+  const fixed = await check('--fix');
+  assert.equal(fixed.code, 0);
+  assert.ok(await fs.access(path.join(img, `${ID}-full.avif`)).then(() => true), 'the photo itself stays');
+  await assert.rejects(fs.access(path.join(img, `${ID}-figure.avif`)), 'the real figure file goes');
+  const [kept] = JSON.parse(await fs.readFile(store, 'utf8')) as Photo[];
+  assert.equal('figure' in kept, false);
+});

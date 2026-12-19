@@ -306,6 +306,8 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   `qlmanage -t -s 2400 -o <dir> file.pdf` (pdftoppm isn't installed).
 - `src/lib/motion/smooth.test.ts` has failed once with ffmpeg "Error opening output … No such file
   or directory" in its temp folder; a rerun passed. Worth a look if it recurs.
+- Covering a share of a letter's box isn't legibility: an italic letter's telling stroke can be a
+  third of its box but half its ink. Measure ink (draw the character in the computed font).
 - sharp runs a pipeline in its own order, not call order: `removeAlpha()` or `resize()` after
   `joinChannel()` silently drops the joined alpha or doesn't resize. Split into separate `sharp()`
   calls through `.raw()` buffers (found making #220's opener figures, since removed).

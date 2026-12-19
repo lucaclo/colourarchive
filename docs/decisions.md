@@ -20,8 +20,8 @@ from this session; if you do, say which line and why. Add new ones with the date
   time they're shown (no Vision rerun, no bulk pass).
 - 2026-12-08 · Round 19 (#223), Luca's yes: #220 a figure on each chapter opener (removed
   2026-12-19); #221 Match treats the subject and the rest apart, landing only if
-  `npm run match:bench` improves; #213's
-  tilt switch sits in the Cover picker (iPhone asks for motion the first time it's turned on).
+  `npm run match:bench` improves; #213's tilt switch sits in the Cover picker (iPhone asks for
+  motion the first time it's turned on).
 - 2026-12-08 · Moving photos: Subject and Rest (after Clear) fill the brush with the still frame's
   subject, or everything but it, found on the Mac (Vision, `POST /api/motion/subject`, from the proxy
   at the still time). No subject or no helper: the brush stays and the corner note says "No subject
@@ -56,15 +56,6 @@ from this session; if you do, say which line and why. Add new ones with the date
   64 px). Never harder to read than the default unless the default covers > 5% of the subject.
   Saved as align/valign with `auto: true`; placing by hand wins; loading moves nothing. Where no
   spot is clear and readable, a plate or a light ink is Luca's call. The Book has no text on photos.
-- 2026-12-09 · Replaced 2026-12-19 (openers have no figure). Chapter openers (#220): one
-  figure each, its photo's subject cut out (`<id>-figure.avif`, `photo.figure`, published), standing on the opener's foot in front of the name;
-  index, count and band stay on top. No letter's ink more than 20% behind it (counted on the letter
-  in its own font), at most half the name, first 40% of the first line clear; it shrinks to 55% of
-  the opener height, then stands beside the name. Luca's pick ("Opener figure" in the viewer's
-  Chapter menu) wins, else the chapter's first still with a single clear subject (worth cutting,
-  one piece ≥ 80%, not cut by a side or the top, ≥ 480 px tall, ≤ 1.25 × as wide as tall), found in
-  the background on the Mac, kept in `.archive/opener-figures.json`. Edges shrunk 2 px, fringe
-  recoloured. No figure: the plain opener.
 - 2026-12-09 · Plays as you scroll (#214): a switch in the Cover picker's foot, for a moving cover
   only, off by default, hidden under Reduce Motion. Kept with the cover choice (`cover.json`
   `scroll`, an album's `coverScroll`), so it holds everywhere, published site included, and stays on
