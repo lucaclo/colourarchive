@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fine details</title>
+<meta name="claude:search" content="A live specimen sheet of small interface details proposed for a dark photo-archive app. Each detail is shown working beside how it behaves today: a pointer ring that wraps the control under it, counts that roll, an undo bar with a fuse, a focus ring that glides, haptic ticks on a time scrubber. Dark, editorial, serif italic titles over warm near-black.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,500;1,9..144,600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #100f0e; --fg: #ece9e3; --muted: #8f8b85; --secondary: #a8a49d;
+  --surface-1: color-mix(in oklab, var(--fg) 4%, var(--bg));
+  --surface-2: color-mix(in oklab, var(--fg) 7%, var(--bg));
+  --surface-3: color-mix(in oklab, var(--fg) 11%, var(--bg));
+  --fill: color-mix(in oklab, var(--fg) 8%, transparent);
+  --fill-hover: color-mix(in oklab, var(--fg) 13%, transparent);
+  --fill-active: color-mix(in oklab, var(--fg) 18%, transparent);
+  --rule: color-mix(in oklab, var(--fg) 16%, transparent);
+  --leader: color-mix(in oklab, var(--fg) 24%, transparent);
+  --glass-bg: color-mix(in oklab, var(--bg) 82%, transparent);
+  --glass-bg-strong: color-mix(in oklab, var(--bg) 90%, transparent);
+  --glass-edge: color-mix(in oklab, var(--fg) 14%, transparent);
+  --glass-shadow: inset 0 1px 0 color-mix(in oklab, #fff 9%, transparent), 0 12px 32px -10px rgb(0 0 0 / .6), 0 2px 8px rgb(0 0 0 / .3);
+  --display: 'Fraunces', Georgia, serif;
+  --data: 'JetBrains Mono', ui-monospace, monospace;
+  --ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+  --spring-move: linear(0, .03, .103, .2, .308, .416, .519, .613, .695, .766, .825, .873, .911, .941, .964, .98, .992, 1.001, 1.006, 1.009, 1.011, 1.011, 1.011, 1.01, 1);
+  --spring-press: linear(0, .032, .112, .22, .342, .466, .584, .691, .784, .861, .923, .971, 1.006, 1.03, 1.044, 1.052, 1.054, 1.053, 1.048, 1.042, 1.036, 1.029, 1.023, 1.017, 1.012, 1.008, 1.004, 1.002, 1);
+  --amber: #c1863c;
+}
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-padding-top: 72px; -webkit-tap-highlight-color: transparent; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 var(--ui); -webkit-font-smoothing: antialiased; overflow-x: clip; }
+button { font: inherit; color: inherit; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+::selection { background: color-mix(in oklab, var(--amber) 45%, transparent); color: var(--fg); }
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 clamp(1.1rem, 4vw, 3rem); }
+
+/* ---------- head ---------- */
+header.hero { position: relative; padding: clamp(3rem, 9vw, 6.5rem) 0 2.5rem; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 3rem; align-items: end; }
+@media (max-width: 860px) { header.hero { grid-template-columns: minmax(0, 1fr); } .contact { display: none; } }
+.contact { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; transform: rotate(-1.2deg); box-shadow: 0 30px 60px -30px rgb(0 0 0 / .9); padding: 10px; background: #1a1917; border-radius: 3px; }
+.contact .ph { aspect-ratio: 3 / 2; }
+.contact span { grid-column: 1 / -1; font: 11px var(--data); color: var(--muted); display: flex; justify-content: space-between; padding-top: 4px; }
+.hero .band { display: flex; height: 6px; border-radius: 3px; overflow: hidden; width: min(28rem, 80%); margin: 0 0 2.2rem; }
+.hero .band i { flex: 1; }
+.hero h1 { font: italic 500 clamp(3rem, 9vw, 6.4rem)/1 var(--display); margin: 0 0 1.1rem; letter-spacing: -.005em; text-wrap: balance; }
+.hero p { margin: 0; max-width: 34rem; color: var(--secondary); font-size: 1.0625rem; text-wrap: pretty; }
+.hero .meta { margin-top: 1.4rem; font: 12px/1.4 var(--data); color: var(--muted); }
+
+nav.jump { position: sticky; top: 0; z-index: 30; background: color-mix(in oklab, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); border-bottom: 1px solid var(--rule); }
+nav.jump .wrap { display: flex; gap: .25rem; overflow-x: auto; scrollbar-width: none; padding-top: .55rem; padding-bottom: .55rem; }
+nav.jump a { flex: none; color: var(--secondary); text-decoration: none; font-size: 13px; padding: .35rem .7rem; border-radius: 999px; }
+nav.jump a:hover { color: var(--fg); background: var(--fill); }
+nav.jump a b { font: 500 11px var(--data); color: var(--muted); margin-right: .35rem; }
+@media (max-width: 899px) { nav.jump { position: static; } }
+
+/* ---------- a specimen ---------- */
+section.d { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 3.5rem); padding: 3.2rem 0; border-top: 1px solid var(--rule); }
+@media (max-width: 860px) { section.d { grid-template-columns: minmax(0, 1fr); } }
+.d .id { font: 500 12px var(--data); color: var(--muted); margin: .2rem 0 .5rem; }
+.d h2 { font: italic 500 1.75rem/1.1 var(--display); margin: 0 0 .8rem; text-wrap: balance; }
+.d .what { margin: 0 0 1.2rem; color: var(--secondary); text-wrap: pretty; }
+.d dl { margin: 0; display: grid; gap: .35rem; font-size: 13px; }
+.d dl div { display: flex; align-items: baseline; gap: .5rem; }
+.d dt { color: var(--muted); flex: none; font: italic 500 14px var(--display); }
+.d dt::after { content: ''; }
+.d dl div::before { content: none; }
+.d .lead { flex: 1; border-bottom: 1px dotted var(--leader); transform: translateY(-4px); min-width: 1rem; }
+.d dd { margin: 0; text-align: right; max-width: 70%; color: var(--secondary); }
+.d .try { margin-top: 1.1rem; font: italic 500 14px var(--display); color: var(--amber); }
+.big { font-weight: 600; color: var(--fg); }
+
+.stage { position: relative; border-radius: 18px; background: #0b0a09; border: 1px solid color-mix(in oklab, var(--fg) 9%, transparent); min-height: 320px; overflow: hidden; isolation: isolate; }
+.stage-top { position: absolute; top: .7rem; right: .7rem; z-index: 40; }
+
+/* ---------- shared controls, as the app draws them ---------- */
+.seg { position: relative; isolation: isolate; display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--fill); }
+.seg > button { position: relative; z-index: 1; appearance: none; border: 0; background: none; padding: 0 .85rem; height: 30px; border-radius: 999px; font-size: 13px; color: var(--secondary); cursor: pointer; transition: color .26s var(--ease); }
+.seg > button[aria-pressed='true'] { color: var(--fg); }
+.seg > .thumb { position: absolute; top: 3px; left: 0; height: 30px; z-index: 0; border-radius: 999px; background: var(--fill-active); box-shadow: inset 0 1px 0 color-mix(in oklab, #fff 9%, transparent), 0 2px 6px -2px rgb(0 0 0 / .5); transition: transform 440ms var(--spring-move), width 440ms var(--spring-move); pointer-events: none; }
+.seg.mode { background: color-mix(in oklab, var(--bg) 70%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid var(--glass-edge); }
+.seg.mode > button { height: 26px; font-size: 12px; padding: 0 .7rem; }
+.seg.mode > .thumb { height: 26px; }
+.btn { appearance: none; border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: .4rem; height: 34px; padding: 0 .95rem; border-radius: 999px; background: var(--fill); color: var(--fg); font-size: 13px; transition: background .14s var(--ease); }
+.btn:hover { background: var(--fill-hover); }
+.btn.primary { background: var(--fg); color: var(--bg); font-weight: 600; }
+.icon-btn { appearance: none; border: 0; cursor: pointer; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); color: var(--fg); }
+svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* stand-in photographs: colour fields, not anyone's pictures */
+.ph { position: relative; border-radius: 2px; overflow: hidden; }
+.p1 { background: radial-gradient(circle at 62% 52%, #ffe7b0 0 3%, #ffb86b 4%, transparent 14%), linear-gradient(#2b3567 0%, #8f5a86 38%, #ee9a62 55%, #3b3253 56%, #b06a5e 60%, #2a2440 78%, #17182a); }
+.p2 { background: linear-gradient(170deg, #dcd8cf 0 30%, transparent 30%), linear-gradient(#e7e3da, #e7e3da 40%, #b8321f 40%, #b8321f 47%, #e7e3da 47%, #e7e3da 55%, #a32a19 55%, #a32a19 63%, #d9d4ca 63%, #6d6a52 85%, #444434); }
+.p3 { background: radial-gradient(ellipse at 50% 20%, #f4f1e8 0, transparent 55%), linear-gradient(#d6d8cc, #8c9877 42%, #4f6040 66%, #263022); }
+.p4 { background: linear-gradient(#b9c4c9 0, #9aa6ab 48%, #5b6a70 49%, #7f8c90 70%, #3e4a50); }
+.p5 { background: linear-gradient(90deg, transparent 0 30%, #e9c23a 30% 70%, transparent 70%), linear-gradient(#264f4c, #2f6b67 50%, #1d3d3a); }
+.p6 { background: radial-gradient(circle at 30% 70%, #e2b98a 0, transparent 40%), linear-gradient(#c79a6c, #a97d55 55%, #6e4c31); }
+.p7 { background: linear-gradient(#141821 0 55%, #f0c36a 55% 57%, #11141b 57%), radial-gradient(circle at 70% 30%, #e6e2d6 0 2%, transparent 3%); background-blend-mode: normal; }
+.p8 { background: linear-gradient(200deg, #f1ede6 0 35%, #c9c3b8 35% 36%, #8a3a2d 36% 60%, #2a1e1b 60%); }
+
+/* =============== D1 · the ring finds its target =============== */
+#d1 .stage { cursor: none; padding: 1rem; display: flex; flex-direction: column; gap: 1rem; }
+#d1 .stage * { cursor: none; }
+.mini-top { display: flex; align-items: center; gap: .6rem; padding-right: 9rem; flex-wrap: wrap; }
+.mini-top .brand { appearance: none; border: 0; background: none; padding: .3rem .5rem; border-radius: 10px; font: italic 600 19px var(--display); color: var(--fg); }
+.mini-grid { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; min-height: 190px; }
+.mini-grid .ph:nth-child(1) { grid-row: span 2; }
+.mini-grid .ph:nth-child(4) { grid-row: span 2; }
+.t-move { transition: translate 360ms var(--spring-press); }
+.ring { position: absolute; left: 0; top: 0; z-index: 30; pointer-events: none; width: 26px; height: 26px; border-radius: 13px; border: 1.5px solid rgb(236 233 227 / .9); opacity: 0; mix-blend-mode: difference; transition: width 300ms var(--spring-move), height 300ms var(--spring-move), border-radius 300ms var(--spring-move), opacity 160ms var(--ease), background-color 200ms var(--ease), border-color 200ms var(--ease), scale 160ms var(--ease); }
+.ring.on { opacity: 1; }
+.ring.snap { transition: translate 300ms var(--spring-move), width 300ms var(--spring-move), height 300ms var(--spring-move), border-radius 300ms var(--spring-move), opacity 160ms var(--ease), background-color 200ms var(--ease), border-color 200ms var(--ease), scale 160ms var(--ease); }
+.ring.fill { background-color: rgb(236 233 227 / .14); border-color: rgb(236 233 227 / .0); mix-blend-mode: normal; }
+.ring.now-hover { background-color: rgb(236 233 227 / .22); }
+.ring.down { scale: .94; }
+.ring.vf { border-color: transparent; mix-blend-mode: normal; }
+.ring i { position: absolute; width: 9px; height: 9px; border: 0 solid #fff; opacity: 0; transition: opacity 160ms var(--ease); filter: drop-shadow(0 0 1px rgb(0 0 0 / .8)); }
+.ring.vf i { opacity: 1; }
+.ring i:nth-child(1) { left: -1px; top: -1px; border-left-width: 1.5px; border-top-width: 1.5px; }
+.ring i:nth-child(2) { right: -1px; top: -1px; border-right-width: 1.5px; border-top-width: 1.5px; }
+.ring i:nth-child(3) { left: -1px; bottom: -1px; border-left-width: 1.5px; border-bottom-width: 1.5px; }
+.ring i:nth-child(4) { right: -1px; bottom: -1px; border-right-width: 1.5px; border-bottom-width: 1.5px; }
+.ring b { position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px; border-radius: 50%; background: #fff; opacity: 0; transition: opacity 160ms; }
+.ring.vf b { opacity: .9; }
+
+/* =============== D2 · counts that roll =============== */
+#d2 .stage { background: #a97d55; color: #120d09; display: grid; align-content: end; padding: 1.4rem 1.6rem 1.6rem; min-height: 340px; transition: background-color 900ms var(--ease); }
+#d2 .stage.dig { background: #7d8a6a; } #d2 .stage.film { background: #8a5a5a; }
+#d2 .kicker { font: italic 500 16px var(--display); margin: 0 0 .4rem; display: flex; align-items: baseline; gap: .3rem; }
+#d2 h3 { font: italic 500 clamp(3rem, 8vw, 5.5rem)/1 var(--display); margin: 0 0 .9rem; }
+#d2 .count { font-size: 14px; display: flex; gap: .3rem; align-items: baseline; }
+#d2 .count .n { font: 500 14px var(--data); }
+#d2 .filters { position: absolute; top: 1rem; left: 1rem; }
+#d2 .filters .seg { background: rgb(0 0 0 / .14); }
+#d2 .filters .seg > button { color: rgb(18 13 9 / .65); }
+#d2 .filters .seg > button[aria-pressed='true'] { color: #120d09; }
+#d2 .filters .seg > .thumb { background: rgb(255 255 255 / .28); box-shadow: none; }
+.roll { display: inline-flex; font-variant-numeric: tabular-nums; }
+.roll .dg { display: inline-block; height: 1.2em; line-height: 1.2em; overflow: hidden; width: .62em; text-align: center; transition: width 420ms var(--spring-move), opacity 300ms var(--ease); vertical-align: bottom; }
+.roll.mono .dg { width: 1ch; }
+.roll .dg.blank { width: 0; opacity: 0; }
+.roll .col { display: flex; flex-direction: column; transition: translate 620ms var(--spring-move); }
+.roll .col span { height: 1.2em; }
+.roll.instant .dg, .roll.instant .col { transition: none; }
+
+/* =============== D3 · undo with a fuse =============== */
+#d3 .stage { padding: 1rem 1rem 5rem; }
+.ugrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
+.ugrid .tile { aspect-ratio: 4 / 3; position: relative; transition: opacity 180ms var(--ease), scale 220ms var(--ease); }
+.ugrid .tile.gone { display: none; }
+.ugrid .tile.going { opacity: 0; scale: .94; }
+.ugrid .x { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgb(16 15 14 / .7); color: var(--fg); cursor: pointer; opacity: 0; transition: opacity .14s; display: grid; place-items: center; }
+.ugrid .tile:hover .x, .ugrid .x:focus-visible { opacity: 1; }
+@media (hover: none) { .ugrid .x { opacity: 1; } }
+.undo { position: absolute; left: 50%; bottom: 1.1rem; translate: -50% 0; z-index: 5; display: flex; align-items: center; gap: .9rem; padding: .35rem .4rem .35rem 1rem; border-radius: 999px; background: var(--glass-bg-strong); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow); font-size: 13px; overflow: hidden; white-space: nowrap; }
+.undo[hidden] { display: none; }
+.undo .ub { appearance: none; border: 0; cursor: pointer; height: 32px; padding: 0 .9rem; border-radius: 999px; background: var(--fg); color: var(--bg); font-weight: 600; }
+.undo .fuse { position: absolute; left: 14px; right: 14px; bottom: 0; height: 1.5px; border-radius: 1px; background: color-mix(in oklab, var(--fg) 55%, transparent); transform-origin: left; display: none; }
+.undo.new .fuse { display: block; }
+
+/* =============== D4 · focus that glides =============== */
+#d4 .stage { padding: 4rem 1.4rem 1.6rem; display: flex; flex-direction: column; gap: 1.1rem; }
+#d4 .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.field { height: 34px; border-radius: 999px; border: 0; background: var(--fill); color: var(--fg); padding: 0 1rem; font: 13px var(--ui); width: 14rem; caret-color: var(--amber); }
+.field::placeholder { color: var(--muted); }
+.chip { appearance: none; border: 0; height: 30px; padding: 0 .8rem; border-radius: 8px; background: var(--fill); color: var(--secondary); font-size: 12px; cursor: pointer; }
+#d4 [data-mode='now'] :focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+#d4 .stage[data-mode='new'] :focus { outline: none; }
+.fring { position: absolute; left: 0; top: 0; z-index: 20; pointer-events: none; border: 2px solid var(--fg); opacity: 0; box-shadow: 0 0 0 4px rgb(236 233 227 / .08); transition: opacity 140ms var(--ease); }
+.fring.go { transition: translate 340ms var(--spring-move), width 340ms var(--spring-move), height 340ms var(--spring-move), border-radius 340ms var(--spring-move), opacity 140ms var(--ease); }
+.fring.on { opacity: 1; }
+.kbd-hint { position: absolute; left: 1.4rem; top: 1.2rem; font: italic 500 14px var(--display); color: var(--muted); }
+
+/* =============== D6 · tab bar =============== */
+#d6 .stage { display: grid; place-items: center; padding: 1.4rem; background: radial-gradient(ellipse at 50% 30%, #1b1916, #0b0a09 70%); }
+.phone { position: relative; width: 300px; height: 540px; border-radius: 44px; background: #000; padding: 10px; box-shadow: 0 0 0 1.5px #2b2926, 0 30px 60px -20px rgb(0 0 0 / .8); }
+.screen { position: relative; width: 100%; height: 100%; border-radius: 34px; overflow: hidden; background: var(--bg); }
+.scroller { position: absolute; inset: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
+.scroller::-webkit-scrollbar { display: none; }
+.scroller .cap { padding: 3.2rem 1rem 1rem; }
+.scroller .cap h4 { margin: 0; font: italic 600 24px var(--display); }
+.scroller .cap p { margin: .2rem 0 0; font: italic 500 13px var(--display); color: var(--secondary); }
+.scroller .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding-bottom: 6rem; }
+.scroller .cols .ph { height: 120px; }
+.scroller .cols .ph:nth-child(3n) { height: 170px; }
+.blank { position: absolute; inset: 0; background: var(--bg); z-index: 10; opacity: 0; pointer-events: none; }
+.blank.flash { animation: reload 520ms linear; }
+@keyframes reload { 0% { opacity: 0; } 8% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+.tbar { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; z-index: 12; display: flex; gap: 2px; padding: 4px; height: 52px; border-radius: 999px; background: var(--glass-bg); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow); }
+.tbar .pill { position: absolute; top: 4px; left: 0; height: 42px; border-radius: 999px; background: var(--fill-hover); transition: translate 440ms var(--spring-move), width 440ms var(--spring-move); }
+.tbar .tab { position: relative; z-index: 1; appearance: none; border: 0; background: none; width: 62px; border-radius: 999px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--secondary); cursor: pointer; }
+.tbar .tab span { font-size: 10px; font-weight: 600; }
+.tbar .tab svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tbar .tab[aria-current] { color: var(--fg); }
+.tbar .tab[aria-current] svg { stroke-width: 1.9; }
+.tbar .tab .f { display: none; }
+[data-mode='new'] .tbar .tab[aria-current] .o { display: none; }
+[data-mode='new'] .tbar .tab[aria-current] .f { display: inline; }
+[data-mode='new'] .tbar .tab[aria-current] svg { stroke-width: 1.6; }
+.tbar .tab .f .cut { stroke: #2a2825; }
+.tbar .tab .f .solid { fill: currentColor; }
+.tbar .tab svg { transition: scale 300ms var(--spring-press); }
+[data-mode='new'] .tbar .tab.bump svg { scale: 1.12; }
+
+/* =============== D7 · edges =============== */
+#d7 .stage { padding: 1.6rem 1.4rem; display: flex; flex-direction: column; gap: 1.6rem; justify-content: center; }
+.note-label { font: italic 500 15px var(--display); margin: 0 0 .6rem; display: flex; align-items: center; gap: .8rem; color: var(--fg); }
+.note-label::after { content: ''; flex: 1; height: 1px; background: var(--rule); }
+.hrow { display: flex; gap: .45rem; overflow-x: auto; scrollbar-width: none; padding: 2px 0; --l: 0px; --r: 36px; }
+.hrow::-webkit-scrollbar { display: none; }
+[data-mode='new'] .hrow { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--l), #000 calc(100% - var(--r)), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 var(--l), #000 calc(100% - var(--r)), transparent 100%); }
+.hrow .chip { flex: none; height: 32px; border-radius: 999px; font-size: 12.5px; color: var(--fg); }
+.hrow .chip small { font: 11px var(--data); color: var(--muted); margin-left: .35rem; }
+.pages { gap: .9rem; }
+.pg { flex: none; width: 74px; display: flex; flex-direction: column; gap: .35rem; align-items: center; }
+.pg i { width: 74px; height: 96px; border-radius: 2px; background: #f4f1ea; box-shadow: 0 1px 0 rgb(0 0 0 / .4); }
+.pg i.dark { background: #1a1917; outline: 1px solid var(--rule); }
+.pg span { font: italic 500 12px var(--display); color: var(--secondary); white-space: nowrap; }
+
+/* =============== D8 · done says so where you pressed =============== */
+#d8 .stage { display: grid; place-items: center; padding: 1.4rem; background: linear-gradient(160deg, #cfd8d3, #b9c6be 40%, #9fb3a8); }
+.sheet { width: min(19rem, 100%); background: rgb(16 15 14 / .9); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); border: 1px solid var(--glass-edge); border-radius: 18px; box-shadow: var(--glass-shadow); padding: .4rem; }
+.sheet h5 { margin: .5rem .7rem .4rem; font: italic 500 15px var(--display); }
+.act { appearance: none; border: 0; background: none; width: 100%; display: flex; align-items: center; gap: .75rem; padding: .55rem .7rem; border-radius: 11px; font-size: 14px; cursor: pointer; text-align: left; }
+.act:hover { background: var(--fill); }
+.act .ico { position: relative; width: 20px; height: 20px; flex: none; }
+.act .ico svg { position: absolute; inset: 0; transition: opacity 180ms var(--ease), scale 300ms var(--spring-press); }
+.act .ico .tick { opacity: 0; scale: .6; }
+.act .ico .tick path { stroke-dasharray: 20; stroke-dashoffset: 20; }
+.act.done .ico .base { opacity: 0; scale: .6; }
+.act.done .ico .tick { opacity: 1; scale: 1; }
+.act.done .ico .tick path { transition: stroke-dashoffset 320ms 80ms var(--ease); stroke-dashoffset: 0; }
+.act .lbl { position: relative; display: inline-grid; }
+.act .lbl > * { grid-area: 1 / 1; transition: opacity 160ms var(--ease), translate 260ms var(--ease); }
+.act .lbl .b { opacity: 0; translate: 0 6px; }
+.act.done .lbl .a { opacity: 0; translate: 0 -6px; }
+.act.done .lbl .b { opacity: 1; translate: 0 0; }
+.pill-note { position: absolute; left: 50%; bottom: 1.2rem; translate: -50% 0; padding: .55rem 1rem; border-radius: 999px; background: rgb(16 15 14 / .92); color: var(--fg); font-size: 13px; opacity: 0; transition: opacity 200ms; border: 1px solid var(--glass-edge); }
+.pill-note.show { opacity: 1; }
+
+/* =============== D9 · ticks you feel =============== */
+#d9 .stage { padding: 1.4rem; display: grid; place-items: center; background: #0d0c0b; }
+.scout { width: min(30rem, 100%); background: #141311; border: 1px solid var(--glass-edge); border-radius: 18px; padding: 1rem 1rem 1.2rem; }
+.scout .hd { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: .8rem; }
+.scout .clock { font: 500 30px var(--data); letter-spacing: -.02em; }
+.scout .clock small { font: 13px var(--ui); color: var(--secondary); margin-left: .5rem; letter-spacing: 0; }
+.track { position: relative; height: 34px; border-radius: 10px; background: linear-gradient(90deg, #0f1530 0%, #1d2752 18%, #c08a4a 23%, #e7c98d 27%, #f2eee2 40%, #f2eee2 60%, #e7c98d 78%, #c0784a 83%, #1d2752 89%, #0f1530 100%); touch-action: none; cursor: ew-resize; }
+.track .mk { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: rgb(16 15 14 / .55); border-radius: 1px; transition: scale 260ms var(--spring-press), background-color 200ms; }
+.track .mk.hit { scale: 1 1.35; background: var(--fg); }
+.track .thumb { position: absolute; top: -6px; bottom: -6px; width: 6px; margin-left: -3px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1.5px rgb(16 15 14 / .7), 0 2px 8px rgb(0 0 0 / .5); pointer-events: none; }
+.marks { position: relative; height: 22px; margin-top: .55rem; }
+.marks span { position: absolute; translate: -50% 0; font: italic 500 12px var(--display); color: var(--secondary); white-space: nowrap; transition: color 200ms; }
+.marks span.hit { color: var(--fg); }
+.haptic-flash { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 2px var(--amber); opacity: 0; }
+.haptic-flash.go { animation: hf 360ms var(--ease); }
+@keyframes hf { 0% { opacity: .9; } 100% { opacity: 0; } }
+
+/* =============== D10 · words set like a book =============== */
+#d10 .stage { padding: 1.6rem 1.6rem 1.8rem; background: #12110f; }
+.nb { max-width: 27rem; }
+.nb .k { font: italic 500 15px var(--display); color: var(--secondary); margin: 0 0 .8rem; }
+.nb h3 { font: italic 500 2rem/1.08 var(--display); margin: 0 0 1rem; }
+.nb p { margin: 0 0 1rem; color: var(--fg); font-size: 15px; line-height: 1.6; }
+.nb .q { font: italic 500 18px/1.45 var(--display); color: var(--fg); }
+[data-mode='new'] .nb h3 { text-wrap: balance; }
+[data-mode='new'] .nb p { text-wrap: pretty; }
+[data-mode='new'] .nb .q { hanging-punctuation: first last; text-wrap: pretty; }
+[data-mode='new'] .nb .k, [data-mode='new'] .nb .q { font-variant-numeric: oldstyle-nums proportional-nums; }
+[data-mode='new'] .nb ::selection { background: color-mix(in oklab, var(--amber) 45%, transparent); }
+[data-mode='now'] .nb ::selection { background: #2f63d6; color: #fff; }
+[data-mode='now'] .field { caret-color: auto; }
+.exif { font: 12.5px var(--data); color: var(--secondary); display: flex; gap: .2rem; flex-wrap: wrap; }
+[data-mode='now'] .exif .new { display: none; }
+[data-mode='new'] .exif .old { display: none; }
+
+/* =============== D11 · names on hover =============== */
+#d11 .stage { padding: 1.4rem; display: grid; align-content: start; justify-items: end; background: radial-gradient(circle at 50% 70%, #2a3a2b, #0b0a09 70%); }
+.lbbar { display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: var(--glass-bg); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); }
+.lbbar button { appearance: none; border: 0; background: none; height: 36px; min-width: 36px; padding: 0 .6rem; border-radius: 999px; display: grid; place-items: center; cursor: pointer; font-size: 13px; color: var(--fg); }
+.lbbar button:hover { background: var(--fill); }
+.lbbar .sep { width: 1px; height: 18px; background: var(--rule); margin: 0 4px; }
+.tip { position: absolute; z-index: 30; pointer-events: none; padding: .3rem .6rem; border-radius: 8px; background: rgb(236 233 227 / .94); color: #141311; font-size: 12px; font-weight: 500; white-space: nowrap; opacity: 0; translate: 0 -3px; transition: opacity 120ms var(--ease), translate 200ms var(--ease); }
+.tip.show { opacity: 1; translate: 0 0; }
+.tip.warm { transition: none; }
+.lbphoto { width: min(18rem, 70%); aspect-ratio: 3 / 4; margin: 1.6rem auto 0; justify-self: center; }
+
+/* =============== D12 · the Mac window =============== */
+#d12 .stage { padding: 1.4rem; display: grid; gap: 1.2rem; grid-template-columns: minmax(0, 1fr); background: radial-gradient(ellipse at 30% 0, #2b3350, #11121a 70%); }
+.win { border-radius: 11px; overflow: hidden; box-shadow: 0 0 0 .5px rgb(255 255 255 / .18), 0 22px 50px -18px rgb(0 0 0 / .9); background: var(--bg); position: relative; }
+.win .tb { height: 28px; background: #2b2a29; border-bottom: 1px solid #000; display: flex; align-items: center; justify-content: center; position: relative; font-size: 12.5px; font-weight: 600; color: #b5b2ad; }
+.lights { position: absolute; left: 10px; top: 50%; translate: 0 -50%; display: flex; gap: 8px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .2); }
+.lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+.win .pg { height: 150px; position: relative; background: linear-gradient(#0f0e0d, transparent 40%), linear-gradient(90deg, #3a2f22, #6b5433 40%, #2d3c36); }
+.win .bar { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: .5rem; padding: 10px 12px; }
+.win .bar .nm { font: italic 600 15px var(--display); color: var(--fg); }
+.win .bar .sg { display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: rgb(16 15 14 / .7); }
+.win .bar .sg i { width: 34px; height: 20px; border-radius: 999px; }
+.win .bar .sg i:first-child { background: var(--fill-active); }
+.win.new .bar { padding-left: 76px; }
+.win.new .lights { left: 13px; top: 21px; }
+.win .cap { position: absolute; right: 10px; bottom: 8px; font: italic 500 12px var(--display); color: var(--secondary); }
+
+/* =============== D13 · the list =============== */
+.ledger { list-style: none; margin: 0; padding: 0; display: grid; gap: .1rem; }
+.ledger li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem 1rem; padding: .75rem 0; border-bottom: 1px solid color-mix(in oklab, var(--fg) 8%, transparent); }
+.ledger b { font: italic 500 16px var(--display); font-weight: 500; }
+.ledger span { color: var(--secondary); font-size: 13.5px; grid-column: 1 / -1; text-wrap: pretty; }
+.ledger em { font: 11.5px var(--data); font-style: normal; color: var(--muted); align-self: baseline; }
+
+/* =============== D14 · sound =============== */
+#d14 .stage { display: grid; place-items: center; gap: 1rem; padding: 1.4rem; background: #0d0c0b; }
+#d14 .row { display: flex; gap: .6rem; flex-wrap: wrap; justify-content: center; }
+
+
+/* =============== From Luca's list =============== */
+#list .stage { padding: 1.4rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; min-height: 0; }
+@media (max-width: 560px) { #list .stage { grid-template-columns: minmax(0, 1fr); } }
+.cell { border-radius: 14px; background: #12110f; border: 1px solid color-mix(in oklab, var(--fg) 8%, transparent); padding: 1rem 1rem 1.1rem; display: flex; flex-direction: column; gap: .9rem; }
+.cell h4 { margin: 0; font: italic 500 16px var(--display); display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.cell h4 small { font: 500 11px var(--data); color: var(--muted); }
+.cell .demo { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; min-height: 64px; }
+.cell .lab { font: italic 500 12px var(--display); color: var(--muted); }
+/* L1 switch */
+.sw { appearance: none; position: relative; width: 51px; height: 31px; border-radius: 999px; background: var(--fill-active); cursor: pointer; transition: background-color 220ms var(--ease); margin: 0; flex: none; }
+.sw::before { content: ''; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 999px; background: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / .35); transition: translate 420ms var(--spring-press), width 200ms var(--ease); }
+.sw:checked { background: var(--amber); }
+.sw:checked::before { translate: 20px 0; }
+.sw.new:active::before { width: 33px; }
+.sw.new:checked:active::before { translate: 14px 0; }
+.sw.old::before { transition: translate 120ms linear; }
+/* L2 play/pause */
+.pp { appearance: none; border: 0; width: 48px; height: 48px; border-radius: 50%; background: var(--fill); color: var(--fg); display: grid; place-items: center; cursor: pointer; }
+.pp svg { width: 22px; height: 22px; }
+.pp path { fill: currentColor; transition: d 240ms var(--ease); }
+/* L5 scrubber */
+.scrub { position: relative; flex: 1; min-width: 9rem; height: 28px; display: flex; align-items: center; cursor: pointer; touch-action: none; }
+.scrub .tr { position: relative; width: 100%; height: 4px; border-radius: 999px; background: var(--fill-active); transition: height 360ms var(--spring-press); }
+.scrub .tr i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; background: var(--fg); width: 40%; }
+.scrub.new:hover .tr, .scrub.new.held .tr { height: 9px; }
+/* L7 corners */
+.sq { width: 72px; height: 72px; border-radius: 22px; background: linear-gradient(160deg, #c79a6c, #6e4c31); }
+.sq.s { corner-shape: squircle; border-radius: 30px; }
+/* L4 hairlines */
+.hl { width: 8rem; display: grid; gap: .7rem; }
+.hl i { display: block; border-top: 1px solid color-mix(in oklab, var(--fg) 22%, transparent); }
+.hl i.half { border-top-width: .5px; border-top-color: color-mix(in oklab, var(--fg) 34%, transparent); }
+
+footer { border-top: 1px solid var(--rule); padding: 2.5rem 0 4rem; color: var(--muted); font-size: 13px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; }
+}
+:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+</style>
+</head>
+<body>
+
+<header class="hero wrap">
+  <div>
+  <div class="band" aria-hidden="true"><i style="background:#8a8f94"></i><i style="background:#b8321f"></i><i style="background:#c98a52"></i><i style="background:#a97d55"></i><i style="background:#6b6a3c"></i><i style="background:#4f6040"></i><i style="background:#2f6b67"></i><i style="background:#3a5ea8"></i></div>
+  <h1>Fine details</h1>
+  <p>Small things the app could do, each one working here beside how it works today. Most are things you'd only notice if they were missing. Move the pointer, press Tab, tap, drag.</p>
+  <p class="meta">Colour Archive · round 20 proposal · 19 Dec 2026 · photographs are drawn stand-ins</p>
+  </div>
+  <div class="contact" aria-hidden="true"><div class="ph p1"></div><div class="ph p8"></div><div class="ph p3"></div><div class="ph p5"></div><div class="ph p6"></div><div class="ph p4"></div><span><b style="font-weight:400">D1–D13</b><b style="font-weight:400">13 details</b></span></div>
+</header>
+
+<nav class="jump" aria-label="Details"><div class="wrap" id="jump"></div></nav>
+
+<main class="wrap">
+
+<!-- D1 -->
+<section class="d" id="d1" data-name="Pointer">
+  <div>
+    <p class="id">D1 · Mac</p>
+    <h2>The ring wraps what it’s over</h2>
+    <p class="what">Over a button the ring becomes the button’s own capsule and leans a few pixels toward the pointer; over a photo it turns into a viewfinder’s four corners. The way iPad’s pointer works, in the app’s ring.</p>
+    <dl>
+      <div><dt>Today</dt><span class="lead"></span><dd>a 26 px ring that swells to a 54 px disc over anything</dd></div>
+      <div><dt>Seen in</dt><span class="lead"></span><dd>iPadOS pointer, Arc, Things</dd></div>
+      <div><dt>Where</dt><span class="lead"></span><dd>Archive, Inspiration, the Book, Scout</dd></div>
+    </dl>
+    <p class="try">Move over the bar and the photos, and press.</p>
+  </div>
+  <div class="stage" data-mode="new">
+    <div class="stage-top"><div class="seg mode" data-modeseg><button aria-pressed="false" data-m="now">Today</button><button aria-pressed="true" data-m="new">Proposed</button></div></div>
+    <div class="mini-top">
+      <button class="brand t-move" type="button">Colour Archive</button>
+      <div class="seg" data-seg><button aria-pressed="true" class="t-move">All</button><button aria-pressed="false" class="t-move">Digital</button><button aria-pressed="false" class="t-move">Film</button></div>
+      <button class="icon-btn t-move" type="button" aria-label="Colour"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" stroke="url(#hue)" stroke-width="3"/><defs><linearGradient id="hue"><stop offset="0" stop-color="#e2574c"/><stop offset=".35" stop-color="#e9c23a"/><stop offset=".65" stop-color="#3fa58a"/><stop offset="1" stop-color="#5a6fd6"/></linearGradient></defs></svg></button>
+    </div>
+    <div class="mini-grid">
+      <div class="ph p1" data-photo></div><div class="ph p3" data-photo></div><div class="ph p6" data-photo></div><div class="ph p2" data-photo></div><div class="ph p4" data-photo></div><div class="ph p5" data-photo></div>
+    </div>
+    <div class="ring" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
+  </div>
+</section>
+
+<!-- D2 -->
+<section class="d" id="d2" data-name="Counts">
+  <div>
+    <p class="id">D2 · everywhere</p>
+    <h2>Counts roll to their new number</h2>
+    <p class="what">When a filter or a search changes a count, each digit turns over to its new value instead of swapping, so you see it went down, and by about how much. Only counts that change while you watch; nothing rolls on page load.</p>
+    <dl>
+      <div><dt>Today</dt><span class="lead"></span><dd>the number swaps in one frame</dd></div>
+      <div><dt>Seen in</dt><span class="lead"></span><dd>Family, Robinhood, Apple Wallet</dd></div>
+      <div><dt>Where</dt><span class="lead"></span><dd>cover and chapter counts, search tray, Add &amp; remove, the Book’s “114 of 117”</dd></div>
+    </dl>
+    <p class="try">Switch All, Digital, Film.</p>
+  </div>
+  <div class="stage" data-mode="new">
+    <div class="stage-top"><div class="seg mode" data-modeseg><button aria-pressed="false" data-m="now">Today</button><button aria-pressed="true" data-m="new">Proposed</button></div></div>
+    <div class="filters"><div class="seg" data-seg id="d2f"><button aria-pressed="true" data-v="all">All</button><button aria-pressed="false" data-v="dig">Digital</button><button aria-pressed="false" data-v="film">Film</button></div></div>
+    <p class="kicker"><span class="roll" id="d2a"></span> photographs · <span class="roll" id="d2b"></span> chapters</p>
+    <h3>Camel</h3>
+    <p class="count"><span class="roll mono n" id="d2c"></span> photographs</p>
+  </div>
+</section>
+
+<!-- D3 -->
+<section class="d" id="d3" data-name="Undo">
+  <div>
+    <p class="id">D3 · Add &amp; remove, Inspiration, albums</p>
+    <h2>Undo shows how long it has left</h2>
+    <p class="what">The bar rises in on a spring, and a hairline along its foot burns down over the six seconds. Holding the pointer over it, tabbing to Undo, or leaving the app stops the clock, as WCAG 2.2.1 asks. It leaves faster than it came.</p>
+    <dl>
+      <div><dt>Today</dt><span class="lead"></span><dd>appears and vanishes in one frame; six seconds whatever you do</dd></div>
+      <div><dt>Seen in</dt><span class="lead"></span><dd>Sonner, Gmail, Things</dd></div>
+    </dl>
+    <p class="try">Remove a photo with ×, then hover the bar.</p>
+  </div>
+  <div class="stage" data-mode="new">
+    <div class="stage-top"><div class="seg mode" data-modeseg><button aria-pressed="false" data-m="now">Today</button><button aria-pressed="true" data-m="new">Proposed</button></div></div>
+    <div class="ugrid" id="ugrid"></div>
+    <div class="undo" id="undo" role="status" hidden><span id="undo-t">Removed</span><button class="ub" type="button" id="undo-b">Undo</button><i class="fuse" aria-hidden="true"></i></div>
+  </div>
+</section>
+
+<!-- D4 -->
+<section class="d" id="d4" data-name="Focus">
+  <div>
+    <p class="id">D4 · Mac, keyboard</p>
+    <h2>The focus ring glides to the next control</h2>
+    <p class="what">One ring travels from control to control as you press Tab, taking each one’s shape, so your eye never has to hunt for where focus went. Only for the keyboard: a click shows nothing.</p>
+    <dl>
+      <div><dt>Today</dt><span class="lead"></span><dd>each control draws its own outline; it jumps</dd></div>
+      <div><dt>Seen in</dt><span class="lead"></span><dd>tvOS, Arc, Raycast</dd></div>
+      <div><dt>Where</dt><span class="lead"></span><dd>bars, sheets, ⌘K, the viewer’s tools</dd></div>
+    </dl>
+    <p class="try">Click into the search field, then press Tab and Shift-Tab.</p>
+  </div>
+  <div class="stage" data-mode="new">
+    <div class="stage-top"><div class="seg mode" data-modeseg><button aria-pressed="false" data-m="now">Today</button><button aria-pressed="true" data-m="new">Proposed</button></div></div>
+    <span class="kbd-hint">Tab</span>
+    <div class="row"><input class="field" placeholder="Search" aria-label="Search"><button class="btn primary" type="button">Add photos</button></div>
+    <div class="row"><div class="seg" data-seg><button aria-pressed="true">Colour</button><button aria-pressed="false">Newest</button></div><button class="chip" type="button">On a chapter edge 18</button><button class="chip" type="button">Removed 23</button></div>
+    <div class="row"><button class="icon-btn" type="button" aria-label="Play"><svg class="i" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg></button><button class="icon-btn" type="button" aria-label="Details"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r=".6" fill="currentColor"/></svg></button><button class="btn" type="button">Similar</button><button class="btn" type="button">Same roll</button></div>
+    <div class="fring" aria-hidden="true"></div>
+  </div>
+</section>
+
+<!-- D6 -->
+<section class="d" id="d6" data-name="Tab bar">
+  <div>
+    <p class="id">D5 · iPhone, every page</p>
+    <h2>The tab you’re on is filled, and tapping it again goes to the top</h2>
+    <p class="what">The current tab’s icon turns solid, as Apple’s tab bars do, with a small give as it changes. Tapping the tab you’re already on scrolls back to the top instead of reloading the page and losing your place.</p>
+    <dl>
+      <div><dt>Today</dt><span class="lead"></span><dd>outline icon a touch heavier; a re-tap reloads the page</dd></div>
+      <div><dt>Seen in</dt><span class="lead"></span><dd>every iOS tab bar (HIG, Tab bars)</dd></div>
+    </dl>
+    <p class="try">Scroll the phone, then tap Archive. Switch tabs too.</p>
+  </div>
+  <div class="stage" data-mode="new">
+    <div class="stage-top"><div class="seg mode" data-modeseg><button aria-pressed="false" data-m="now">Today</button><button aria-pressed="true" data-m="new">Proposed</button></div></div>
+    <div class="phone"><div class="screen">
+      <div class="scroller" id="scroller"><div class="cap"><h4>Colour Archive</h4><p>117 photographs · 8 chapters</p></div><div class="cols" id="cols"></div></div>
+      <div class="blank" id="blank"></div>
+      <nav class="tbar" id="tbar" aria-label="Tabs">
+        <span class="pill" aria-hidden="true"></span>
+        <button class="tab" type="button" aria-current="page" data-tab="archive">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><g class="o"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 16.5 4.8-4.8a1.2 1.2 0 0 1 1.7 0l3.5 3.5 2.2-2.2a1.2 1.2 0 0 1 1.7 0l3.6 3.6"/><circle cx="15.5" cy="9.5" r="1.4"/></g><g class="f"><rect class="solid" x="3" y="5" width="18" height="14" rx="2.5"/><path class="cut" d="m3.5 16.5 4.8-4.8a1.2 1.2 0 0 1 1.7 0l3.5 3.5 2.2-2.2a1.2 1.2 0 0 1 1.7 0l3.6 3.6"/><circle class="cut" cx="15.5" cy="9.5" r="1.4"/></g></svg>
+          <span>Archive</span></button>
+        <button class="tab" type="button" data-tab="insp">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><g class="o"><rect x="3.5" y="3.5" width="7.5" height="10" rx="1.8"/><rect x="13" y="3.5" width="7.5" height="6" rx="1.8"/><rect x="3.5" y="15.5" width="7.5" height="5" rx="1.8"/><rect x="13" y="11.5" width="7.5" height="9" rx="1.8"/></g><g class="f"><rect class="solid" x="3.5" y="3.5" width="7.5" height="10" rx="1.8"/><rect class="solid" x="13" y="3.5" width="7.5" height="6" rx="1.8"/><rect class="solid" x="3.5" y="15.5" width="7.5" height="5" rx="1.8"/><rect class="solid" x="13" y="11.5" width="7.5" height="9" rx="1.8"/></g></svg>
+          <span>Inspiration</span></button>
+        <button class="tab" type="button" data-tab="scout">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><g class="o"><path d="M3 18.5h18"/><path d="M6.5 18.5a5.5 5.5 0 0 1 11 0"/><path d="M12 5v3M5.2 8.7l2 2M18.8 8.7l-2 2"/><path d="M8 21.5h8"/></g><g class="f"><path d="M3 18.5h18"/><path class="solid" d="M6.5 18.5a5.5 5.5 0 0 1 11 0Z"/><path d="M12 5v3M5.2 8.7l2 2M18.8 8.7l-2 2"/><path d="M8 21.5h8"/></g></svg>
+          <span>Scout</span></button>
+        <button class="tab" type="button" data-tab="book">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><g class="o"><path d="M12 6.8C10 5.3 7.2 4.7 3.5 5v13.2c3.7-.3 6.5.3 8.5 1.8 2-1.5 4.8-2.1 8.5-1.8V5c-3.7-.3-6.5.3-8.5 1.8Z"/><path d="M12 6.8V20"/></g><g class="f"><path class="solid" d="M12 6.8C10 5.3 7.2 4.7 3.5 5v13.2c3.7-.3 6.5.3 8.5 1.8 2-1.5 4.8-2.1 8.5-1.8V5c-3.7-.3-6.5.3-8.5 1.8Z"/><path class="cut" d="M12 7.6V19.2"/></g></svg>
+          <span>Book</span></button>
+      </nav>
+    </div></div>
+  </div>
+</section>
+
+<!-- D7 -->
+<section class="d" id="d7" data-name="Edges">
+  <div>
+    <p class="id">D6 · rows that scroll sideways</p>
+    <h2>Edges fade only where there’s more</h2>
+    <p class="what">A row that scrolls sideways fades out at the side that has more to show, and goes sharp once you reach its end. Today the chips are cut through the middle, so it isn’t clear whether the row ends there or goes on.</p>
+    <dl>
+      <div><dt>Today</dt><span class="lead"></span><dd>a hard cut</dd></div>
+      <div><dt>Seen in</dt><span class="lead"></span><dd>Apple Music, App Store shelves</dd></div>
+      <div><dt>Where</dt><span class="lead"></span><dd>Photographers, the zine’s pages, filters on a phone</dd></div>
+    </dl>
+    <p class="try">Scroll each row sideways.</p>
+  </div>
+  <div class="stage" data-mode="new">
+    <div class="stage-top"><div class="seg mode" data-modeseg><button aria-pressed="false" data-m="now">Today</button><button aria-pressed="true" data-m="new">Proposed</button></div></div>
+    <div><p class="note-label">Photographers</p><div class="hrow" id="chips"></div></div>
+    <div><p class="note-label">Pages</p><div class="hrow pages" id="pages"></div></div>
+  </div>
+</section>
+
+<!-- D8 -->
+<section class="d" id="d8" data-name="Done">
+  <div>
+    <p class="id">D7 · Scout, the viewer, the Book</p>
+    <h2>“Copied” appears on the button you pressed</h2>
+    <p class="what">After Copy link, Save or Share, the icon draws a tick and the word changes to what happened, then both turn back. The answer is under your finger, not in a pill at the bottom of the screen.</p>
+    <dl>
+      <div><dt>Today</dt><span class="lead"></span><dd>a pill at the foot of the screen</dd></div>
+      <div><dt>Seen in</dt><span class="lead"></span><dd>Linear, Vercel, GitHub</dd></div>
+    </dl>
+    <p class="try">Press each row.</p>
+  </div>
+  <div class="stage" data-mode="new">
+    <div class="stage-top"><div class="seg mode" data-modeseg><button aria-pressed="false" data-m="now">Today</button><button aria-pressed="true" data-m="new">Proposed</button></div></div>
+    <div class="sheet" role="group" aria-label="Share">
+      <h5>London</h5>
+      <button class="act" type="button" data-done="Copied"><span class="ico"><svg class="i base" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><svg class="i tick" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="lbl"><span class="a">Copy link</span><span class="b">Copied</span></span></button>
+      <button class="act" type="button" data-done="Copied"><span class="ico"><svg class="i base" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 9h6M9 13h6M9 17h3"/></svg><svg class="i tick" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="lbl"><span class="a">Copy plan</span><span class="b">Copied</span></span></button>
+      <button class="act" type="button" data-done="Saved"><span class="ico"><svg class="i base" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg><svg class="i tick" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="lbl"><span class="a">Save image</span><span class="b">Saved</span></span></button>
+    </div>
+    <div class="pill-note" id="pill" role="status"></div>
+  </div>
+</section>
+
+<!-- D9 -->
+<section class="d" id="d9" data-name="Ticks">
+  <div>
+    <p class="id">D8 · iPhone</p>
+    <h2>Light ticks you feel at the moments that matter</h2>
+    <p class="what">Dragging the time across sunrise, golden hour, noon or sunset gives a light tick and a soft detent, so you can land on them without looking. The same tick when a segment changes, a sheet settles at a stop, or a photo goes Out in Review. Safari has allowed it since iOS 18, through its switch control; Apple may have closed that in a later iOS 26 update, so this one needs your iPhone to say yes.</p>
+    <dl>
+      <div><dt>Today</dt><span class="lead"></span><dd>nothing to feel; you land past the moment</dd></div>
+      <div><dt>Seen in</dt><span class="lead"></span><dd>iOS pickers and sliders, Halide, Mercury Weather</dd></div>
+      <div><dt>Where</dt><span class="lead"></span><dd>Scout’s time bar and sheet, every segment, Review</dd></div>
+    </dl>
+    <p class="try">Drag across the bar. Open this page on your iPhone to feel it; here the bar flashes.</p>
+  </div>
+  <div class="stage" data-mode="new">
+    <div class="stage-top"><div class="seg mode" data-modeseg><button aria-pressed="false" data-m="now">Today</button><button aria-pressed="true" data-m="new">Proposed</button></div></div>
+    <div class="scout">
+      <div class="hd"><div class="clock" id="clock">12:46<small>Daylight</small></div><div class="seg" data-seg data-tick><button aria-pressed="true">2D</button><button aria-pressed="false">3D</button></div></div>
+      <div class="track" id="track" role="slider" tabindex="0" aria-label="Time" aria-valuemin="0" aria-valuemax="1439" aria-valuenow="766"><div class="thumb" id="tthumb"></div><span class="haptic-flash" id="hflash"></span></div>
+      <div class="marks" id="marks"></div>
+    </div>
+  </div>
+</section>
+
+<!-- D10 -->
+<section class="d" id="d10" data-name="Type">
+  <div>
+    <p class="id">D9 · titles, notes, numbers</p>
+    <h2>Words set as a printer would</h2>
+    <p class="what">Titles break into even lines; notes never leave one word alone on the last line; quote marks hang outside the text edge; numbers inside Fraunces sentences use the face’s old-style figures; EXIF uses real ƒ, × and thin spaces. Selected text and the caret take the amber Scout already uses, not the system’s blue.</p>
+    <dl>
+      <div><dt>Today</dt><span class="lead"></span><dd>browser defaults; system blue selection</dd></div>
+      <div><dt>Seen in</dt><span class="lead"></span><dd>iA Writer, Are.na, printed photobooks</dd></div>
+    </dl>
+    <p class="try">Switch, and select some words.</p>
+  </div>
+  <div class="stage" data-mode="new">
+    <div class="stage-top"><div class="seg mode" data-modeseg><button aria-pressed="false" data-m="now">Today</button><button aria-pressed="true" data-m="new">Proposed</button></div></div>
+    <div class="nb">
+      <p class="k">117 photographs · 8 chapters · since 2019</p>
+      <h3>Hard light on the quay after the evening rain</h3>
+      <p>The shadows of the warehouses lie across the stones until twenty past six, then the sun drops behind them and the whole harbour turns to brass for about twelve minutes.</p>
+      <p class="q">“Go back on the 14th, at 18:20, and stand where the bollards end.”</p>
+      <p class="exif"><span class="old">f/8 &middot; 1/250s &middot; ISO 100 &middot; 35mm &middot; 6000x4000</span><span class="new">ƒ/8 · 1/250 s · ISO 100 · 35 mm · 6000 × 4000</span></p>
+      <input class="field" style="margin-top:.6rem" value="Harbour, August" aria-label="Album name">
+    </div>
+  </div>
+</section>
+
+<!-- D11 -->
+<section class="d" id="d11" data-name="Names">
+  <div>
+    <p class="id">D10 · Mac</p>
+    <h2>Icon buttons say their name, quickly after the first</h2>
+    <p class="what">Hold the pointer on an icon button and its name appears in a small label after half a second. Move along the bar and each next name appears at once, as the menu bar does, until you leave. Replaces the browser’s own grey-on-white tooltips, which take over a second to appear.</p>
+    <dl>
+      <div><dt>Today</dt><span class="lead"></span><dd>the browser’s title tooltip</dd></div>
+      <div><dt>Seen in</dt><span class="lead"></span><dd>macOS toolbars, Figma, Linear</dd></div>
+      <div><dt>Where</dt><span class="lead"></span><dd>the viewer’s tools, Scout’s icon row, the Book’s head</dd></div>
+    </dl>
+    <p class="try">Rest on one icon, then slide along.</p>
+  </div>
+  <div class="stage" data-mode="new">
+    <div class="stage-top" style="right:auto;left:.7rem"><div class="seg mode" data-modeseg><button aria-pressed="false" data-m="now">Today</button><button aria-pressed="true" data-m="new">Proposed</button></div></div>
+    <div class="lbbar" id="lbbar" style="margin-top:2.6rem">
+      <button type="button" data-tip="Play slideshow" aria-label="Play slideshow"><svg class="i" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M8 5.5v13l10-6.5z" fill="currentColor"/></svg></button>
+      <button type="button" data-tip="Photo details" aria-label="Photo details"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r=".6" fill="currentColor"/></svg></button>
+      <button type="button" data-tip="Background" aria-label="Background"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1.5"/><rect x="8" y="9" width="8" height="6" fill="currentColor" stroke="none"/></svg></button>
+      <button type="button">Similar</button><button type="button">Match</button>
+      <span class="sep"></span>
+      <button type="button" data-tip="Close" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
+    </div>
+    <div class="ph p3 lbphoto"></div>
+    <div class="tip" id="tip"></div>
+  </div>
+</section>
+
+<!-- D12 -->
+<section class="d" id="d12" data-name="Window">
+  <div>
+    <p class="id">D11 · the Mac app</p>
+    <h2>No grey title bar</h2>
+    <p class="what">The page runs up to the window’s top edge and the window buttons sit inside the Archive’s own bar, centred on its line, as in Photos, Arc and Linear. The strip around them still drags the window, and a double-click on it zooms, as macOS does.</p>
+    <dl>
+      <div><dt>Today</dt><span class="lead"></span><dd>a 28 px system title bar in grey over the dark page</dd></div>
+      <div><dt>Seen in</dt><span class="lead"></span><dd>Photos, Arc, Linear, Things</dd></div>
+    </dl>
+  </div>
+  <div class="stage" data-mode="new" style="min-height:0">
+    <div class="win"><div class="tb"><div class="lights"><i></i><i></i><i></i></div>Colour Archive</div><div class="pg"><div class="bar"><span class="nm">Colour Archive</span><span class="sg"><i></i><i></i><i></i></span></div><span class="cap">Today</span></div></div>
+    <div class="win new"><div class="pg"><div class="lights"><i></i><i></i><i></i></div><div class="bar"><span class="nm">Colour Archive</span><span class="sg"><i></i><i></i><i></i></span></div><span class="cap">Proposed</span></div></div>
+  </div>
+</section>
+
+<!-- D14 -->
+<section class="d" id="d14" data-name="Sound">
+  <div>
+    <p class="id">D12 · optional, off unless you want it</p>
+    <h2>A quiet shutter for the few things that are kept</h2>
+    <p class="what">A soft mechanical click, made in the page (no sound files), only when something is kept for good: a photo added, a zine or book PDF saved, a moving photo made. Never on taps or navigation. Silent when the Mac or phone is muted, and under a switch if you want it at all.</p>
+    <dl>
+      <div><dt>Today</dt><span class="lead"></span><dd>silent</dd></div>
+      <div><dt>Seen in</dt><span class="lead"></span><dd>Halide, Teenage Engineering, Playdate</dd></div>
+    </dl>
+    <p class="try">Turn sound on (your volume), then press.</p>
+  </div>
+  <div class="stage" data-mode="new" style="min-height:220px">
+    <div class="row"><button class="btn" type="button" id="snd-on" aria-pressed="false">Sound off</button></div>
+    <div class="row"><button class="btn primary" type="button" data-snd="shutter">Add photos</button><button class="btn" type="button" data-snd="shutter">Save PDF</button><button class="btn" type="button" data-snd="tick">Digital</button></div>
+  </div>
+</section>
+
+
+<!-- From the list -->
+<section class="d" id="list" data-name="Your list">
+  <div>
+    <p class="id">L1–L7 · from your list</p>
+    <h2>The ones from your list the app doesn’t have yet</h2>
+    <p class="what">Each pair is today on the left, proposed on the right. Also from your list: popovers grow from their own button (L3), and the Undo bar and corner notes swipe away (L6, with D3).</p>
+    <dl>
+      <div><dt>Already in the app</dt><span class="lead"></span><dd>sliding segments, glass with a lit edge, hairlines, grain, the floating bar, sheets with a grabber, frosted headers, tabular numbers</dd></div>
+      <div><dt>Left out</dt><span class="lead"></span><dd>ambient glows, bento grids, skeleton shimmer, text gradients, shrinking the page behind a sheet</dd></div>
+    </dl>
+    <p class="try">Press and hold the switch and the bar; press play.</p>
+  </div>
+  <div class="stage" data-mode="new">
+    <div class="cell"><h4>Spring switch <small>L1</small></h4><div class="demo"><input type="checkbox" class="sw old" aria-label="Today’s switch"><span class="lab">today</span><input type="checkbox" class="sw new" aria-label="Proposed switch" id="l1"><span class="lab">proposed: hold it</span></div></div>
+    <div class="cell"><h4>Play becomes pause <small>L2</small></h4><div class="demo"><button class="pp" type="button" id="pp-old" aria-label="Play"><svg viewBox="0 0 24 24"><path d="M7 4.5 L19 12 L19 12 L7 19.5 Z"/></svg></button><span class="lab">today</span><button class="pp" type="button" id="pp-new" aria-label="Play"><svg viewBox="0 0 24 24"><path id="pp-a" d="M7 4.5 L13 8.25 L13 15.75 L7 19.5 Z"/><path id="pp-b" d="M13 8.25 L19 12 L19 12 L13 15.75 Z"/></svg></button><span class="lab">proposed</span></div></div>
+    <div class="cell"><h4>Scrubber thickens when held <small>L5</small></h4><div class="demo" style="flex-direction:column;align-items:stretch;gap:.4rem"><div class="scrub old"><div class="tr"><i></i></div></div><span class="lab">today</span><div class="scrub new" id="l5"><div class="tr"><i></i></div></div><span class="lab">proposed: hover or hold</span></div></div>
+    <div class="cell"><h4>Squircle corners, Mac app <small>L7</small></h4><div class="demo"><div class="sq"></div><span class="lab">round</span><div class="sq s"></div><span class="lab">squircle (Chrome engine only)</span></div></div>
+    <div class="cell" style="grid-column:1/-1"><h4>Half-pixel hairlines on Retina <small>L4</small></h4><div class="demo"><div class="hl"><i></i><i></i><i></i></div><span class="lab">1 px</span><div class="hl"><i class="half"></i><i class="half"></i><i class="half"></i></div><span class="lab">0.5 px</span></div></div>
+  </div>
+</section>
+
+<!-- D13 -->
+<section class="d" id="d13" data-name="Small things">
+  <div>
+    <p class="id">D13 · all pages</p>
+    <h2>Smaller things nobody notices until they’re missing</h2>
+    <p class="what">No pictures for these: each is a line or two of CSS, and only noticed when it goes wrong.</p>
+  </div>
+  <ul class="ledger">
+    <li><b>No grey flash on tap</b><em>iPhone</em><span>Safari draws a grey box over anything tapped. Turn it off app-wide; the press spring is the feedback.</span></li>
+    <li><b>Fast taps stay taps</b><em>iPhone</em><span>Two quick taps on a button (a stepper, the date arrows) can zoom the page instead. Buttons get <code>touch-action: manipulation</code>.</span></li>
+    <li><b>Double-clicking a button selects nothing</b><em>Mac</em><span>A quick double-click on “Digital” or “Next” highlights the word in blue. Control labels become unselectable; prose and captions stay selectable.</span></li>
+    <li><b>The page doesn’t shift when a sheet opens</b><em>Mac with a mouse</em><span>With scroll bars always shown, locking the page behind a sheet removes the bar and the page jumps 15 px sideways. A stable scroll-bar gutter keeps it still.</span></li>
+    <li><b>The ring steps aside while you type</b><em>Mac</em><span>As macOS hides its pointer when you start typing, the ring fades while you type in ⌘K or search, and comes back when the mouse moves.</span></li>
+    <li><b>⌘K opens at once</b><em>Mac</em><span>It’s reached for many times a day from the keyboard, so it appears in the same frame, with no 300 ms spring. Raycast and Linear do the same.</span></li>
+    <li><b>A still mouse doesn’t move the ⌘K selection</b><em>Mac</em><span>When the list scrolls under a pointer that hasn’t moved, the highlight stays where the arrow keys put it. Only a real mouse movement takes it.</span></li>
+    <li><b>The chosen row blinks before a menu closes</b><em>Mac</em><span>As macOS menus do: the row you picked flashes once (about 70 ms), then the menu fades, so you see what you chose.</span></li>
+    <li><b>Nothing animates while the window is resized</b><em>Mac app</em><span>Segment thumbs and the tab pill jump into place during a resize instead of springing after the edge.</span></li>
+    <li><b>A missing picture never shows the broken-image icon</b><em>all</em><span>If a file is missing, its tile keeps its colour placeholder instead of the browser’s torn-page icon and grey box.</span></li>
+  </ul>
+</section>
+
+</main>
+
+<footer class="wrap">Drawn stand-ins only; nothing here reads the archive. Each “Today” is what the app does on main as of 19 Dec 2026.</footer>
+
+<script>
+{
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+const modeOf = (el) => el.closest('.stage')?.dataset.mode || 'new';
+
+/* jump row */
+const jump = $('#jump');
+$$('section.d').forEach((s) => {
+  const a = document.createElement('a');
+  a.href = '#' + s.id;
+  const b = document.createElement('b');
+  b.textContent = $('.id', s).textContent.split(' ')[0];
+  a.append(b, document.createTextNode(s.dataset.name));
+  jump.append(a);
+});
+
+/* haptic: Android vibrates; iPhone (iOS 18+) ticks when a switch is toggled through its label */
+let hlabel = null;
+function haptic() {
+  try {
+    if (navigator.vibrate) { navigator.vibrate(8); return; }
+    if (!hlabel) {
+      hlabel = document.createElement('label');
+      hlabel.setAttribute('aria-hidden', 'true');
+      hlabel.style.cssText = 'position:fixed;left:-200px;top:0;width:1px;height:1px;overflow:hidden;opacity:0';
+      const inp = document.createElement('input');
+      inp.type = 'checkbox'; inp.setAttribute('switch', ''); inp.tabIndex = -1;
+      hlabel.append(inp);
+      document.body.append(hlabel);
+    }
+    hlabel.click();
+  } catch (e) { /* no haptics here */ }
+}
+
+/* segmented controls with a gliding thumb */
+function placeThumb(seg, animate) {
+  const on = $('button[aria-pressed="true"]', seg);
+  let th = $(':scope > .thumb', seg);
+  if (!th) { th = document.createElement('span'); th.className = 'thumb'; seg.prepend(th); }
+  if (!on) return;
+  if (!animate) th.style.transition = 'none';
+  th.style.width = on.offsetWidth + 'px';
+  th.style.transform = `translateX(${on.offsetLeft}px)`;
+  if (!animate) { th.offsetWidth; th.style.transition = ''; }
+}
+function initSeg(seg, onChange) {
+  placeThumb(seg, false);
+  seg.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || !seg.contains(b) || b.getAttribute('aria-pressed') === 'true') return;
+    $$(':scope > button', seg).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    placeThumb(seg, true);
+    if (seg.hasAttribute('data-tick') && modeOf(seg) === 'new') { haptic(); }
+    onChange?.(b);
+  });
+}
+$$('[data-seg]').forEach((s) => { if (s.id !== 'd2f') initSeg(s); });
+addEventListener('resize', () => $$('[data-seg], [data-modeseg]').forEach((s) => placeThumb(s, false)));
+document.fonts?.ready.then(() => $$('[data-seg], [data-modeseg]').forEach((s) => placeThumb(s, false)));
+
+/* Today / Proposed */
+const onMode = new Map();
+$$('[data-modeseg]').forEach((seg) => initSeg(seg, (b) => {
+  const st = seg.closest('.stage');
+  st.dataset.mode = b.dataset.m;
+  onMode.get(st)?.(b.dataset.m);
+}));
+
+/* ---------- D1 ring ---------- */
+{
+  const st = $('#d1 .stage'), ring = $('.ring', st);
+  let current = null, snapT = 0;
+  const set = (x, y, w, h, r) => {
+    ring.style.translate = `${x}px ${y}px`;
+    ring.style.width = w + 'px'; ring.style.height = h + 'px'; ring.style.borderRadius = r + 'px';
+  };
+  const clearLean = () => { if (current && current.dataset) current.style.translate = ''; };
+  st.addEventListener('pointermove', (e) => {
+    if (e.pointerType && e.pointerType !== 'mouse') return;
+    const sr = st.getBoundingClientRect();
+    const x = e.clientX - sr.left, y = e.clientY - sr.top;
+    const mode = st.dataset.mode;
+    ring.classList.add('on');
+    const ctl = e.target.closest('button:not([data-m])');
+    const inMode = e.target.closest('[data-modeseg]');
+    const photo = e.target.closest('[data-photo]');
+    const t = inMode ? null : (ctl || photo);
+    if (t !== current) {
+      clearLean();
+      current = t;
+      ring.classList.add('snap');
+      clearTimeout(snapT); snapT = setTimeout(() => ring.classList.remove('snap'), 300);
+    }
+    ring.classList.remove('fill', 'vf', 'now-hover');
+    if (mode === 'now') {
+      const s = t ? 54 : 26;
+      if (t) ring.classList.add('now-hover');
+      ring.classList.remove('snap');
+      set(x - s / 2, y - s / 2, s, s, s / 2);
+      return;
+    }
+    if (ctl && !inMode) {
+      const r = ctl.getBoundingClientRect();
+      const cx = r.left - sr.left + r.width / 2, cy = r.top - sr.top + r.height / 2;
+      const nx = Math.max(-1, Math.min(1, (x - cx) / (r.width / 2)));
+      const ny = Math.max(-1, Math.min(1, (y - cy) / (r.height / 2)));
+      const lean = 3;
+      const rad = Math.min(parseFloat(getComputedStyle(ctl).borderTopLeftRadius) || 8, r.height / 2) + 4;
+      ring.classList.add('fill');
+      set(r.left - sr.left - 4 + nx * lean, r.top - sr.top - 4 + ny * lean * 0.6, r.width + 8, r.height + 8, rad);
+      ctl.style.translate = `${nx * 1.5}px ${ny * 1}px`;
+      return;
+    }
+    if (photo) { ring.classList.add('vf'); set(x - 19, y - 15, 38, 30, 2); return; }
+    set(x - 13, y - 13, 26, 26, 13);
+  });
+  st.addEventListener('pointerleave', () => { ring.classList.remove('on'); clearLean(); current = null; });
+  st.addEventListener('pointerdown', () => ring.classList.add('down'));
+  addEventListener('pointerup', () => ring.classList.remove('down'));
+  onMode.set(st, () => { clearLean(); current = null; });
+}
+
+/* ---------- D2 rolling counts ---------- */
+function makeRoll(el, len) {
+  el.textContent = '';
+  for (let i = 0; i < len; i++) {
+    const dg = document.createElement('span'); dg.className = 'dg';
+    const col = document.createElement('span'); col.className = 'col';
+    for (let d = 0; d <= 9; d++) { const s = document.createElement('span'); s.textContent = d; col.append(s); }
+    dg.append(col); el.append(dg);
+  }
+  el.setAttribute('aria-hidden', 'true');
+  const label = document.createElement('span');
+  label.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)';
+  el.after(label);
+  el._label = label;
+}
+function setRoll(el, n, animate) {
+  const digits = $$('.dg', el), s = String(n), pad = digits.length - s.length;
+  el.classList.toggle('instant', !animate || reduce.matches);
+  digits.forEach((dg, i) => {
+    const ch = i < pad ? null : Number(s[i - pad]);
+    dg.classList.toggle('blank', ch === null);
+    const col = $('.col', dg);
+    col.style.transitionDelay = animate ? `${(digits.length - 1 - i) * 40}ms` : '0ms';
+    col.style.translate = `0 ${-(ch ?? 0) * 1.2}em`;
+  });
+  el._label.textContent = s;
+}
+{
+  const a = $('#d2a'), b = $('#d2b'), c = $('#d2c'), st = $('#d2 .stage');
+  [a, b, c].forEach((el, i) => makeRoll(el, [3, 1, 2][i]));
+  const data = { all: [117, 8, 26], dig: [84, 8, 19], film: [33, 6, 7] };
+  const show = (k, animate) => { [a, b, c].forEach((el, i) => setRoll(el, data[k][i], animate)); st.classList.toggle('dig', k === 'dig'); st.classList.toggle('film', k === 'film'); };
+  show('all', false);
+  initSeg($('#d2f'), (btn) => show(btn.dataset.v, st.dataset.mode === 'new'));
+}
+
+/* ---------- D3 undo ---------- */
+{
+  const grid = $('#ugrid'), bar = $('#undo'), st = $('#d3 .stage'), fuse = $('.fuse', bar);
+  const kinds = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'];
+  kinds.forEach((k) => {
+    const t = document.createElement('div'); t.className = 'tile ph ' + k;
+    const x = document.createElement('button'); x.className = 'x'; x.type = 'button'; x.setAttribute('aria-label', 'Remove');
+    x.innerText = '×';
+    t.append(x); grid.append(t);
+  });
+  let last = null, timer = 0, fuseA = null, leaving = null;
+  const hide = () => {
+    clearTimeout(timer); fuseA?.cancel(); fuseA = null;
+    if (bar.hidden) return;
+    if (st.dataset.mode === 'new' && !reduce.matches) {
+      leaving = bar.animate([{ opacity: 1, translate: '-50% 0' }, { opacity: 0, translate: '-50% 6px' }], { duration: 150, easing: 'cubic-bezier(.4,0,1,1)' });
+      leaving.onfinish = () => { bar.hidden = true; leaving = null; };
+    } else bar.hidden = true;
+  };
+  const show = () => {
+    leaving?.cancel(); leaving = null;
+    bar.hidden = false;
+    bar.classList.toggle('new', st.dataset.mode === 'new');
+    clearTimeout(timer); fuseA?.cancel();
+    if (st.dataset.mode === 'new') {
+      if (!reduce.matches) bar.animate([{ opacity: 0, translate: '-50% 14px', scale: .97 }, { opacity: 1, translate: '-50% 0', scale: 1 }], { duration: 480, easing: getComputedStyle(document.documentElement).getPropertyValue('--spring-move').trim() || 'ease-out' });
+      fuseA = fuse.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: 6000, easing: 'linear', fill: 'forwards' });
+      fuseA.onfinish = hide;
+    } else timer = setTimeout(hide, 6000);
+  };
+  const pause = () => fuseA?.pause();
+  const play = () => { if (fuseA && fuseA.playState === 'paused' && !bar.matches(':hover') && !bar.contains(document.activeElement)) fuseA.play(); };
+  bar.addEventListener('pointerenter', pause); bar.addEventListener('pointerleave', play);
+  bar.addEventListener('focusin', pause); bar.addEventListener('focusout', () => setTimeout(play));
+  document.addEventListener('visibilitychange', () => (document.hidden ? pause() : play()));
+  grid.addEventListener('click', (e) => {
+    const x = e.target.closest('.x'); if (!x) return;
+    if (last) last.classList.add('gone');
+    const t = x.parentElement; last = t;
+    if (st.dataset.mode === 'new' && !reduce.matches) { t.classList.add('going'); setTimeout(() => { if (t.classList.contains('going')) t.classList.add('gone'); }, 200); }
+    else t.classList.add('gone');
+    show();
+  });
+  $('#undo-b').addEventListener('click', () => { if (last) { last.classList.remove('gone', 'going'); last = null; } hide(); });
+}
+
+/* ---------- D4 focus that glides ---------- */
+{
+  const st = $('#d4 .stage'), fr = $('.fring', st);
+  let shown = false;
+  st.addEventListener('focusin', (e) => {
+    const el = e.target;
+    if (st.dataset.mode !== 'new' || el.closest('[data-modeseg]') || !el.matches(':focus-visible')) { fr.classList.remove('on'); shown = false; return; }
+    const sr = st.getBoundingClientRect(), r = el.getBoundingClientRect();
+    const rad = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 8, r.height / 2) + 4;
+    fr.classList.toggle('go', shown && !reduce.matches);
+    fr.style.translate = `${r.left - sr.left - 4}px ${r.top - sr.top - 4}px`;
+    fr.style.width = r.width + 8 + 'px'; fr.style.height = r.height + 8 + 'px'; fr.style.borderRadius = rad + 'px';
+    fr.classList.add('on'); shown = true;
+  });
+  st.addEventListener('focusout', (e) => { if (!st.contains(e.relatedTarget)) { fr.classList.remove('on'); shown = false; } });
+}
+
+/* ---------- D5 tab bar ---------- */
+{
+  const st = $('#d6 .stage'), bar = $('#tbar'), pill = $('.pill', bar), sc = $('#scroller');
+  const cols = $('#cols');
+  ['p1', 'p3', 'p6', 'p2', 'p4', 'p5', 'p7', 'p8', 'p3', 'p1', 'p6', 'p4', 'p2', 'p5', 'p8', 'p7'].forEach((k) => { const d = document.createElement('div'); d.className = 'ph ' + k; cols.append(d); });
+  const place = (animate) => {
+    const on = $('[aria-current]', bar);
+    if (!animate) pill.style.transition = 'none';
+    pill.style.width = on.offsetWidth + 'px';
+    pill.style.translate = `${on.offsetLeft - 4}px 0`;
+    pill.style.left = '4px';
+    if (!animate) { pill.offsetWidth; pill.style.transition = ''; }
+  };
+  place(false);
+  bar.addEventListener('click', (e) => {
+    const t = e.target.closest('.tab'); if (!t) return;
+    const isNew = st.dataset.mode === 'new';
+    if (t.hasAttribute('aria-current')) {
+      if (isNew) {
+        if (sc.scrollTop > 0) sc.scrollTo({ top: 0, behavior: reduce.matches ? 'auto' : 'smooth' });
+      } else {
+        const bl = $('#blank'); bl.classList.remove('flash'); bl.offsetWidth; bl.classList.add('flash');
+        setTimeout(() => { sc.scrollTop = 0; }, 60);
+      }
+      return;
+    }
+    $$('.tab', bar).forEach((x) => x.removeAttribute('aria-current'));
+    t.setAttribute('aria-current', 'page');
+    place(true);
+    if (isNew) { haptic(); t.classList.add('bump'); setTimeout(() => t.classList.remove('bump'), 180); }
+  });
+}
+
+/* ---------- D6 edges ---------- */
+{
+  const chips = $('#chips'), pages = $('#pages');
+  [['Saul Leiter', 6], ['Ernst Haas', 3], ['Joel Meyerowitz', 5], ['Rinko Kawauchi', 2], ['Harry Gruyaert', 4], ['William Eggleston', 3], ['Fred Herzog', 2], ['Stephen Shore', 1]].forEach(([n, c]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'chip';
+    b.append(document.createTextNode(n)); const s = document.createElement('small'); s.textContent = c; b.append(s); chips.append(b);
+  });
+  ['Cover', 'Pages 2–3', 'Pages 4–5', 'Pages 6–7', 'Pages 8–9', 'Pages 10–11', 'Pages 12–13', 'Back'].forEach((n, i) => {
+    const d = document.createElement('div'); d.className = 'pg';
+    const p = document.createElement('i'); if (i === 0) p.className = 'dark';
+    const s = document.createElement('span'); s.textContent = n; d.append(p, s); pages.append(d);
+  });
+  const edge = (row) => {
+    const max = row.scrollWidth - row.clientWidth;
+    row.style.setProperty('--l', Math.min(row.scrollLeft, 36) + 'px');
+    row.style.setProperty('--r', Math.min(Math.max(max - row.scrollLeft, 0), 36) + 'px');
+  };
+  [chips, pages].forEach((r) => { r.addEventListener('scroll', () => edge(r), { passive: true }); edge(r); });
+  addEventListener('resize', () => [chips, pages].forEach(edge));
+}
+
+/* ---------- D7 done where you pressed ---------- */
+{
+  const st = $('#d8 .stage'), pill = $('#pill');
+  let pt = 0;
+  $$('.act', st).forEach((b) => {
+    let t = 0;
+    b.addEventListener('click', () => {
+      if (b.querySelector('.a').textContent.startsWith('Copy')) navigator.clipboard?.writeText(location.href).catch(() => {});
+      if (st.dataset.mode === 'new') {
+        b.classList.add('done'); clearTimeout(t); t = setTimeout(() => b.classList.remove('done'), 1800);
+      } else {
+        pill.textContent = b.dataset.done; pill.classList.add('show'); clearTimeout(pt); pt = setTimeout(() => pill.classList.remove('show'), 1600);
+      }
+    });
+  });
+}
+
+/* ---------- D8 ticks ---------- */
+{
+  const st = $('#d9 .stage'), tr = $('#track'), th = $('#tthumb'), clock = $('#clock'), marks = $('#marks'), flash = $('#hflash');
+  const M = [['Sunrise', 333], ['Golden', 381], ['Noon', 786], ['Golden', 1190], ['Sunset', 1238]];
+  const tags = M.map(([n, m]) => {
+    const tick = document.createElement('span'); tick.className = 'mk'; tick.style.left = (m / 1440 * 100) + '%'; tr.append(tick);
+    const s = document.createElement('span'); s.textContent = n; s.style.left = (m / 1440 * 100) + '%'; marks.append(s);
+    return { m, tick, s };
+  });
+  let minute = 766, last = 766, held = null;
+  const fmt = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+  const day = (m) => (m < 333 || m > 1238 ? 'Night' : m < 381 || m > 1190 ? 'Golden hour' : 'Daylight');
+  const draw = () => {
+    th.style.left = (minute / 1440 * 100) + '%';
+    clock.firstChild.textContent = fmt(minute);
+    clock.querySelector('small').textContent = day(minute);
+    tr.setAttribute('aria-valuenow', String(Math.round(minute)));
+  };
+  const hit = (tag) => {
+    haptic();
+    tag.tick.classList.add('hit'); tag.s.classList.add('hit');
+    flash.classList.remove('go'); flash.offsetWidth; flash.classList.add('go');
+    setTimeout(() => { tag.tick.classList.remove('hit'); tag.s.classList.remove('hit'); }, 260);
+  };
+  const move = (raw) => {
+    const isNew = st.dataset.mode === 'new';
+    let m = Math.max(0, Math.min(1439, raw));
+    if (isNew) {
+      // a soft detent: within 7 minutes of a moment, the bar holds on it
+      const near = tags.find((t) => Math.abs(m - t.m) <= 7);
+      if (near) m = near.m;
+      for (const t of tags) if ((last < t.m && m >= t.m) || (last > t.m && m <= t.m)) { if (held !== t) hit(t); held = t; }
+      if (!near) held = null;
+    }
+    last = m; minute = m; draw();
+  };
+  const at = (e) => { const r = tr.getBoundingClientRect(); return (e.clientX - r.left) / r.width * 1440; };
+  tr.addEventListener('pointerdown', (e) => { tr.setPointerCapture(e.pointerId); move(at(e)); });
+  tr.addEventListener('pointermove', (e) => { if (tr.hasPointerCapture(e.pointerId)) move(at(e)); });
+  tr.addEventListener('keydown', (e) => {
+    const step = e.shiftKey ? 30 : 5;
+    if (e.key === 'ArrowRight') { move(minute + step); e.preventDefault(); }
+    if (e.key === 'ArrowLeft') { move(minute - step); e.preventDefault(); }
+  });
+  draw();
+}
+
+/* ---------- D10 names on hover ---------- */
+{
+  const st = $('#d11 .stage'), bar = $('#lbbar'), tip = $('#tip');
+  let warm = false, showT = 0, coolT = 0;
+  const btns = $$('button[data-tip]', bar);
+  const applyMode = (m) => btns.forEach((b) => { if (m === 'now') b.title = b.dataset.tip; else b.removeAttribute('title'); });
+  applyMode('new'); onMode.set(st, applyMode);
+  const put = (b) => {
+    const sr = st.getBoundingClientRect(), r = b.getBoundingClientRect();
+    tip.textContent = b.dataset.tip;
+    const w = tip.offsetWidth;
+    tip.style.left = Math.max(8, Math.min(sr.width - w - 8, r.left - sr.left + r.width / 2 - w / 2)) + 'px';
+    tip.style.top = (r.bottom - sr.top + 8) + 'px';
+  };
+  bar.addEventListener('pointerover', (e) => {
+    if (st.dataset.mode !== 'new') return;
+    const b = e.target.closest('button[data-tip]');
+    if (!b) return;
+    clearTimeout(coolT); clearTimeout(showT);
+    if (warm) { tip.classList.add('warm'); put(b); tip.classList.add('show'); }
+    else showT = setTimeout(() => { tip.classList.remove('warm'); put(b); tip.classList.add('show'); warm = true; }, 500);
+  });
+  bar.addEventListener('pointerout', (e) => {
+    const b = e.target.closest('button[data-tip]');
+    if (!b || b.contains(e.relatedTarget)) return;
+    clearTimeout(showT);
+    tip.classList.remove('show');
+    clearTimeout(coolT); coolT = setTimeout(() => { warm = false; }, 400);
+  });
+}
+
+
+/* ---------- list items ---------- */
+{
+  $('#l1').addEventListener('change', () => haptic());
+  const old = $('#pp-old'); let po = false;
+  old.addEventListener('click', () => { po = !po; old.querySelector('path').setAttribute('d', po ? 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z' : 'M7 4.5 L19 12 L19 12 L7 19.5 Z'); old.setAttribute('aria-label', po ? 'Pause' : 'Play'); });
+  const nb = $('#pp-new'), a = $('#pp-a'), b = $('#pp-b'); let pn = false;
+  const shape = (on) => {
+    a.style.d = on ? 'path("M6.5 5 L10.5 5 L10.5 19 L6.5 19 Z")' : 'path("M7 4.5 L13 8.25 L13 15.75 L7 19.5 Z")';
+    b.style.d = on ? 'path("M13.5 5 L17.5 5 L17.5 19 L13.5 19 Z")' : 'path("M13 8.25 L19 12 L19 12 L13 15.75 Z")';
+  };
+  nb.addEventListener('click', () => { pn = !pn; shape(pn); nb.setAttribute('aria-label', pn ? 'Pause' : 'Play'); });
+  $$('.scrub').forEach((s) => {
+    const fill = $('i', s);
+    const set = (e) => { const r = s.getBoundingClientRect(); fill.style.width = Math.max(0, Math.min(100, (e.clientX - r.left) / r.width * 100)) + '%'; };
+    s.addEventListener('pointerdown', (e) => { s.setPointerCapture(e.pointerId); s.classList.add('held'); set(e); });
+    s.addEventListener('pointermove', (e) => { if (s.hasPointerCapture(e.pointerId)) set(e); });
+    s.addEventListener('pointerup', () => s.classList.remove('held'));
+    s.addEventListener('pointercancel', () => s.classList.remove('held'));
+  });
+}
+
+/* ---------- D12 sound ---------- */
+{
+  let on = false, ctx = null;
+  const sw = $('#snd-on');
+  sw.addEventListener('click', () => { on = !on; sw.setAttribute('aria-pressed', String(on)); sw.textContent = on ? 'Sound on' : 'Sound off'; });
+  const click = (kind) => {
+    if (!on) return;
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      const now = ctx.currentTime;
+      const burst = (t, dur, freq, gain) => {
+        const len = Math.floor(ctx.sampleRate * dur);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
+        const src = ctx.createBufferSource(); src.buffer = buf;
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = 1.2;
+        const g = ctx.createGain(); g.gain.value = gain;
+        src.connect(bp).connect(g).connect(ctx.destination); src.start(now + t);
+      };
+      if (kind === 'shutter') { burst(0, 0.018, 3200, 0.5); burst(0.055, 0.03, 1800, 0.35); }
+      else burst(0, 0.008, 4200, 0.18);
+    } catch (e) { /* no audio */ }
+  };
+  $$('[data-snd]').forEach((b) => b.addEventListener('click', () => click(b.dataset.snd)));
+}
+}
+</script>
+</body>
+</html>
