@@ -4,6 +4,11 @@ Settled calls, newest first within each section. Don't re-open one without a rea
 from this session; if you do, say which line and why. Add new ones with the date.
 
 ## Product
+- 2026-12-19 · Chapter openers have no figure (Luca: remove it). Replaces #220 (2026-12-09); each
+  opener is the plain one again: index, name, count, colour band. Nothing finds or makes figures,
+  and the viewer's Chapter menu has no "Opener figure". What an archive already made
+  (`<id>-figure.avif`, `photo.figure`, `.archive/opener-figures.json`) stays owned, never an
+  orphan, until `npm run check:photos -- --fix` deletes it. Still covers keep their subject (#209).
 - 2026-12-09 · Moving covers whose subject stands still reveal the title instead of hiding it
   (Luca's answers): still means the picture under Vision's mask hardly changes (`MAX_MOTION` 5 gray
   levels over 0.1 s; Kyoto 1.4, the trams ~17), not that the mask is steady. Three reveals, picked in
@@ -13,8 +18,9 @@ from this session; if you do, say which line and why. Add new ones with the date
   ~1.6 s, then the kicker and buttons fade in and the loop plays behind a plain title. Moving covers
   only; stills keep the subject in front and the breath. Covers made earlier are measured the first
   time they're shown (no Vision rerun, no bulk pass).
-- 2026-12-08 · Round 19 (#223), Luca's yes: #220 a figure on each chapter opener; #221 Match
-  treats the subject and the rest apart, landing only if `npm run match:bench` improves; #213's
+- 2026-12-08 · Round 19 (#223), Luca's yes: #220 a figure on each chapter opener (removed
+  2026-12-19); #221 Match treats the subject and the rest apart, landing only if
+  `npm run match:bench` improves; #213's
   tilt switch sits in the Cover picker (iPhone asks for motion the first time it's turned on).
 - 2026-12-08 · Moving photos: Subject and Rest (after Clear) fill the brush with the still frame's
   subject, or everything but it, found on the Mac (Vision, `POST /api/motion/subject`, from the proxy
@@ -50,8 +56,8 @@ from this session; if you do, say which line and why. Add new ones with the date
   64 px). Never harder to read than the default unless the default covers > 5% of the subject.
   Saved as align/valign with `auto: true`; placing by hand wins; loading moves nothing. Where no
   spot is clear and readable, a plate or a light ink is Luca's call. The Book has no text on photos.
-- 2026-12-09 · Chapter openers (#220): one figure each, its photo's subject cut out
-  (`<id>-figure.avif`, `photo.figure`, published), standing on the opener's foot in front of the name;
+- 2026-12-09 · Replaced 2026-12-19 (openers have no figure). Chapter openers (#220): one
+  figure each, its photo's subject cut out (`<id>-figure.avif`, `photo.figure`, published), standing on the opener's foot in front of the name;
   index, count and band stay on top. No letter's ink more than 20% behind it (counted on the letter
   in its own font), at most half the name, first 40% of the first line clear; it shrinks to 55% of
   the opener height, then stands beside the name. Luca's pick ("Opener figure" in the viewer's

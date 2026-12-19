@@ -142,7 +142,8 @@ export function auditPhotos(photos: Photo[], present: Iterable<string>): Audit {
     if (photo.motion?.coverBrush) owned.add(fileOf(photo.motion.coverBrush.png.split('?')[0]));
     // So is a still cover's subject (`<id>-cover-mask.png`), made again the same way.
     if (photo.coverMask) owned.add(fileOf(photo.coverMask.png));
-    // And its chapter opener figure (`<id>-figure.avif`), made again from that mask.
+    // And a chapter opener figure left from #220 (`<id>-figure.avif`, legacy), until
+    // `check:photos --fix` takes it away.
     if (photo.figure) owned.add(fileOf(photo.figure.avif));
   }
 

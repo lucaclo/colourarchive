@@ -235,16 +235,27 @@ export function setCoverMask(id: string, mask: NonNullable<Photo['coverMask']> |
   });
 }
 
-/** A still's opener figure (lib/opener-figures.ts). Kept only on a still still in the
- *  archive with a subject: false when it's gone, moving, or has no mask. */
-export function setFigure(id: string, figure: NonNullable<Photo['figure']>): Promise<boolean> {
+/** Take the chapter opener figures left from #220 (legacy) off every photo, and rebuild.
+ *  Returns the files they named, for the caller to delete. From the `check:photos --fix`
+ *  CLI, so the store's modification time is checked as in replaceDerivatives. */
+export function dropFigures(): Promise<string[]> {
   return withLock(async () => {
-    const photos = await readStore();
-    const photo = photos.find((p) => p.id === id);
-    if (!photo || photo.motion || !photo.coverMask) return false;
-    await writeJson(STORE_PATH, photos.map((p): Photo => (p.id === id ? { ...p, figure } : p)));
-    await rebuild();
-    return true;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const stamp = await mtimeOf(STORE_PATH);
+      const photos = await readStore();
+      const files = photos.flatMap((p) => (p.figure ? [path.basename(p.figure.avif)] : []));
+      if (!files.length) return [];
+      const next = photos.map((p): Photo => {
+        if (!p.figure) return p;
+        const { figure: _old, ...rest } = p;
+        return rest;
+      });
+      if ((await mtimeOf(STORE_PATH)) !== stamp) continue; // someone wrote while we read
+      await writeJson(STORE_PATH, next, stamp);
+      await rebuild();
+      return files;
+    }
+    throw new Error('photos.json kept changing under the figure clean-up — is an upload running? Nothing was written.');
   });
 }
 
@@ -556,7 +567,7 @@ async function removePhotoLocked(id: string): Promise<{ manifest: Manifest; remo
   }
   // A still cover's subject (motion/cover-mask.ts) is made again if it comes back.
   if (photo.coverMask) await fs.rm(path.join(IMG_DIR, path.basename(photo.coverMask.png)), { force: true });
-  // So is its opener figure (lib/opener-figures.ts).
+  // A chapter opener figure left from #220 (legacy) goes too.
   if (photo.figure) await fs.rm(path.join(IMG_DIR, path.basename(photo.figure.avif)), { force: true });
 
   await writeJson(STORE_PATH, photos.filter((p) => p.id !== id));

@@ -90,8 +90,9 @@ export interface Photo {
    *  the subject, drawn over the title. null: checked, nothing worth cutting, not asked
    *  again. Absent: not checked yet. A moving photo never has one (its cover video does it). */
   coverMask?: { png: string; width: number; height: number } | null;
-  /** Its subject cut out for a chapter opener (lib/opener-figures.ts): a transparent AVIF
-   *  trimmed to the subject, made from the photo and its cover mask. Absent: not made. */
+  /** Legacy: a chapter opener's cut-out figure (#220, removed 2026-12-19), `<id>-figure.avif`.
+   *  Nothing makes or shows it now; still owned by its photo so an archive that has one
+   *  doesn't call it an orphan, until `npm run check:photos -- --fix` takes it away. */
   figure?: { avif: string; width: number; height: number };
   // --- Similarity features (stored, stripped from the client manifest) ------
   embedding?: number[];  // 384-d DINOv2 visual fingerprint (subject + composition)
