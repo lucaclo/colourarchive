@@ -1,4 +1,4 @@
-import { gradeSrgb, type Grade } from './grade';
+import { gradeParts, partsAt, PARTS, type Grade } from './grade';
 
 // One table, read in three places. The grade (grade.ts) is baked at a given
 // strength over encoded sRGB, red fastest (the .cube order), and read back by
@@ -15,21 +15,40 @@ export interface Table {
 }
 
 export function bakeTable(g: Grade, strength: number, size = TABLE_SIZE): Table {
+  if (!(strength > 0)) return identityTable(size);
+  const parts = partsFor(g, size);
   const data = new Float32Array(size * size * size * 3);
   const out = new Float64Array(3);
-  const n = size - 1;
-  let i = 0;
-  for (let b = 0; b < size; b++) {
-    for (let gr = 0; gr < size; gr++) {
-      for (let r = 0; r < size; r++) {
-        gradeSrgb(g, r / n, gr / n, b / n, strength, out);
-        data[i++] = out[0];
-        data[i++] = out[1];
-        data[i++] = out[2];
-      }
-    }
+  for (let i = 0, k = 0; k < parts.length; k += PARTS) {
+    partsAt(parts, k, strength, out);
+    data[i++] = out[0];
+    data[i++] = out[1];
+    data[i++] = out[2];
   }
   return { size, data };
+}
+
+/**
+ * The grade's work at every lattice point, made once a grade (and size): a
+ * new strength is then only a blend, well inside a frame of Strength's
+ * slider even on a phone. Let go with the grade.
+ */
+const kept = new WeakMap<Grade, Map<number, Float64Array>>();
+function partsFor(g: Grade, size: number): Float64Array {
+  let bySize = kept.get(g);
+  if (!bySize) kept.set(g, (bySize = new Map()));
+  let parts = bySize.get(size);
+  if (parts) return parts;
+  parts = new Float64Array(size * size * size * PARTS);
+  const n = size - 1;
+  let k = 0;
+  for (let b = 0; b < size; b++) {
+    for (let gr = 0; gr < size; gr++) {
+      for (let r = 0; r < size; r++, k += PARTS) gradeParts(g, r / n, gr / n, b / n, parts, k);
+    }
+  }
+  bySize.set(size, parts);
+  return parts;
 }
 
 /** The table that changes nothing. */

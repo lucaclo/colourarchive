@@ -567,7 +567,8 @@ export function startRecolour() {
           if ((err as Error).name !== 'NotAllowedError') throw err;
         }
       }
-      setReady({ key: k, file: f });
+      // Changed while it was made: the next tap makes it again.
+      if (key() === k) setReady({ key: k, file: f });
     } catch (err) {
       if (!current(mine)) return;
       console.warn('[recolour] image', err);
@@ -606,18 +607,24 @@ export function startRecolour() {
   /** The bar, the chips and the picked colour's row, as the colours stand. */
   function drawColours() {
     picked = Math.min(Math.max(0, picked), colours.length - 1);
-    bar.replaceChildren(...colours.map((c, i) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'rc-sw';
-      b.setAttribute('role', 'radio');
+    // The radios are kept while their number stays, so the one with the focus keeps it.
+    if (bar.children.length !== colours.length) {
+      bar.replaceChildren(...colours.map(() => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'rc-sw';
+        b.setAttribute('role', 'radio');
+        return b;
+      }));
+    }
+    radios().forEach((b, i) => {
+      const c = colours[i];
       b.setAttribute('aria-checked', String(i === picked));
       b.setAttribute('aria-label', `${c.hex}, ${amountOf(colours, i)}%`);
       b.tabIndex = i === picked ? 0 : -1;
       b.style.setProperty('--sw', c.hex);
       b.style.setProperty('--share', String(c.share));
-      return b;
-    }));
+    });
     chips.replaceChildren(...colours.map((c, i) => {
       const d = document.createElement('span');
       d.className = `rc-chip${i === picked ? ' is-on' : ''}`;
@@ -631,10 +638,12 @@ export function startRecolour() {
       wheelIn.value = c.hex;
       if (document.activeElement !== hexIn) hexIn.value = c.hex;
       amountIn.value = String(amountOf(colours, picked));
-      amountSay.textContent = `${amountIn.value}%`;
     }
+    // A lone colour has all of it, past the slider's end.
+    const pct = colours.length < 2 ? 100 : Number(amountIn.value);
+    amountSay.textContent = `${pct}%`;
     amountIn.disabled = colours.length < 2;
-    amountIn.setAttribute('aria-valuetext', `${amountIn.value}%`);
+    amountIn.setAttribute('aria-valuetext', `${pct}%`);
     removeBtn.disabled = colours.length < 2;
     addBtn.disabled = colours.length >= MAX_COLOURS;
     resetBtn.hidden = !pictures || !own;
@@ -672,7 +681,7 @@ export function startRecolour() {
   }
   bar.addEventListener('click', (e) => {
     const i = radios().indexOf((e.target as Element).closest('.rc-sw') as HTMLButtonElement);
-    if (i >= 0) pick(i);
+    if (i >= 0) pick(i, true);
   });
   bar.addEventListener('keydown', (e) => {
     const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
@@ -684,7 +693,8 @@ export function startRecolour() {
   });
   chips.addEventListener('click', (e) => {
     const i = Number((e.target as HTMLElement).closest<HTMLElement>('.rc-chip')?.dataset.i);
-    if (Number.isInteger(i)) pick(i);
+    // The chips take no focus: it goes to the colour's radio, inside the sheet.
+    if (Number.isInteger(i)) pick(i, true);
   });
   wheelIn.addEventListener('input', () => changed(setHex(colours, picked, wheelIn.value)));
   hexIn.addEventListener('input', () => {
@@ -693,18 +703,25 @@ export function startRecolour() {
     if (/^#[0-9a-f]{6}$/.test(hex) && hex !== colours[picked]?.hex) changed(setHex(colours, picked, hex));
   });
   hexIn.addEventListener('blur', () => { hexIn.value = colours[picked]?.hex ?? ''; });
-  hexIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') hexIn.blur(); });
+  // Enter settles the field on the colour as it stands, the focus staying in it.
+  hexIn.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    hexIn.value = colours[picked]?.hex ?? '';
+  });
   amountIn.addEventListener('input', () => changed(setAmount(colours, picked, Number(amountIn.value))));
   addBtn.addEventListener('click', () => {
     const r = addColour(colours, picked);
     if (!r) return;
     picked = r.at;
     changed(r.list);
-    // Straight on to choosing it, where the browser lets a page open its colour picker.
+    // Straight on to choosing it: the colour well has the focus (Add may now be
+    // off, at the most), and the browser's picker opens where it lets a page.
+    wheelIn.focus();
     try {
       wheelIn.showPicker?.();
     } catch {
-      wheelIn.focus();
+      // Not allowed here: the well is focused for a tap or Space.
     }
   });
   removeBtn.addEventListener('click', () => {

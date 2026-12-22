@@ -43,16 +43,25 @@ export const amountOf = (list: OwnSwatch[], i: number) => Math.round((list[i]?.s
 
 /**
  * Colour `i` takes `pct` percent of the photo; the others keep their
- * proportions in the rest. A lone colour has all of it.
+ * proportions in the rest, none under MIN_AMOUNT. A lone colour has all of it.
  */
 export function setAmount(list: OwnSwatch[], i: number, pct: number): OwnSwatch[] {
   if (list.length < 2 || !list[i]) return normalise(list);
-  const v = Math.min(100 - MIN_AMOUNT * (list.length - 1), Math.max(MIN_AMOUNT, pct)) / 100;
-  const rest = list.reduce((t, s, j) => (j === i ? t : t + s.share), 0);
-  return list.map((s, j) => {
-    if (j === i) return { ...s, share: v };
-    return { ...s, share: rest > 0 ? (s.share / rest) * (1 - v) : (1 - v) / (list.length - 1) };
-  });
+  const min = MIN_AMOUNT / 100;
+  const v = Math.min(1 - min * (list.length - 1), Math.max(min, pct / 100));
+  const base = normalise(list);
+  // Share the rest by proportion; any that would fall under the least is held
+  // there, and the others share what is left, until none falls under.
+  const held = new Set<number>();
+  for (;;) {
+    const left = 1 - v - min * held.size;
+    const free = base.reduce((t, s, j) => (j === i || held.has(j) ? t : t + s.share), 0);
+    const n = base.length - 1 - held.size;
+    const at = (j: number) => (free > 0 ? (base[j].share / free) * left : left / n);
+    const low = base.findIndex((_, j) => j !== i && !held.has(j) && at(j) < min);
+    if (low < 0) return base.map((s, j) => ({ ...s, share: j === i ? v : held.has(j) ? min : at(j) }));
+    held.add(low);
+  }
 }
 
 /** Colour `i` as `hex`. */

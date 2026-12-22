@@ -272,7 +272,8 @@ function meanLevel(L: number, a: number, b: number): number {
 function levelFor(target: number, a: number, b: number): number {
   let lo = 0;
   let hi = 1;
-  for (let i = 0; i < 16; i++) {
+  // 12 halvings: L to 1/4096, under a tenth of an 8-bit level.
+  for (let i = 0; i < 12; i++) {
     const m = (lo + hi) / 2;
     if (meanLevel(m, a, b) < target) lo = m;
     else hi = m;
@@ -435,6 +436,46 @@ const lab0 = new Float64Array(3);
 const lab1 = new Float64Array(3);
 const lin = new Float64Array(3);
 
+/** What `gradeParts` keeps for one colour: its OKLab, the graded colour in linear sRGB, and in OKLab. */
+export const PARTS = 9;
+
+/**
+ * The grade's work on one encoded sRGB colour at full strength, written to
+ * `out` at `at` (PARTS numbers), so that any strength after it is only a
+ * blend (`partsAt`): the table keeps them for Strength's slider (table.ts).
+ */
+export function gradeParts(g: Grade, r: number, gr: number, b: number, out: Float64Array, at = 0): Float64Array {
+  linearToOklab(srgbDecode(r), srgbDecode(gr), srgbDecode(b), lab0);
+  gradeOklabRaw(g, lab0[0], lab0[1], lab0[2], lab1);
+  fitGamut(lab1[0], lab1[1], lab1[2], lin);
+  out.set(lab0, at);
+  out.set(lin, at + 3);
+  linearToOklab(lin[0], lin[1], lin[2], lab1);
+  out.set(lab1, at + 6);
+  return out;
+}
+
+/** The colour `gradeParts` kept, at `strength` (0–1), as encoded sRGB in `out`. */
+export function partsAt(parts: Float64Array, at: number, strength: number, out: Float64Array): Float64Array {
+  if (strength < 1) {
+    const s = Math.max(0, strength);
+    oklabToLinear(
+      parts[at] + (parts[at + 6] - parts[at]) * s,
+      parts[at + 1] + (parts[at + 7] - parts[at + 1]) * s,
+      parts[at + 2] + (parts[at + 8] - parts[at + 2]) * s,
+      lin,
+    );
+  } else {
+    lin[0] = parts[at + 3];
+    lin[1] = parts[at + 4];
+    lin[2] = parts[at + 5];
+  }
+  for (let c = 0; c < 3; c++) out[c] = srgbEncode(Math.min(1, Math.max(0, lin[c])));
+  return out;
+}
+
+const one = new Float64Array(PARTS);
+
 /**
  * One encoded sRGB colour (0–1) through the grade at `strength` (0–1), back
  * to encoded sRGB in `out`. Strength blends with no change, in OKLab.
@@ -446,21 +487,7 @@ export function gradeSrgb(g: Grade, r: number, gr: number, b: number, strength: 
     out[2] = b;
     return out;
   }
-  linearToOklab(srgbDecode(r), srgbDecode(gr), srgbDecode(b), lab0);
-  gradeOklabRaw(g, lab0[0], lab0[1], lab0[2], lab1);
-  fitGamut(lab1[0], lab1[1], lab1[2], lin);
-  if (strength < 1) {
-    linearToOklab(lin[0], lin[1], lin[2], lab1);
-    const s = Math.max(0, strength);
-    oklabToLinear(
-      lab0[0] + (lab1[0] - lab0[0]) * s,
-      lab0[1] + (lab1[1] - lab0[1]) * s,
-      lab0[2] + (lab1[2] - lab0[2]) * s,
-      lin,
-    );
-  }
-  for (let c = 0; c < 3; c++) out[c] = srgbEncode(Math.min(1, Math.max(0, lin[c])));
-  return out;
+  return partsAt(gradeParts(g, r, gr, b, one), 0, strength, out);
 }
 
 // ─── The bar's swatches ───────────────────────────────────────────────────

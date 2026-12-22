@@ -66,11 +66,25 @@ describe('recolour: the table', () => {
     });
   }
 
-  it('bakes in well under a frame’s worth of a slider drag', () => {
+  it('bakes a new strength in well under a frame of a slider drag, a new grade in a few', () => {
+    // CI's runners are about 5 times slower than the Mac (19 ms, then 1.6 ms).
     const g = makeGrade(TEAL_ORANGE);
-    const t0 = performance.now();
-    for (let i = 0; i < 5; i++) bakeTable(g, i / 4);
-    assert.ok((performance.now() - t0) / 5 < 60);
+    let t0 = performance.now();
+    bakeTable(g, 1);
+    const first = performance.now() - t0;
+    t0 = performance.now();
+    for (let i = 0; i < 10; i++) bakeTable(g, i / 9);
+    const next = (performance.now() - t0) / 10;
+    assert.ok(next < 16, `a strength ${next.toFixed(1)} ms`);
+    assert.ok(first < 250, `a grade ${first.toFixed(1)} ms`);
+  });
+  it('bakes the same table whatever strengths came before', () => {
+    const fresh = bakeTable(makeGrade(TEAL_ORANGE), 0.6);
+    const g = makeGrade(TEAL_ORANGE);
+    bakeTable(g, 1);
+    bakeTable(g, 0.2);
+    assert.deepEqual(bakeTable(g, 0.6).data, fresh.data);
+    assert.deepEqual(bakeTable(g, 0).data, identityTable().data);
   });
 });
 

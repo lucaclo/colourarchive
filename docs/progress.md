@@ -17,6 +17,8 @@
   them apart; Huedini's clouds stay richer gold. Open: whether a Preset that replaces the photo's own
   Colour Mixer and Grading is acceptable, or the sheet should say so. `round16.e2e` "#197
   Sort… dragging" fails on `main` too (not recorded before).
+- Inspiration at 375 px: the colour search button (`.insp-cf .cf-btn`) sticks out 4 px, so the
+  page zooms out a little on a small iPhone; at 320 the head's Recolour icon meets the count.
 - Title reveal for still moving covers: merged with Round 19 (#225) on Luca's word, 9 Dec. Try on
   the iPhone and in Safari (mask-image on the slide window, WAAPI filter on Focus).
 - Round 19 (#209–#220 and #222) merged as #225. Open: #221 (Match already has subject/background masks; close it, or build the
@@ -85,7 +87,11 @@ One line per session, newest first: date · branch · what changed · what's ope
   Colour Grading Luminance too. Your own colours: editable bar, + / Remove / Amount / Reset,
   Recolour with no picture from Inspiration's head and ⌘K, last palette kept (`own.ts`).
   Unit 2902, check, lint 0 errors, build, recolour e2e 8/8 three runs (a fourth hung while
-  the Mac slept, 15:56–16:14), a11y 0 broken. Open: Luca's eye on the sheets.
+  the Mac slept, 15:56–16:14), a11y 0 broken. Open: Luca's eye on the sheets. Then PR #229:
+  CI's slower runner broke the bake-time test (100 ms a bake), so the table keeps each grade's
+  full-strength work and Strength only blends (19 ms a grade, 1.6 ms a strength on the Mac);
+  the reviewer's 10 points fixed but Escape in the hex field (closes the sheet, as everywhere)
+  and the 320 px head; e2e 9/9.
 
 - 2026-12-22 · recolour · Recolour, second pass on Luca's feedback. UI rebuilt as Match's
   sibling, opening on an empty frame (builder; rerun: unit, check, lint, e2e 3×, a11y 0). The

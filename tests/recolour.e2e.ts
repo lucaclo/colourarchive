@@ -460,8 +460,12 @@ test('Your own colours: from the header with no picture, changed, added, removed
   assert.match(await p.locator('#rc-sub').textContent() ?? '', / in your colours$/);
   const before = await read(p, [0, 1]);
   // A colour changed by its hex: the preview changes, and the bar says so.
+  // A tap keeps the focus on the colour, inside the sheet; Enter keeps it in the field.
   await p.locator('#rc-bar > .rc-sw').first().click();
+  assert.equal(await p.evaluate('document.activeElement === document.querySelector("#rc-bar > .rc-sw")'), true, 'focus on the colour tapped');
   await p.fill('#rc-hex', '#c0392b');
+  await p.locator('#rc-hex').press('Enter');
+  assert.equal(await p.evaluate('document.activeElement?.id'), 'rc-hex', 'Enter keeps the focus in the field');
   await frames();
   assert.equal(await p.locator('#rc-bar > .rc-sw').first().getAttribute('aria-label').then((l) => l?.split(',')[0]), '#c0392b');
   assert.equal(await p.locator('#rc-wheel').inputValue(), '#c0392b');
@@ -475,10 +479,11 @@ test('Your own colours: from the header with no picture, changed, added, removed
   await p.locator('#rc-amount').fill('60');
   assert.equal(await p.locator('#rc-amount-say').textContent(), '60%');
   assert.match(await p.locator('#rc-bar > .rc-sw').nth(1).getAttribute('aria-label') ?? '', /, 60%$/);
-  // + adds one after it, Remove takes it away again.
+  // Add puts one after it, the focus on its colour; Remove takes it away again.
   await p.click('#rc-add');
   assert.equal(await count(), start + 1);
   assert.equal(await p.locator('#rc-bar > .rc-sw').nth(2).getAttribute('aria-checked'), 'true', 'the new one picked');
+  assert.equal(await p.evaluate('document.activeElement?.id'), 'rc-wheel', 'on to choosing it');
   await p.click('#rc-remove');
   assert.equal(await count(), start);
 
@@ -501,6 +506,31 @@ test('Your own colours: from the header with no picture, changed, added, removed
   assert.equal(await p.locator('#rc-bar > .rc-sw').first().getAttribute('aria-label').then((l) => l?.split(',')[0]), '#c0392b');
   assert.deepEqual(problems, []);
   sameFiles();
+});
+
+test('Eight colours on a 375 px phone: every colour, field and action on screen, nothing sideways', async () => {
+  const p = await page('/inspiration', 'phone');
+  await p.setViewportSize({ width: 375, height: 812 });
+  await p.evaluate(() => localStorage.setItem('recolour.own', '#2f6468:0.2,#d0874a:0.2,#e8dfcc:0.1,#1d1f22:0.1,#aa3322:0.1,#33aa55:0.1,#5544cc:0.1,#ccbb22:0.1'));
+  await p.click('.ph-actions [data-rc-own]');
+  await p.waitForSelector('#rc-sheet:not([hidden])');
+  await pickTarget(p, '');
+  // A picture's own colours changed: Reset shows too (here, your own colours have none).
+  assert.equal(await p.locator('#rc-bar > .rc-sw').count(), 8);
+  assert.equal(await p.locator('#rc-add').isDisabled(), true, 'eight at the most');
+  const bar = await box(p, '#rc-bar');
+  for (const b of await p.locator('#rc-bar > .rc-sw').all()) {
+    const r = await b.boundingBox();
+    assert.ok(r && r.x >= bar.x - 0.5 && r.x + r.width <= bar.x + bar.width + 0.5 && r.width >= 23.5, 'each colour whole, a target 24 px wide');
+  }
+  // Measured against the sheet: Inspiration's own filter row is 4 px too wide at 375 (not the sheet's).
+  const W = await p.evaluate('document.getElementById("rc-sheet").clientWidth') as number;
+  for (const id of ['rc-wheel', 'rc-hex', 'rc-amount', 'rc-remove', 'rc-add']) {
+    const r = await box(p, `#${id}`);
+    assert.ok(r.x >= 0 && r.x + r.width <= W, `${id} on screen (${r.x}–${r.x + r.width} of ${W})`);
+  }
+  assert.equal(await p.evaluate('(() => { const s = document.getElementById("rc-sheet"); return s.scrollWidth <= s.clientWidth; })()'), true, 'no sideways scroll');
+  assert.deepEqual(problems, []);
 });
 
 test('A picture’s colours changed: your colours; Reset gives the picture’s back', async () => {

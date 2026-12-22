@@ -323,9 +323,9 @@ from this session; if you do, say which line and why. Add new ones with the date
 
 ## Design
 - 2026-12-22 · Recolour's colours under the picture: its bar, each colour a radio (a tap picks
-  it), then + (its complement on the painter's wheel, the colour picker straight after) and
-  Reset once changed; under that the picked one's colour well, hex, Amount (its percent of the
-  photo, the others keeping their proportions, 2% at least) and Remove. With no picture the
+  it); under it the picked one's colour well, hex and Amount (its percent of the photo, the
+  others keeping their proportions, none under 2%); then Add (its complement on the painter's
+  wheel, the colour picker straight after), Remove, and Reset once a picture's are changed. With no picture the
   picture's place shows your colours as paint chips, a square. The heading says "your colours"
   once they are yours. The way in: Recolour (three circles) before Add in Inspiration's head,
   an icon on the phone, and "Recolour in your own colours" in ⌘K on the Archive and Inspiration.

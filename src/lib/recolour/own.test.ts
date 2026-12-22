@@ -33,6 +33,14 @@ describe('recolour: your own colours', () => {
   it('keeps every colour at least MIN_AMOUNT, and a lone one at all of it', () => {
     const l = setAmount(readSwatches('#111111:0.5,#222222:0.5'), 0, 100);
     assert.equal(amountOf(l, 1), MIN_AMOUNT);
+    // A small one isn't squeezed under the least by the others' proportions.
+    const three = setAmount(readSwatches('#111111:0.5,#888888:0.48,#eeeeee:0.02'), 0, 96);
+    assert.deepEqual(three.map((_, j) => amountOf(three, j)), [96, 2, 2]);
+    assert.ok(close(sum(three), 1));
+    const four = setAmount(readSwatches('#111111:0.4,#222222:0.3,#333333:0.29,#444444:0.01'), 1, 50);
+    assert.equal(amountOf(four, 1), 50);
+    assert.ok(four.every((s) => s.share >= MIN_AMOUNT / 100 - 1e-9) && close(sum(four), 1));
+    assert.ok(close(four[0].share / four[2].share, 0.4 / 0.29), 'the rest keep their proportions');
     const one = setAmount(readSwatches('#111111:1'), 0, 30);
     assert.equal(amountOf(one, 0), 100);
   });
