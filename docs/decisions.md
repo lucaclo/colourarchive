@@ -4,6 +4,10 @@ Settled calls, newest first within each section. Don't re-open one without a rea
 from this session; if you do, say which line and why. Add new ones with the date.
 
 ## Product
+- 2026-12-22 · Recolour's Import takes camera RAWs, by name or by their bytes, decoded on the
+  Mac as Match decodes them (`decodeRaw`: LibRaw, else sips); still preview only (D1). Add &
+  remove and the inspiration board still refuse RAWs (#122), now by bytes too. Made in the fix
+  for Luca's GR IV DNG that came named `.jpeg`; his to confirm.
 - 2026-12-22 · Recolour takes Huedini's light, and your own colours (Luca: "i want this done";
   "choose my own colour palette rather than being forced to choose ones from images").
   Replaces "colours only" (2026-12-21) and "Lightness stays" (the grade, below) for light: a

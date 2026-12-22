@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import type { BaselineMode } from './types';
-import { isRawFilename } from '../raw-formats';
+import { isRawFilename, rawExtension } from '../raw-formats';
 
 const run = promisify(execFile);
 
@@ -160,7 +160,7 @@ async function sipsDecode(srcPath: string, outPath: string): Promise<void> {
  * the caller is told so it can pass the note on rather than claiming the
  * closer-to-Lightroom baseline silently.
  */
-async function decodeRaw(srcPath: string, outPath: string): Promise<{ note?: string }> {
+export async function decodeRaw(srcPath: string, outPath: string): Promise<{ note?: string }> {
   if (await librawAvailable()) {
     try {
       await librawDecode(srcPath, outPath);
@@ -196,7 +196,9 @@ export async function toWorkingImage(
   };
 
   try {
-    const raw = isRawFilename(filename);
+    // By its name or its bytes: a DNG called .jpeg would otherwise be read as its 160 px thumbnail.
+    const rawExt = rawExtension(filename, buf);
+    const raw = rawExt !== null;
     let workPath: string;
     let baseline: BaselineMode;
     let note: string | undefined;
@@ -227,7 +229,7 @@ export async function toWorkingImage(
           'Using the camera’s embedded preview. It carries your picture profile, ' +
           'not Lightroom’s baseline, so treat the magnitude of each move as approximate.';
       } else {
-        const srcPath = path.join(dir, `src${path.extname(filename) || '.raw'}`);
+        const srcPath = path.join(dir, `src${rawExt}`);
         await fs.writeFile(srcPath, buf);
         workPath = path.join(dir, 'work.tiff');
         const decoded = await decodeRaw(srcPath, workPath);
@@ -239,7 +241,7 @@ export async function toWorkingImage(
     } else {
       // 'macos' or an 'export' claim on a RAW (which is a contradiction — an
       // export is by definition already a JPEG — so treat it as a plain decode).
-      const srcPath = path.join(dir, `src${path.extname(filename) || '.raw'}`);
+      const srcPath = path.join(dir, `src${rawExt}`);
       await fs.writeFile(srcPath, buf);
       workPath = path.join(dir, 'work.tiff');
       const decoded = await decodeRaw(srcPath, workPath);

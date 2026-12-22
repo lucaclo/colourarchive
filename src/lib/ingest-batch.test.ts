@@ -10,10 +10,12 @@ import type { Photo } from './types';
 // paths.ts fixes PHOTOS_DIR when it loads, so this comes before the imports.
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ingest-batch-'));
 process.env.COLOUR_ARCHIVE_DATA = root;
-const { ingestBatch, plainReason, sizeNote, nearDuplicateNote, photoStem, MAX_UPLOAD_BYTES } = await import('./ingest-batch');
+const { ingestBatch, plainReason, sizeNote, nearDuplicateNote, photoStem, MAX_UPLOAD_BYTES, RAW_MESSAGE } = await import('./ingest-batch');
+const { POST: inspirationPost } = await import('../pages/api/inspiration/add');
+const { fixtureDng } = await import('./raw-fixture');
 const { POST: uploadPost } = await import('../pages/api/upload');
 const { slugName, hashBuffer } = await import('./ingest');
-const { PHOTOS_DIR, STORE_PATH } = await import('./paths');
+const { INSPIRATION_DIR, PHOTOS_DIR, STORE_PATH } = await import('./paths');
 
 after(() => fs.rm(root, { recursive: true, force: true }));
 
@@ -148,4 +150,23 @@ test('two copies in one batch: the second is skipped, naming the first as it wil
   // Not a picture, so the first fails to decode; the second never got that far.
   assert.equal(first.status, 'error');
   assert.deepEqual([second.status, second.match], ['skipped', 'cafe-1']);
+});
+
+test('a RAW under a picture’s name is refused as a RAW, not added at its 160 px thumbnail', async () => {
+  // A GR IV DNG came named "….jpeg"; sharp alone reads its thumbnail.
+  const before = await originals();
+  const [r] = await ingestBatch([{ name: '1797971102000_R0002464.jpeg', read: async () => fixtureDng(600, 400) }]);
+  assert.deepEqual([r.status, r.error], ['unsupported', RAW_MESSAGE]);
+  assert.deepEqual(await originals(), before, 'no original saved');
+});
+
+test('the inspiration board refuses a RAW under a picture’s name too', async () => {
+  const listed = () => fs.readdir(INSPIRATION_DIR).catch(() => [] as string[]);
+  const before = await listed();
+  const form = new FormData();
+  form.append('images', new File([new Uint8Array(fixtureDng(600, 400))], '1797971102000_R0002464.jpeg', { type: 'image/jpeg' }));
+  const res = await inspirationPost({ request: new Request('https://localhost/api/inspiration/add', { method: 'POST', body: form }) } as Parameters<typeof inspirationPost>[0]);
+  const body = (await res.json()) as { ok: boolean; added: number; results: { status: string; error?: string }[] };
+  assert.deepEqual([body.ok, body.added, body.results.map((r) => [r.status, r.error])], [true, 0, [['unsupported', 'Camera RAW isn’t supported. Export a JPEG first.']]]);
+  assert.deepEqual(await listed(), before, 'nothing added to the board');
 });

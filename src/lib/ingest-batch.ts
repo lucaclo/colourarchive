@@ -12,7 +12,7 @@ import { MIN_CHAPTER_PHOTOS, chapterDna, scoreAgainstChapter } from './match/cha
 import type { LookSignature } from './match/resemble';
 import { borderlineOf, type Borderline } from './borderline';
 import { addGpsLocations } from './photo-locations';
-import { isRawFilename } from './raw-formats';
+import { isRawBytes, isRawFilename } from './raw-formats';
 import { isNearDuplicate } from './near-duplicate';
 import { embeddingDistance } from './similar';
 
@@ -117,6 +117,10 @@ async function ingestClaiming(items: IngestItem[], claimed: Set<string>): Promis
     let saved: { filename: string; existed: boolean } | undefined;
     try {
       const buf = await file.read();
+      // A RAW under a picture's name (a DNG called .jpeg): sharp would keep its 160 px thumbnail.
+      if (isRawBytes(buf)) {
+        return { result: { filename: file.name, id: '', chapterKey: '', chapterName: '', swatch: '', medium: '', status: 'unsupported', error: RAW_MESSAGE } };
+      }
       // By content, before anything is written: the same photo exported again
       // under another name is still the same photo, and used to be saved as a
       // second original and reported as added. Also when another copy is being

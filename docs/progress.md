@@ -1,7 +1,10 @@
 # Progress
 
 ## Now
-- `recolour` (from `main` at b0dd55a, not committed): Recolour (#227) rebuilt after Luca's
+- `recolour-raw-import` (from `main` at a8f226d, not committed): Recolour's Import previewed a
+  RAW named as a picture at its 160 px thumbnail; now decoded at full size. Commit and a PR on
+  Luca's word; he confirms the call in decisions (RAWs into Recolour).
+- `recolour` merged as #229. Recolour (#227) rebuilt after Luca's
   feedback: Match's sibling, a grade made for each photo, now with Huedini's light, skies that
   commit, no lime sun, and colours you can change or make from none. Waiting on Luca: his eye
   on the sheets (`design-shots/rc-grade/final/`, local) and on recolours of his own. Then the phone
@@ -80,6 +83,17 @@
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
 
+- 2026-12-22 · recolour-raw-import · Luca: an import in Recolour is "extremely blurry". His file
+  was a GR IV DNG named `….jpeg`: the import refused RAWs by name only, and sharp read the DNG's
+  first page, its 160×120 thumbnail (the black bars were the thumbnail's). `isRawBytes`
+  (raw-formats.ts) finds a RAW by its bytes; Recolour's Import decodes RAWs as Match does (his
+  file 6224×4160 in 1.4 s, preview 2048) and the chooser offers them; Add & remove and the
+  inspiration board refuse RAWs by bytes too (none of the archive's 121 photos read as one).
+  Review fixes: CR2 needs its whole mark (a TIFF's first pixel read "CR"); the upload is named
+  as its bytes say (`rawExtension`), since the Mac app has only sips and sips reads by
+  extension; Match's decode reads bytes too. Unit 2911, check, lint 0 errors, build, recolour
+  e2e Import 2/2; with sips alone his DNG and a real ARW, both called .jpeg, open at full
+  size. Not tried: Safari, the phone, the Mac app itself.
 - 2026-12-22 · recolour · Recolour, third pass ("i want this done"). Light as Huedini's (pull
   to the swatches' lightness, mean RGB kept as colour rises), skies committed past grey, a
   grey's cast for far-off skies, own hue kept against lime; softness 0.1 for a smooth table.

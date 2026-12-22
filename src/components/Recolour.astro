@@ -22,9 +22,12 @@
  * no `.archive .frame` of its own to build the picker from (Inspiration).
  */
 import type { PickerItem } from '../lib/ui/album-picker';
+import { RAW_EXTENSIONS } from '../lib/raw-formats';
 
 interface Props { archive?: PickerItem[] }
 const { archive } = Astro.props;
+// Camera RAWs too: the Mac decodes them for the preview (lib/recolour/imports.ts).
+const accept = ['image/jpeg,image/png,image/tiff,image/heic,image/heif,.jpg,.jpeg,.png,.tif,.tiff,.heic,.heif', ...RAW_EXTENSIONS.map((e) => `.${e}`)].join(',');
 ---
 
 <div class="rc-sheet" id="rc-sheet" role="dialog" aria-modal="true" aria-labelledby="rc-title" data-modal hidden>
@@ -83,7 +86,7 @@ const { archive } = Astro.props;
     <button type="button" class="btn" id="rc-preset" data-once disabled>Download preset</button>
     <span class="rc-word" id="rc-word" aria-live="polite"></span>
   </footer>
-  <input type="file" id="rc-file" accept="image/jpeg,image/png,image/tiff,image/heic,image/heif,.jpg,.jpeg,.png,.tif,.tiff,.heic,.heif" tabindex="-1" hidden />
+  <input type="file" id="rc-file" accept={accept} tabindex="-1" hidden />
 </div>
 {archive && <script type="application/json" id="rc-photos" is:inline set:html={JSON.stringify(archive).replace(/</g, '\\u003c')} />}
 
