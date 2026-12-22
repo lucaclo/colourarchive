@@ -7,7 +7,8 @@ import timers from 'node:timers';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
 import { MAX_UPLOAD_BYTES, TOO_BIG_MESSAGE } from '../ingest-batch';
-import { isRawFilename } from '../raw-formats';
+import { decodeRaw } from '../match/decode';
+import { isRawBytes, isRawFilename } from '../raw-formats';
 import { RENDER_DIR_PREFIX, previewJpeg } from './render';
 
 // A photo imported for one Recolour (#227): preview only, never added (D1). It
@@ -19,9 +20,10 @@ import { RENDER_DIR_PREFIX, previewJpeg } from './render';
 // (render.ts) that a crash left behind.
 //
 //   <tmp>/colour-archive-recolour/<token>/
-//     photo.<format>   the file as sent (a HEIC: converted to TIFF by sips)
+//     photo.<format>   the file as sent (a HEIC: converted to TIFF by sips;
+//                      a camera RAW: decoded to TIFF as Match decodes it)
 //     preview.jpg      what /api/recolour/source answers
-//     exif.bin         a HEIC's or a TIFF's Exif, which sharp doesn't read from a TIFF
+//     exif.bin         a HEIC's, a RAW's or a TIFF's Exif, which sharp doesn't read from a TIFF
 //     meta.json        { name, width, height, photo, exif }
 
 const run = promisify(execFile);
@@ -83,10 +85,12 @@ export function importName(filename: string): string {
  */
 export async function saveImport(bytes: Buffer, filename: string, root = IMPORTS_DIR): Promise<Imported> {
   if (bytes.length > MAX_UPLOAD_BYTES) throw new ImportRefused(TOO_BIG_MESSAGE, 413);
-  if (isRawFilename(filename)) throw new ImportRefused(CANT_OPEN, 415);
+  // A RAW by its name or by its bytes: a DNG renamed .jpeg reads in sharp as a
+  // TIFF whose page is the 160 px thumbnail, and was previewed at that size.
+  const raw = isRawFilename(filename) || isRawBytes(bytes);
   await sweepImports(root).catch(() => {});
-  const meta = await sharp(bytes).metadata().catch(() => null);
-  if (!meta?.format || !FORMATS.has(meta.format)) throw new ImportRefused(CANT_OPEN, 415);
+  const meta = raw ? null : await sharp(bytes).metadata().catch(() => null);
+  if (!raw && (!meta?.format || !FORMATS.has(meta.format))) throw new ImportRefused(CANT_OPEN, 415);
 
   const token = randomBytes(16).toString('hex');
   const dir = path.join(root, token);
@@ -94,7 +98,15 @@ export async function saveImport(bytes: Buffer, filename: string, root = IMPORTS
   try {
     let photo: string;
     let exif: Buffer | null = null;
-    if (meta.format === 'heif' && meta.compression !== 'av1') {
+    if (raw || !meta) {
+      // Full size, sRGB, upright: LibRaw, else sips (Match's decoder, one rule for RAWs).
+      const src = path.join(dir, `upload${isRawFilename(filename) ? path.extname(filename).toLowerCase() : '.raw'}`);
+      photo = path.join(dir, 'photo.tiff');
+      await fs.writeFile(src, bytes);
+      await decodeRaw(src, photo).catch(() => { throw new ImportRefused(CANT_OPEN, 415); });
+      exif = await sipsExif(src, dir);
+      await fs.rm(src, { force: true });
+    } else if (meta.format === 'heif' && meta.compression !== 'av1') {
       const heic = path.join(dir, 'upload.heic');
       photo = path.join(dir, 'photo.tiff');
       await fs.writeFile(heic, bytes);
@@ -105,7 +117,7 @@ export async function saveImport(bytes: Buffer, filename: string, root = IMPORTS
     } else {
       photo = path.join(dir, `photo.${meta.format}`);
       await fs.writeFile(photo, bytes);
-      if (meta.format === 'tiff' && !meta.exif) exif = await tiffExif(photo, dir);
+      if (meta.format === 'tiff' && !meta.exif) exif = await sipsExif(photo, dir);
     }
     const preview = await previewJpeg(photo).catch(() => { throw new ImportRefused(CANT_OPEN, 415); });
     const kept = await sharp(photo).metadata();
@@ -122,14 +134,14 @@ export async function saveImport(bytes: Buffer, filename: string, root = IMPORTS
 }
 
 /**
- * A TIFF's Exif, which sharp (0.34) doesn't read: sips copies it into a small
- * JPEG, and sharp reads that one's. Null when sips can't; the Image then says
- * only Software, as before.
+ * A TIFF's or a RAW's Exif, which sharp (0.34) doesn't read: sips copies it
+ * into a small JPEG, and sharp reads that one's. Null when sips can't; the
+ * Image then says only Software, as before.
  */
-async function tiffExif(tiff: string, dir: string): Promise<Buffer | null> {
+async function sipsExif(file: string, dir: string): Promise<Buffer | null> {
   const small = path.join(dir, 'exif.jpg');
   try {
-    await run('sips', ['-s', 'format', 'jpeg', '-Z', '64', tiff, '--out', small], { timeout: 180_000, maxBuffer: 1 << 24 });
+    await run('sips', ['-s', 'format', 'jpeg', '-Z', '64', file, '--out', small], { timeout: 180_000, maxBuffer: 1 << 24 });
     return (await sharp(small).metadata()).exif ?? null;
   } catch {
     return null;

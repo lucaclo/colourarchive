@@ -4,7 +4,8 @@
  * after → Strength → Save and Download preset → Change; the picture whose
  * colours they are, beside it; the picker's keys kept from the viewer; a Save
  * closed before its answer; the Inspiration viewer's ⓘ and bar; an import that
- * leaves nothing behind; and the preview shader against `lookup` (table.ts).
+ * leaves nothing behind; a RAW named .jpeg previewed at full size, not its
+ * thumbnail; and the preview shader against `lookup` (table.ts).
  *
  * Against a throwaway server only. Every write to /api but Recolour's own is
  * answered here, so opening photos writes nothing; the data folder's files are
@@ -22,6 +23,8 @@ import type { Browser, BrowserContext, Page } from 'playwright';
 import { DATA, launch, ORIGIN, SIZES } from './r13';
 import { recolourTitle } from '../src/lib/match/names';
 import { parseSwatches } from '../src/lib/recolour/grade';
+import { THUMB, fixtureDng } from '../src/lib/raw-fixture';
+import { execFileSync } from 'node:child_process';
 
 /** Where the Mac keeps an import until the sheet closes (lib/recolour/imports.ts). */
 const IMPORTS = path.join(os.tmpdir(), 'colour-archive-recolour');
@@ -437,6 +440,45 @@ test('Import: a JPEG previews, and closing leaves nothing behind', async () => {
   assert.equal((await forgot).ok(), true);
   await p.waitForSelector('#rc-sheet', { state: 'hidden' });
   assert.equal(fs.existsSync(path.join(IMPORTS, token)), false, 'gone once the sheet closed');
+  assert.deepEqual(problems, []);
+  sameFiles();
+});
+
+/** LibRaw's dcraw_emu, which decodes the fixture DNG (raw-fixture.ts). */
+const libraw = (() => {
+  try { execFileSync('dcraw_emu', [], { stdio: 'ignore' }); return true; } catch (err) { return (err as NodeJS.ErrnoException).code !== 'ENOENT'; }
+})();
+
+test('Import: a RAW named .jpeg previews at full size, not its 160 px thumbnail', { skip: !libraw && 'LibRaw (dcraw_emu) not found' }, async () => {
+  const p = await page('/inspiration');
+  await p.locator('.insp-frame[data-swatches*="#"]').first().locator('img.photo').click();
+  await p.waitForSelector('#lb.show');
+  await p.click('#lb-info');
+  await p.click('#lb-bar .lb-recolour');
+  await p.waitForSelector('#rc-sheet:not([hidden])');
+  const imported = p.waitForResponse((r) => r.url().endsWith('/api/recolour/import'));
+  const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('#rc-import')]);
+  // The GR IV's DNG came named "….jpeg"; the chooser offers RAWs by their own names too.
+  const accept = (await p.locator('#rc-file').getAttribute('accept') ?? '').split(',');
+  assert.ok(accept.includes('.dng') && accept.includes('.arw'), accept.join(','));
+  await chooser.setFiles({ name: '1797971102000_R0002464.jpeg', mimeType: 'image/jpeg', buffer: fixtureDng(600, 400) });
+  const res = await imported;
+  assert.equal(res.status(), 200);
+  const body = (await res.json()) as { token: string; width: number; height: number };
+  assert.deepEqual([body.width, body.height], [600, 400], 'the photo, not the thumbnail');
+  await p.waitForSelector('#rc-sheet.has-photo');
+  await p.waitForFunction('document.querySelector(".rc-canvas")?.width > 0');
+  const size = await p.locator('.rc-canvas').evaluate((c: HTMLCanvasElement) => [c.width, c.height]);
+  assert.deepEqual(size, [600, 400], `drawn at the photo's own size, not ${THUMB.width} × ${THUMB.height}`);
+  await frames();
+  const whole = await read(p, [0, 1]);
+  assert.ok(whole && whole.lit > 0.5, `the preview draws (${whole?.lit})`);
+  if (process.env.E2E_SHOTS) await p.screenshot({ path: path.join(process.env.E2E_SHOTS, 'recolour-raw-import.png') });
+
+  const forgot = p.waitForResponse((r) => r.url().endsWith('/api/recolour/forget'));
+  await p.click('#rc-close');
+  assert.equal((await forgot).ok(), true);
+  assert.equal(fs.existsSync(path.join(IMPORTS, body.token)), false, 'gone once the sheet closed');
   assert.deepEqual(problems, []);
   sameFiles();
 });

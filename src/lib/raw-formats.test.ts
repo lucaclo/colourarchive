@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { RAW_EXTENSIONS, isRawFilename, pairRaws } from './raw-formats.ts';
+import sharp from 'sharp';
+import { RAW_EXTENSIONS, isRawBytes, isRawFilename, pairRaws } from './raw-formats.ts';
+import { fixtureDng, tiffWithTag } from './raw-fixture.ts';
 
 // Issue #122: the lists each entry point kept before there was one. Every
 // extension any of them refused or decoded as RAW is still RAW everywhere.
@@ -62,4 +64,35 @@ test('pairRaws: two RAWs, a clip or a text file of the same stem are no partner'
 test('pairRaws: names pair as the archive saves them, accents folded and spaces as -', () => {
   assert.deepEqual(pairRaws(['café été 1.ARW', 'Mon Photo.NEF'], ['cafe-ete-1']), ['cafe-ete-1', undefined]);
   assert.deepEqual(pairRaws(['Mon Photo.NEF', 'mon photo.jpg'], []), ['mon photo', undefined]);
+});
+
+test('isRawBytes: a RAW whatever its name says, by its bytes', () => {
+  assert.equal(isRawBytes(fixtureDng(60, 40)), true, 'a DNG, as a camera lays one out');
+  assert.equal(isRawBytes(tiffWithTag(50706, 4, 0x01040000)), true, 'DNGVersion');
+  assert.equal(isRawBytes(tiffWithTag(254, 4, 1)), true, 'a reduced-resolution first page (ARW, NEF)');
+  assert.equal(isRawBytes(tiffWithTag(254, 3, 1, false)), true, 'the same, big-endian, as a SHORT');
+  const cr2 = tiffWithTag(256, 4, 10);
+  cr2.write('CR', 8, 'latin1');
+  assert.equal(isRawBytes(cr2), true, 'CR2');
+  assert.equal(isRawBytes(Buffer.from('\0\0\0\x18ftypcrx \0\0\0\x01', 'latin1')), true, 'CR3');
+  assert.equal(isRawBytes(Buffer.from('FUJIFILMCCD-RAW 0201', 'latin1')), true, 'RAF');
+});
+
+test('isRawBytes: pictures, and what is too short or broken, are not', async () => {
+  const picture = sharp({ create: { width: 40, height: 30, channels: 3, background: '#c63' } });
+  for (const format of ['jpeg', 'png', 'tiff', 'webp'] as const) {
+    assert.equal(isRawBytes(await picture.clone().toFormat(format).toBuffer()), false, format);
+  }
+  assert.equal(isRawBytes(tiffWithTag(254, 4, 0)), false, 'a full-resolution first page');
+  assert.equal(isRawBytes(tiffWithTag(254, 4, 2)), false, 'one page of many, full size');
+  assert.equal(isRawBytes(new Uint8Array()), false);
+  assert.equal(isRawBytes(Buffer.from('II*\0', 'latin1')), false, 'a header and nothing else');
+  const pastTheEnd = tiffWithTag(254, 4, 1);
+  pastTheEnd.writeUInt32LE(4000, 4);
+  assert.equal(isRawBytes(pastTheEnd), false, 'an IFD past the end');
+  const counted = tiffWithTag(256, 4, 10);
+  counted.writeUInt16LE(900, 8);
+  assert.equal(isRawBytes(counted), false, 'more entries than the file holds');
+  const dng = fixtureDng(60, 40);
+  assert.equal(isRawBytes(dng.subarray(0, 64)), false, 'cut before its first directory');
 });

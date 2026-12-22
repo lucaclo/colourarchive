@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { addInspiration, fetchImageFromUrl } from '../../../lib/inspiration';
 import { defaultChapterName, oklchCss } from '../../../lib/color';
 import { autoCredit } from '../../../lib/photographers/credit';
-import { isRawFilename } from '../../../lib/raw-formats';
+import { isRawBytes, isRawFilename } from '../../../lib/raw-formats';
 
 export const prerender = false;
 
@@ -28,8 +28,11 @@ export const POST: APIRoute = async ({ request }) => {
       const files = form.getAll('images').filter((f): f is File => f instanceof File);
       if (files.length === 0) return json({ ok: false, error: 'No images' }, 400);
       for (const f of files) {
-        if (isRawFilename(f.name)) { results.push({ filename: f.name, status: 'unsupported', error: 'Camera RAW isn’t supported. Export a JPEG first.' }); continue; }
+        const unsupported = { filename: f.name, status: 'unsupported', error: 'Camera RAW isn’t supported. Export a JPEG first.' } as const;
+        if (isRawFilename(f.name)) { results.push(unsupported); continue; }
         const buf = Buffer.from(await f.arrayBuffer());
+        // A RAW under a picture's name (a DNG called .jpeg): sharp would keep its 160 px thumbnail.
+        if (isRawBytes(buf)) { results.push(unsupported); continue; }
         results.push(await ingest(buf, f.name, source, { typed: source }));
       }
     }

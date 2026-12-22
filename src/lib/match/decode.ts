@@ -160,7 +160,7 @@ async function sipsDecode(srcPath: string, outPath: string): Promise<void> {
  * the caller is told so it can pass the note on rather than claiming the
  * closer-to-Lightroom baseline silently.
  */
-async function decodeRaw(srcPath: string, outPath: string): Promise<{ note?: string }> {
+export async function decodeRaw(srcPath: string, outPath: string): Promise<{ note?: string }> {
   if (await librawAvailable()) {
     try {
       await librawDecode(srcPath, outPath);

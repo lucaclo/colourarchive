@@ -22,6 +22,7 @@ const { RENDER_DIR_PREFIX, recolourJpeg } = await import('./render');
 const { makeGrade, parseSwatches } = await import('./grade');
 const { bakeTable } = await import('./table');
 const { hasFfmpeg } = await import('../motion/ffmpeg');
+const { THUMB, fixtureDng } = await import('../raw-fixture');
 const { readRequest } = await import('./source');
 const { POST: importPost } = await import('../../pages/api/recolour/import');
 const { POST: forgetPost } = await import('../../pages/api/recolour/forget');
@@ -44,6 +45,8 @@ const jpeg = () => sharp({ create: { width: 300, height: 200, channels: 3, backg
 
 const sips = await promisify(execFile)('sips', ['--version']).then(() => true, () => false);
 const ffmpeg = await hasFfmpeg();
+// LibRaw's dcraw_emu decodes the fixture DNG; sips alone keeps to its thumbnail (raw-fixture.ts).
+const libraw = await promisify(execFile)('dcraw_emu', []).then(() => true, (err: NodeJS.ErrnoException) => err.code !== 'ENOENT');
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000);
 const exists = (p: string) => fs.access(p).then(() => true, () => false);
 
@@ -162,7 +165,7 @@ describe('recolour: imports', () => {
     for (const [bytes, name] of [
       [Buffer.from('just some words\n'), 'notes.txt'],
       [Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'), 'shape.svg'],
-      [await jpeg(), 'DSC01234.ARW'],
+      [Buffer.from('not a picture at all\n'), 'DSC01234.ARW'],
     ] as const) {
       await assert.rejects(saveImport(bytes, name, root), (err: Error & { status?: number }) => err.message === CANT_OPEN && err.status === 415, name);
     }
@@ -180,6 +183,23 @@ describe('recolour: imports', () => {
     assert.ok(files.exif && files.exif.includes(Buffer.from('SONY')), 'the HEIC’s Exif');
     const preview = await sharp(files.preview).metadata();
     assert.deepEqual([preview.width, preview.height], [200, 300]);
+  });
+
+  it('decodes a RAW at full size, even one named .jpeg, not its 160 px thumbnail', { skip: (!libraw && 'LibRaw (dcraw_emu) not found') || (!sips && 'sips not found') }, async () => {
+    // The GR IV's DNG came named "….jpeg": sharp read its thumbnail and the preview was 160 × 120.
+    const dng = fixtureDng(600, 400);
+    assert.deepEqual(await sharp(dng).metadata().then((m) => [m.format, m.width, m.height]), ['tiff', THUMB.width, THUMB.height], 'what sharp alone reads');
+    for (const name of ['1797971102000_R0002464.jpeg', 'R0002464.DNG']) {
+      const saved = await saveImport(dng, name, root);
+      assert.deepEqual({ width: saved.width, height: saved.height }, { width: 600, height: 400 }, name);
+      assert.deepEqual((await fs.readdir(path.join(root, saved.token))).sort().filter((f) => f !== 'exif.bin'), ['meta.json', 'photo.tiff', 'preview.jpg'], 'the RAW itself not kept');
+      const files = (await openImport(saved.token, root))!;
+      const preview = sharp(files.preview);
+      const m = await preview.metadata();
+      assert.deepEqual([m.format, m.width, m.height], ['jpeg', 600, 400], name);
+      const { channels } = await preview.stats();
+      assert.ok(channels[0].mean > 20, `the photo, not the black thumbnail (${channels[0].mean})`);
+    }
   });
 
   it('keeps a TIFF’s Exif, which sharp doesn’t read, for the Image', { skip: (!sips && 'sips not found') || (!ffmpeg && 'ffmpeg not found') }, async () => {

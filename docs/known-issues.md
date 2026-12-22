@@ -362,6 +362,12 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   the server writes to the throwaway 404s until it's copied (or linked) in.
 
 ## Recolour (`lib/recolour/`)
+- A RAW can come under a picture's name (a GR IV DNG as `….jpeg`). sharp opens a TIFF-based
+  RAW (DNG, ARW, NEF) as a TIFF and reads page 0, the camera's 160×120 thumbnail, with no
+  error: the photo is blurred and letterboxed. Check the bytes too (`isRawBytes`), wherever a
+  file comes in. The test DNG (`raw-fixture.ts`) decodes with LibRaw but sips keeps to its
+  thumbnail (it decodes a camera's DNG at full size), so its tests skip without `dcraw_emu`.
+  LibRaw leaves a DNG uncropped (6224×4160 where Lightroom shows 6192×4128).
 - sharp here reads AVIF but not HEIC (`sharp.format.heif.input.fileSuffix` is `['.avif']`). An
   imported HEIC goes through macOS `sips` to TIFF first, which drops its EXIF: the import keeps
   it in `exif.bin` beside the file. sharp 0.34 reads no EXIF from a TIFF either; a 64 px JPEG
