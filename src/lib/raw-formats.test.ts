@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import sharp from 'sharp';
-import { RAW_EXTENSIONS, isRawBytes, isRawFilename, pairRaws } from './raw-formats.ts';
-import { fixtureDng, tiffWithTag } from './raw-fixture.ts';
+import { RAW_EXTENSIONS, isRawBytes, isRawFilename, pairRaws, rawExtension, rawKind } from './raw-formats.ts';
+import { fixtureDng, tiffIfd0 } from './raw-fixture.ts';
 
 // Issue #122: the lists each entry point kept before there was one. Every
 // extension any of them refused or decoded as RAW is still RAW everywhere.
@@ -66,33 +66,54 @@ test('pairRaws: names pair as the archive saves them, accents folded and spaces 
   assert.deepEqual(pairRaws(['Mon Photo.NEF', 'mon photo.jpg'], []), ['mon photo', undefined]);
 });
 
-test('isRawBytes: a RAW whatever its name says, by its bytes', () => {
-  assert.equal(isRawBytes(fixtureDng(60, 40)), true, 'a DNG, as a camera lays one out');
-  assert.equal(isRawBytes(tiffWithTag(50706, 4, 0x01040000)), true, 'DNGVersion');
-  assert.equal(isRawBytes(tiffWithTag(254, 4, 1)), true, 'a reduced-resolution first page (ARW, NEF)');
-  assert.equal(isRawBytes(tiffWithTag(254, 3, 1, false)), true, 'the same, big-endian, as a SHORT');
-  const cr2 = tiffWithTag(256, 4, 10);
-  cr2.write('CR', 8, 'latin1');
-  assert.equal(isRawBytes(cr2), true, 'CR2');
-  assert.equal(isRawBytes(Buffer.from('\0\0\0\x18ftypcrx \0\0\0\x01', 'latin1')), true, 'CR3');
-  assert.equal(isRawBytes(Buffer.from('FUJIFILMCCD-RAW 0201', 'latin1')), true, 'RAF');
+test('rawKind: a RAW whatever its name says, by its bytes', () => {
+  assert.equal(rawKind(fixtureDng(60, 40)), 'dng', 'a DNG, as a camera lays one out');
+  assert.equal(rawKind(tiffIfd0([[50706, 4, 0x01040000]])), 'dng', 'DNGVersion');
+  assert.equal(rawKind(tiffIfd0([[254, 4, 1], [271, 2, 'SONY']])), 'arw', 'a reduced-resolution first page, by its make');
+  assert.equal(rawKind(tiffIfd0([[254, 4, 1], [271, 2, 'NIKON CORPORATION']])), 'nef');
+  assert.equal(rawKind(tiffIfd0([[254, 4, 1], [271, 2, 'RICOH IMAGING COMPANY, LTD.']])), 'pef');
+  assert.equal(rawKind(tiffIfd0([[254, 4, 1]])), 'raw', 'no make');
+  assert.equal(rawKind(tiffIfd0([[254, 3, 1], [271, 2, 'SONY']], false)), 'arw', 'big-endian, a SHORT');
+  const cr2 = Buffer.concat([tiffIfd0([]).subarray(0, 8), Buffer.from('CR\x02\0', 'latin1'), Buffer.alloc(8)]);
+  cr2.writeUInt32LE(16, 4);
+  assert.equal(rawKind(cr2), 'cr2', 'CR2');
+  assert.equal(rawKind(Buffer.from('\0\0\0\x18ftypcrx \0\0\0\x01', 'latin1')), 'cr3', 'CR3');
+  assert.equal(rawKind(Buffer.from('FUJIFILMCCD-RAW 0201', 'latin1')), 'raf', 'RAF');
+  assert.equal(isRawBytes(fixtureDng(60, 40)), true);
 });
 
-test('isRawBytes: pictures, and what is too short or broken, are not', async () => {
+test('rawKind: pictures, and what is too short or broken, are not', async () => {
   const picture = sharp({ create: { width: 40, height: 30, channels: 3, background: '#c63' } });
   for (const format of ['jpeg', 'png', 'tiff', 'webp'] as const) {
-    assert.equal(isRawBytes(await picture.clone().toFormat(format).toBuffer()), false, format);
+    assert.equal(rawKind(await picture.clone().toFormat(format).toBuffer()), null, format);
   }
-  assert.equal(isRawBytes(tiffWithTag(254, 4, 0)), false, 'a full-resolution first page');
-  assert.equal(isRawBytes(tiffWithTag(254, 4, 2)), false, 'one page of many, full size');
-  assert.equal(isRawBytes(new Uint8Array()), false);
-  assert.equal(isRawBytes(Buffer.from('II*\0', 'latin1')), false, 'a header and nothing else');
-  const pastTheEnd = tiffWithTag(254, 4, 1);
+  // sharp writes a TIFF's pixels before its directory: byte 8 is the first pixel, here "CR".
+  const px = Buffer.alloc(4 * 4 * 3, 0x80);
+  px.write('CR\x02\0', 0, 'latin1');
+  const crPixel = await sharp(px, { raw: { width: 4, height: 4, channels: 3 } }).tiff({ compression: 'none' }).toBuffer();
+  assert.equal(crPixel.subarray(8, 10).toString('latin1'), 'CR');
+  assert.equal(rawKind(crPixel), null, 'a TIFF whose first pixel reads "CR"');
+  assert.equal(rawKind(tiffIfd0([[254, 4, 0], [271, 2, 'SONY']])), null, 'a full-resolution first page');
+  assert.equal(rawKind(tiffIfd0([[254, 4, 2]])), null, 'one page of many, full size');
+  assert.equal(rawKind(new Uint8Array()), null);
+  assert.equal(rawKind(Buffer.from('II*\0', 'latin1')), null, 'a header and nothing else');
+  const pastTheEnd = tiffIfd0([[254, 4, 1]]);
   pastTheEnd.writeUInt32LE(4000, 4);
-  assert.equal(isRawBytes(pastTheEnd), false, 'an IFD past the end');
-  const counted = tiffWithTag(256, 4, 10);
+  assert.equal(rawKind(pastTheEnd), null, 'an IFD past the end');
+  const counted = tiffIfd0([[256, 4, 10]]);
   counted.writeUInt16LE(900, 8);
-  assert.equal(isRawBytes(counted), false, 'more entries than the file holds');
-  const dng = fixtureDng(60, 40);
-  assert.equal(isRawBytes(dng.subarray(0, 64)), false, 'cut before its first directory');
+  assert.equal(rawKind(counted), null, 'more entries than the file holds');
+  const makeOut = tiffIfd0([[254, 4, 1], [271, 2, 'SONY CORPORATION']]);
+  makeOut.writeUInt32LE(9000, 8 + 2 + 12 + 8);
+  assert.equal(rawKind(makeOut), 'raw', 'a Make past the end is no make');
+  assert.equal(rawKind(fixtureDng(60, 40).subarray(0, 64)), null, 'cut before its first directory');
+});
+
+test('rawExtension: the name\'s own for a RAW name, else what the bytes say, else null', async () => {
+  const jpeg = await sharp({ create: { width: 4, height: 4, channels: 3, background: '#c63' } }).jpeg().toBuffer();
+  assert.equal(rawExtension('DSC01234.ARW', jpeg), '.arw');
+  assert.equal(rawExtension('/shoot/R0002464.DNG', fixtureDng(60, 40)), '.dng');
+  assert.equal(rawExtension('1797971102000_R0002464.jpeg', fixtureDng(60, 40)), '.dng');
+  assert.equal(rawExtension('DSC01234.jpg', tiffIfd0([[254, 4, 1], [271, 2, 'SONY']])), '.arw');
+  assert.equal(rawExtension('photo.jpeg', jpeg), null);
 });

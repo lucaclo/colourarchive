@@ -24,7 +24,6 @@ import { DATA, launch, ORIGIN, SIZES } from './r13';
 import { recolourTitle } from '../src/lib/match/names';
 import { parseSwatches } from '../src/lib/recolour/grade';
 import { THUMB, fixtureDng } from '../src/lib/raw-fixture';
-import { execFileSync } from 'node:child_process';
 
 /** Where the Mac keeps an import until the sheet closes (lib/recolour/imports.ts). */
 const IMPORTS = path.join(os.tmpdir(), 'colour-archive-recolour');
@@ -444,12 +443,7 @@ test('Import: a JPEG previews, and closing leaves nothing behind', async () => {
   sameFiles();
 });
 
-/** LibRaw's dcraw_emu, which decodes the fixture DNG (raw-fixture.ts). */
-const libraw = (() => {
-  try { execFileSync('dcraw_emu', [], { stdio: 'ignore' }); return true; } catch (err) { return (err as NodeJS.ErrnoException).code !== 'ENOENT'; }
-})();
-
-test('Import: a RAW named .jpeg previews at full size, not its 160 px thumbnail', { skip: !libraw && 'LibRaw (dcraw_emu) not found' }, async () => {
+test('Import: a RAW named .jpeg previews at full size, not its 160 px thumbnail', async () => {
   const p = await page('/inspiration');
   await p.locator('.insp-frame[data-swatches*="#"]').first().locator('img.photo').click();
   await p.waitForSelector('#lb.show');

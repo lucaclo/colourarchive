@@ -4,6 +4,8 @@ import { defaultChapterName, oklchCss } from '../../../lib/color';
 import { autoCredit } from '../../../lib/photographers/credit';
 import { isRawBytes, isRawFilename } from '../../../lib/raw-formats';
 
+const RAW_UNSUPPORTED = 'Camera RAW isn’t supported. Export a JPEG first.';
+
 export const prerender = false;
 
 // Add reference images to the inspiration board — by file upload OR by URL
@@ -20,7 +22,9 @@ export const POST: APIRoute = async ({ request }) => {
       // A page link (a post, an article) is followed to its og:image.
       let got: { buf: Buffer; name: string; html?: string };
       try { got = await fetchImageFromUrl(url); } catch (e) { return json({ ok: false, error: (e as Error).message }, 400); }
-      results.push(await ingest(got.buf, got.name, (source || url).trim(), { url, html: got.html, typed: source }));
+      results.push(isRawBytes(got.buf)
+        ? { filename: got.name, status: 'unsupported', error: RAW_UNSUPPORTED }
+        : await ingest(got.buf, got.name, (source || url).trim(), { url, html: got.html, typed: source }));
     } else {
       const form = await request.formData().catch(() => null);
       if (!form) return json({ ok: false, error: 'No images' }, 400);
@@ -28,7 +32,7 @@ export const POST: APIRoute = async ({ request }) => {
       const files = form.getAll('images').filter((f): f is File => f instanceof File);
       if (files.length === 0) return json({ ok: false, error: 'No images' }, 400);
       for (const f of files) {
-        const unsupported = { filename: f.name, status: 'unsupported', error: 'Camera RAW isn’t supported. Export a JPEG first.' } as const;
+        const unsupported = { filename: f.name, status: 'unsupported', error: RAW_UNSUPPORTED } as const;
         if (isRawFilename(f.name)) { results.push(unsupported); continue; }
         const buf = Buffer.from(await f.arrayBuffer());
         // A RAW under a picture's name (a DNG called .jpeg): sharp would keep its 160 px thumbnail.

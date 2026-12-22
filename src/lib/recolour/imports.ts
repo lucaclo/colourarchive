@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import sharp from 'sharp';
 import { MAX_UPLOAD_BYTES, TOO_BIG_MESSAGE } from '../ingest-batch';
 import { decodeRaw } from '../match/decode';
-import { isRawBytes, isRawFilename } from '../raw-formats';
+import { rawExtension } from '../raw-formats';
 import { RENDER_DIR_PREFIX, previewJpeg } from './render';
 
 // A photo imported for one Recolour (#227): preview only, never added (D1). It
@@ -87,7 +87,8 @@ export async function saveImport(bytes: Buffer, filename: string, root = IMPORTS
   if (bytes.length > MAX_UPLOAD_BYTES) throw new ImportRefused(TOO_BIG_MESSAGE, 413);
   // A RAW by its name or by its bytes: a DNG renamed .jpeg reads in sharp as a
   // TIFF whose page is the 160 px thumbnail, and was previewed at that size.
-  const raw = isRawFilename(filename) || isRawBytes(bytes);
+  const rawExt = rawExtension(filename, bytes);
+  const raw = rawExt !== null;
   await sweepImports(root).catch(() => {});
   const meta = raw ? null : await sharp(bytes).metadata().catch(() => null);
   if (!raw && (!meta?.format || !FORMATS.has(meta.format))) throw new ImportRefused(CANT_OPEN, 415);
@@ -100,7 +101,8 @@ export async function saveImport(bytes: Buffer, filename: string, root = IMPORTS
     let exif: Buffer | null = null;
     if (raw || !meta) {
       // Full size, sRGB, upright: LibRaw, else sips (Match's decoder, one rule for RAWs).
-      const src = path.join(dir, `upload${isRawFilename(filename) ? path.extname(filename).toLowerCase() : '.raw'}`);
+      // Under the extension its bytes say: sips reads a DNG called .raw as its thumbnail.
+      const src = path.join(dir, `upload${rawExt ?? '.raw'}`);
       photo = path.join(dir, 'photo.tiff');
       await fs.writeFile(src, bytes);
       await decodeRaw(src, photo).catch(() => { throw new ImportRefused(CANT_OPEN, 415); });

@@ -89,8 +89,11 @@ One line per session, newest first: date · branch · what changed · what's ope
   (raw-formats.ts) finds a RAW by its bytes; Recolour's Import decodes RAWs as Match does (his
   file 6224×4160 in 1.4 s, preview 2048) and the chooser offers them; Add & remove and the
   inspiration board refuse RAWs by bytes too (none of the archive's 121 photos read as one).
-  Unit 2906, check, lint 0 errors, build, recolour e2e Import 2/2, his own file in the sheet
-  on a throwaway :4491. Not tried: a Sony ARW, Safari, the phone.
+  Review fixes: CR2 needs its whole mark (a TIFF's first pixel read "CR"); the upload is named
+  as its bytes say (`rawExtension`), since the Mac app has only sips and sips reads by
+  extension; Match's decode reads bytes too. Unit 2911, check, lint 0 errors, build, recolour
+  e2e Import 2/2; with sips alone his DNG and a real ARW, both called .jpeg, open at full
+  size. Not tried: Safari, the phone, the Mac app itself.
 - 2026-12-22 · recolour · Recolour, third pass ("i want this done"). Light as Huedini's (pull
   to the swatches' lightness, mean RGB kept as colour rises), skies committed past grey, a
   grey's cast for far-off skies, own hue kept against lime; softness 0.1 for a smooth table.

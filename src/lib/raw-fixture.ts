@@ -2,8 +2,8 @@
 // holds no photos). Laid out as a camera's DNG is: the first page a black
 // 160 × 120 thumbnail, marked reduced-resolution, the photo itself in a SubIFD,
 // linear 16-bit RGB with a ramp left to right. sharp reads only the thumbnail;
-// LibRaw decodes the photo. (macOS sips keeps to the thumbnail on this one,
-// though it decodes a camera's own DNG at full size.)
+// LibRaw decodes the photo, and so does macOS sips when the file is called
+// .dng (under .raw or .jpeg sips keeps to the thumbnail on this one).
 
 type Entry = [tag: number, type: 1 | 2 | 3 | 4 | 5 | 10, values: number[] | string];
 
@@ -84,19 +84,36 @@ export function fixtureDng(width: number, height: number): Buffer {
   return out;
 }
 
-/** A bare TIFF header and one IFD0 entry, for the byte sniffing: `le` little-endian. */
-export function tiffWithTag(tag: number, type: 3 | 4, value: number, le = true): Buffer {
-  const b = Buffer.alloc(8 + 2 + 12 + 4);
+/**
+ * A bare TIFF header and its first directory, for the byte sniffing: each
+ * entry a SHORT (3) or LONG (4) number, or an ASCII (2) string, which goes
+ * after the directory. `le` little-endian.
+ */
+export function tiffIfd0(entries: [tag: number, type: 2 | 3 | 4, value: number | string][], le = true): Buffer {
+  const dirLength = 2 + entries.length * 12 + 4;
+  const texts = entries.map(([, , v]) => (typeof v === 'string' ? Buffer.from(`${v}\0`, 'latin1') : null));
+  const b = Buffer.alloc(8 + dirLength + texts.reduce((n, t) => n + (t && t.length > 4 ? t.length : 0), 0));
   b.write(le ? 'II' : 'MM', 0, 'latin1');
   const u16 = (v: number, o: number) => (le ? b.writeUInt16LE(v, o) : b.writeUInt16BE(v, o));
   const u32 = (v: number, o: number) => (le ? b.writeUInt32LE(v, o) : b.writeUInt32BE(v, o));
   u16(42, 2);
   u32(8, 4);
-  u16(1, 8);
-  u16(tag, 10);
-  u16(type, 12);
-  u32(1, 14);
-  if (type === 3) u16(value, 18);
-  else u32(value, 18);
+  u16(entries.length, 8);
+  let extra = 8 + dirLength;
+  entries.forEach(([tag, type, value], i) => {
+    const o = 10 + i * 12;
+    u16(tag, o);
+    u16(type, o + 2);
+    const text = texts[i];
+    if (text) {
+      u32(text.length, o + 4);
+      if (text.length <= 4) text.copy(b, o + 8);
+      else { u32(extra, o + 8); text.copy(b, extra); extra += text.length; }
+    } else {
+      u32(1, o + 4);
+      if (type === 3) u16(value as number, o + 8);
+      else u32(value as number, o + 8);
+    }
+  });
   return b;
 }

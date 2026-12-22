@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import exifReader from 'exif-reader';
 import sharp from 'sharp';
@@ -45,8 +46,8 @@ const jpeg = () => sharp({ create: { width: 300, height: 200, channels: 3, backg
 
 const sips = await promisify(execFile)('sips', ['--version']).then(() => true, () => false);
 const ffmpeg = await hasFfmpeg();
-// LibRaw's dcraw_emu decodes the fixture DNG; sips alone keeps to its thumbnail (raw-fixture.ts).
-const libraw = await promisify(execFile)('dcraw_emu', []).then(() => true, (err: NodeJS.ErrnoException) => err.code !== 'ENOENT');
+/** The Mac app's PATH when opened from Finder: no Homebrew, so no LibRaw, and RAWs go to sips. */
+const FINDER_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000);
 const exists = (p: string) => fs.access(p).then(() => true, () => false);
 
@@ -185,7 +186,7 @@ describe('recolour: imports', () => {
     assert.deepEqual([preview.width, preview.height], [200, 300]);
   });
 
-  it('decodes a RAW at full size, even one named .jpeg, not its 160 px thumbnail', { skip: (!libraw && 'LibRaw (dcraw_emu) not found') || (!sips && 'sips not found') }, async () => {
+  it('decodes a RAW at full size, even one named .jpeg, not its 160 px thumbnail', { skip: !sips && 'sips not found' }, async () => {
     // The GR IV's DNG came named "….jpeg": sharp read its thumbnail and the preview was 160 × 120.
     const dng = fixtureDng(600, 400);
     assert.deepEqual(await sharp(dng).metadata().then((m) => [m.format, m.width, m.height]), ['tiff', THUMB.width, THUMB.height], 'what sharp alone reads');
@@ -194,12 +195,27 @@ describe('recolour: imports', () => {
       assert.deepEqual({ width: saved.width, height: saved.height }, { width: 600, height: 400 }, name);
       assert.deepEqual((await fs.readdir(path.join(root, saved.token))).sort().filter((f) => f !== 'exif.bin'), ['meta.json', 'photo.tiff', 'preview.jpg'], 'the RAW itself not kept');
       const files = (await openImport(saved.token, root))!;
+      assert.ok(files.exif?.includes(Buffer.from('Colour Archive')), 'the RAW’s Exif, through sips');
       const preview = sharp(files.preview);
       const m = await preview.metadata();
       assert.deepEqual([m.format, m.width, m.height], ['jpeg', 600, 400], name);
       const { channels } = await preview.stats();
       assert.ok(channels[0].mean > 20, `the photo, not the black thumbnail (${channels[0].mean})`);
     }
+  });
+
+  it('decodes it with sips alone too, as the Mac app does (no Homebrew on its PATH)', { skip: !sips && 'sips not found' }, async () => {
+    const at = (p: string) => JSON.stringify(new URL(p, import.meta.url).href);
+    const code = `const { saveImport } = await import(${at('./imports.ts')});
+      const { fixtureDng } = await import(${at('../raw-fixture.ts')});
+      const s = await saveImport(fixtureDng(600, 400), '1797971102000_R0002464.jpeg', ${JSON.stringify(root)});
+      console.log(JSON.stringify([s.width, s.height]));`;
+    const { stdout } = await promisify(execFile)(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', code], {
+      cwd: fileURLToPath(new URL('../../..', import.meta.url)),
+      env: { ...process.env, PATH: FINDER_PATH, COLOUR_ARCHIVE_DATA: data },
+      timeout: 120_000,
+    });
+    assert.deepEqual(JSON.parse(stdout.trim().split('\n').at(-1)!), [600, 400], 'the photo, not the thumbnail');
   });
 
   it('keeps a TIFF’s Exif, which sharp doesn’t read, for the Image', { skip: (!sips && 'sips not found') || (!ffmpeg && 'ffmpeg not found') }, async () => {
