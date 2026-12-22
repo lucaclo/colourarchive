@@ -1,10 +1,25 @@
 // The sheet photos are picked from: Add ticks any of the Archive's for an album, by
 // chapter; Cover takes one, of the album's own or for the home page, with one press. Built from the photos
-// already on the page. `data-modal` (modal.ts) keeps the focus inside.
+// already on the page, or from `items` where the page has none (Recolour on Inspiration).
+// `data-modal` (modal.ts) keeps the focus inside.
 
 import { setBusy } from './busy';
 import type { CoverTitle, RevealStyle, TitleMode } from '../cover-title';
 import { tiltSwitch } from './cover-depth';
+
+/** One photo the picker can show: what it reads from an Archive `.frame`. */
+export interface PickerItem {
+  id: string;
+  /** The smallest thumbnail. */
+  thumb: string;
+  /** `--frame-bg`, shown while the thumbnail loads. */
+  bg: string;
+  /** What a screen reader says for it. */
+  label: string;
+  chapter?: string;
+  /** Its file name, for a title (Recolour's). */
+  file?: string;
+}
 
 type Picker =
   | { /** Already in the album. */ has: string[]; add(ids: string[]): Promise<boolean> }
@@ -14,6 +29,12 @@ type Picker =
       scroll?: { on: boolean; set(on: boolean): Promise<boolean> };
       /** How a moving cover treats its title, in the foot: given only for a moving cover. */
       title?: TitleChoice;
+      /** The photos to show, where the page has no `.archive .frame` of its own. */
+      items?: PickerItem[];
+      /** Under chapter headings, as Add shows them. */
+      byChapter?: boolean;
+      /** The sheet's name for a screen reader, for a pick that isn't a cover (then no cover switches in the foot); Cover without one. */
+      label?: string;
     };
 
 /** The cover's title choice; `set` says whether it saved; `brush` marks its subject by hand. */
@@ -94,24 +115,44 @@ function titleControls(t: TitleChoice): HTMLElement {
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const picked = new Set<string>();
 let now: Picker | null = null;
+/** Open over another modal dialog (Recolour's, over a viewer): its keys stay here. */
+let over = false;
 
-function item(f: HTMLElement, role: 'checkbox' | 'radio', on: boolean): HTMLButtonElement {
+const fromFrame = (f: HTMLElement): PickerItem => ({
+  id: f.dataset.id ?? '',
+  thumb: (f.dataset.set ?? '').split(' ')[0],
+  bg: f.style.getPropertyValue('--frame-bg'),
+  label: f.getAttribute('aria-label') ?? '',
+  chapter: f.dataset.chapter,
+});
+
+function item(f: PickerItem, role: 'checkbox' | 'radio', on: boolean): HTMLButtonElement {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'pk-item';
   b.setAttribute('role', role);
   b.setAttribute('aria-checked', String(on));
-  b.setAttribute('aria-label', f.getAttribute('aria-label') ?? '');
-  b.dataset.id = f.dataset.id;
-  b.style.setProperty('--frame-bg', f.style.getPropertyValue('--frame-bg'));
+  b.setAttribute('aria-label', f.label);
+  b.dataset.id = f.id;
+  b.style.setProperty('--frame-bg', f.bg);
   const img = document.createElement('img');
   img.loading = 'lazy';
   img.decoding = 'async';
   img.draggable = false;
   img.alt = '';
-  img.src = (f.dataset.set ?? '').split(' ')[0];
+  img.src = f.thumb;
   b.append(img);
   return b;
+}
+/** A chapter's heading and its photos. */
+function chapterSection(name: string, grid: HTMLElement): HTMLElement {
+  const section = document.createElement('section');
+  const head = document.createElement('h2');
+  head.className = 'pk-head';
+  head.textContent = name;
+  section.className = 'pk-chapter';
+  section.append(head, grid);
+  return section;
 }
 function grid(items: HTMLElement[]): HTMLElement {
   const el = document.createElement('div');
@@ -128,10 +169,13 @@ function syncAdd() {
 function close() {
   if (!now) return;
   now = null;
+  over = false;
   $('album-picker').hidden = true;
   document.documentElement.style.overflow = '';
   document.dispatchEvent(new Event('picker-closed'));
 }
+/** Close it without a pick, as × does (Recolour, when its sheet closes under it). */
+export const closePicker = () => close();
 
 let wired = false;
 function wire() {
@@ -145,6 +189,14 @@ function wire() {
     e.stopPropagation();
     close();
   }, true);
+  // Over a viewer, the viewer's own keys (next photo, slideshow, fullscreen,
+  // zoom) mustn't move the photo under it. Tab is modal.ts's; Enter and Space
+  // on a button are its own, and press.ts's.
+  $('album-picker').addEventListener('keydown', (e) => {
+    if (!over || e.key === 'Tab') return;
+    if ((e.key === ' ' || e.key === 'Enter') && (e.target as Element).closest('button, input, [role="button"]')) return;
+    e.stopPropagation();
+  });
   $('pk-body').addEventListener('click', async (e) => {
     const b = (e.target as Element).closest<HTMLButtonElement>('.pk-item');
     const id = b?.dataset.id;
@@ -183,16 +235,29 @@ function wire() {
 export function openPicker(p: Picker) {
   wire();
   now = p;
+  over = Boolean(document.querySelector('[role="dialog"][aria-modal="true"]:not([hidden]):not(#album-picker)'));
   picked.clear();
   const frames = [...document.querySelectorAll<HTMLElement>('.archive .frame')].sort((a, b) => Number(a.dataset.rank) - Number(b.dataset.rank));
+  const all = ('pick' in p && p.items) || frames.map(fromFrame);
   const body = $('pk-body');
   // The foot outlives each opening: last time's tilt switch goes first.
   $('pk-foot').querySelector('.pk-tilt')?.remove();
   $('pk-foot').querySelector('.pk-title')?.remove();
   let tilt: HTMLLabelElement | null = null;
   let titleBox: HTMLElement | null = null;
-  if ('pick' in p) {
-    const byId = new Map(frames.map((f) => [f.dataset.id, f]));
+  if ('pick' in p && p.byChapter) {
+    // One choice in all, a group of them under each chapter's name.
+    const byId = new Map(all.map((f) => [f.id, f]));
+    const chosen = p.from.map((id) => byId.get(id)!);
+    const names = [...new Set(chosen.map((f) => f.chapter ?? ''))];
+    body.replaceChildren(...names.map((name) => {
+      const one = grid(chosen.filter((f) => (f.chapter ?? '') === name).map((f) => item(f, 'radio', f.id === p.cover)));
+      one.setAttribute('role', 'radiogroup');
+      one.setAttribute('aria-label', name);
+      return chapterSection(name, one);
+    }));
+  } else if ('pick' in p) {
+    const byId = new Map(all.map((f) => [f.id, f]));
     const one = grid(p.from.map((id) => item(byId.get(id)!, 'radio', id === p.cover)));
     if (p.clear) {
       const none = document.createElement('button');
@@ -204,8 +269,10 @@ export function openPicker(p: Picker) {
       one.prepend(none);
     }
     one.setAttribute('role', 'radiogroup');
-    one.setAttribute('aria-label', 'Cover');
+    one.setAttribute('aria-label', p.label ?? 'Cover');
     body.replaceChildren(one);
+  }
+  if ('pick' in p && !p.label) {
     // "Move with tilt", last in the foot (phones only), for any cover.
     tilt = tiltSwitch();
     if (tilt) $('pk-foot').append(tilt);
@@ -213,24 +280,17 @@ export function openPicker(p: Picker) {
       titleBox = titleControls(p.title);
       $('pk-foot').prepend(titleBox);
     }
-  } else {
+  } else if (!('pick' in p)) {
     const has = new Set(p.has);
-    body.replaceChildren(...[...new Set(frames.map((f) => f.dataset.chapter))].map((name) => {
-      const section = document.createElement('section');
-      const head = document.createElement('h2');
-      head.className = 'pk-head';
-      head.textContent = name ?? '';
-      section.className = 'pk-chapter';
-      section.append(head, grid(frames.filter((f) => f.dataset.chapter === name).map((f) => {
-        const b = item(f, 'checkbox', has.has(f.dataset.id!));
+    body.replaceChildren(...[...new Set(frames.map((f) => f.dataset.chapter))].map((name) =>
+      chapterSection(name ?? '', grid(frames.filter((f) => f.dataset.chapter === name).map((f) => {
+        const b = item(fromFrame(f), 'checkbox', has.has(f.dataset.id!));
         b.disabled = has.has(f.dataset.id!);
         return b;
-      })));
-      return section;
-    }));
+      })))));
   }
   const sheet = $('album-picker');
-  sheet.setAttribute('aria-label', 'pick' in p ? 'Cover' : 'Add');
+  sheet.setAttribute('aria-label', 'pick' in p ? p.label ?? 'Cover' : 'Add');
   $('pk-add').hidden = 'pick' in p;
   const scroll = 'pick' in p ? p.scroll : undefined;
   // "Plays as you scroll" only for a moving cover; the foot shows when either switch does.

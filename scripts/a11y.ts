@@ -33,6 +33,13 @@ const ALBUM = 'album';
 const STEPS: Step[] = [
   { name: 'Archive', path: '/' },
   { name: 'Archive · lightbox', path: '/', expect: '#lightbox', open: press(() => (document.querySelector('.frame') as HTMLElement)?.click()) },
+  {
+    name: 'Archive · recolour', path: '/', expect: '#rc-sheet',
+    open: async (page) => {
+      await press(() => (document.querySelector('.frame[data-swatches*="#"]') as HTMLElement)?.click())(page);
+      await press(() => (document.querySelector('#lightbox .lb-recolour') as HTMLElement)?.click())(page);
+    },
+  },
   { name: 'Archive · albums', path: '/', expect: '#brand-menu', open: press(() => document.getElementById('brand')?.click()) },
   { name: 'Archive · selecting', path: '/', expect: '#select-bar', open: press(() => { document.getElementById('select-btn')?.click(); (document.querySelector('.frame') as HTMLElement)?.click(); }) },
   {
@@ -57,6 +64,21 @@ const STEPS: Step[] = [
       (f?.querySelector('img.photo') as HTMLElement)?.click();
     }),
   },
+  {
+    // Recolour (#227): the picture's ⓘ, its bar, and the sheet from Recolour.
+    name: 'Inspiration · recolour', path: '/inspiration', expect: '#rc-sheet',
+    open: async (page) => {
+      await press(() => {
+        const f = document.querySelector('.insp-frame[data-swatches*="#"]');
+        f?.classList.add('is-active');
+        (f?.querySelector('img.photo') as HTMLElement)?.click();
+      })(page);
+      await press(() => document.getElementById('lb-info')?.click())(page);
+      await press(() => (document.querySelector('#lb-bar .lb-recolour') as HTMLElement)?.click())(page);
+    },
+  },
+  // Recolour in your own colours: the header's Recolour, no picture, the colours to change.
+  { name: 'Inspiration · recolour, your colours', path: '/inspiration', expect: '#rc-sheet', open: press(() => (document.querySelector('[data-rc-own]') as HTMLElement)?.click()) },
   { name: 'Inspiration · match', path: '/inspiration', expect: '#mx', open: press(() => (document.querySelector('.cell-match') as HTMLElement)?.click()) },
   { name: 'Inspiration · similar', path: '/inspiration', expect: '#sim', open: press(() => (document.querySelector('.cell-similar') as HTMLElement)?.click()) },
   { name: 'Inspiration · add', path: '/inspiration/add' },

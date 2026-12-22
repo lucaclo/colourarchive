@@ -4,6 +4,49 @@ Settled calls, newest first within each section. Don't re-open one without a rea
 from this session; if you do, say which line and why. Add new ones with the date.
 
 ## Product
+- 2026-12-22 · Recolour takes Huedini's light, and your own colours (Luca: "i want this done";
+  "choose my own colour palette rather than being forced to choose ones from images").
+  Replaces "colours only" (2026-12-21) and "Lightness stays" (the grade, below) for light: a
+  colour moves 0.19 of the way to its swatches' lightness (black and white stay put), and as it
+  gains colour the mean of its R, G and B is kept, so a turned colour comes out darker and
+  denser as Huedini's do. Skies go on to the palette's colour: a hue far from the one it is
+  given goes past the plain mix (no stop at grey), and a grey swatch gives the palette's cast
+  to a colour far lighter or darker than itself (a blue sky given the black turns amber under
+  Amber). A colour given a pale nearby hue, or in the highlights given one a way round, keeps
+  its own hue (no lime round a yellow sun under a teal board). The colours are yours to
+  change on the sheet (colour, hex, Amount, add up to 8, remove, Reset to the picture's), and
+  Recolour opens with no picture on your own colours, the last ones made, kept in the
+  browser (`recolour.own`); not saved as named palettes. The Preset carries the light in
+  Colour Grading's Luminance (still no Exposure, no curve). On Huedini's 24 pairs: colour
+  gap 2.23 → 2.61, lightness 5.26 → 4.38, whole 6.08 → 5.47 ΔE.
+- 2026-12-21 · Recolour (#227, Luca's answers): one picture's colours on another of his photos,
+  colours only. The photo keeps its own lightness and contrast; Style Match stays for the whole
+  look. From the colour bar (ⓘ) of any picture, Archive or Inspiration: "Recolour" after Copy,
+  on pages the Mac serves only. The photo comes from the archive, or is imported for the
+  occasion: an import is preview only, kept in the Mac's temp folder
+  (`colour-archive-recolour/<token>`), never in the archive (D1), forgotten when the sheet
+  closes and swept 2 h after last use. Exports: Image (full size JPEG from the original, EXIF
+  kept without the location, as Save) and Preset (Lightroom .xmp); the LUT for Resolve and
+  video come with #228 (S-Log3). Not this round: editing swatches (since 2026-12-22, above), saving palettes, several
+  photos at once. Nothing leaves the Mac.
+- 2026-12-22 · Recolour's grade (`lib/recolour/grade.ts`) is made for each photo, as Huedini's
+  is: on its promo, one map per photo explains it (0.35–1.4 ΔE), one map shared by every photo
+  doesn't (0.8–4.6). The photo's colours are shared out over the swatches by entropic optimal
+  transport (each swatch takes about its share; `balance` 0.47), then each colour moves 0.58 of
+  the way to the swatches it was given, all the way when they are grey. A neutral swatch
+  (C < 0.02) counts as grey, so a grey palette gives black and white. Chroma ends at most
+  2.4 × its own + 0.09 (fading to 0 at black and white); above L 0.8 a colour moves up to half
+  as far, so a sun keeps its own. Lightness stays (the 2026-12-21 call). The sheet makes the
+  grade from the photo on screen and sends its `bias` with Image and Preset, so the file is
+  the preview; without one the Mac makes it from its own copy. Fitted on 24 photo and palette
+  pairs from Huedini's public promo videos: colour gap 3.01 → 2.20 ΔE (untouched 4.20; the
+  best map fitted to each photo alone 0.52). Replaces the first two grades (hue windows, then
+  tone by lightness), which made every board look alike and turned an orange jacket beige.
+- 2026-12-21 · Recolour's Preset is colours only: Colour Mixer, Vibrance, Saturation, Colour
+  Grading (since 2026-12-22 with each wheel's Luminance, for the light) and up to 8 Point
+  Color swatches, fitted per pixel to the recoloured photo. No Exposure, no curve (`toXmp`'s
+  `colourOnly`). It sets those panels outright, so on a photo
+  whose edit already uses them it replaces them. The word is Match's ("Same grade" ≤ 0.75).
 - 2026-12-19 · Chapter openers have no figure (Luca: remove it). Replaces #220 (2026-12-09); each
   opener is the plain one again: index, name, count, colour band. Nothing finds or makes figures,
   and the viewer's Chapter menu has no "Opener figure". What an archive already made
@@ -279,6 +322,24 @@ from this session; if you do, say which line and why. Add new ones with the date
   sharpening, NR.
 
 ## Design
+- 2026-12-22 · Recolour's colours under the picture: its bar, each colour a radio (a tap picks
+  it), then + (its complement on the painter's wheel, the colour picker straight after) and
+  Reset once changed; under that the picked one's colour well, hex, Amount (its percent of the
+  photo, the others keeping their proportions, 2% at least) and Remove. With no picture the
+  picture's place shows your colours as paint chips, a square. The heading says "your colours"
+  once they are yours. The way in: Recolour (three circles) before Add in Inspiration's head,
+  an icon on the phone, and "Recolour in your own colours" in ⌘K on the Archive and Inspiration.
+- 2026-12-22 · Recolour is Match's sibling (Luca's answers): full screen, title and sub as
+  Match's ("{photo} in the colours of {picture}"), your photo large with "Yours, recoloured ·
+  Change" and "Hold for the original" under it, the picture whose colours they are beside it
+  (under it on the phone) with its bar as the caption, Strength None–Full and Before / after,
+  then Save and Download preset. Captions under the pictures, nothing over the photo but the
+  wipe line. It opens on the same layout with your frame empty (crop marks, From your archive,
+  Import, drop anywhere). Audit in `DESIGN_AUDIT_RECOLOUR.md`.
+- 2026-12-21 · The Inspiration viewer has the Archive's ⓘ: beside Close in the band above the
+  picture, hidden for a picture without colours. Pressed, the colour bar shows under the source
+  link; a swatch opens the Archive searching that colour (`/?colour=`). The Recolour sheet is a
+  div dialog over either viewer (z 89: above the viewers, under the picker and corner note).
 - 2026-11-23 · No medium guess: a photo with no camera EXIF has no medium until it is
   set on Add & remove ("— medium"). It counts in totals only, never as digital or film
   (#109).

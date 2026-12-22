@@ -14,6 +14,8 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   Playwright.
 - Blank areas in full-page shots are usually the develop-on-scroll reveal. Check with a
   wheel scroll and `img.complete` before calling it a load failure.
+- An overlay drawn under an inert one still takes clicks (inert passes them through), so an
+  e2e passes while it can't be seen. Check `document.elementFromPoint` at its centre, or a shot.
 - Scout in headless needs `--use-angle=metal` (or swiftshader, which is slow and sometimes
   blank: retake before concluding). Deep link:
   `/scout?at=51.5079,-0.0877&tz=Europe/London&n=London&d=2026-08-07&t=700&r=4`
@@ -98,6 +100,9 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
 - Apple's customer-reviews RSS feed throttles after a few requests and then answers 200 with an
   empty feed, not an error; most apps give one page of 50. Space requests out and treat an empty
   page 1 as "throttled", not "no reviews".
+- x.com posts answer 402 to the fetcher; read a repost (YouMind keeps ElevenCreative's
+  articles) or the video. Promo side-by-sides can be two renders, not one grade: check
+  that a LUT fitted on one frame predicts another before reading a transform off them.
 - Background agents fail with `ENOTFOUND` when the Mac sleeps during a long wait. Start
   `caffeinate -i -t <seconds>` before a research or agent-heavy session, not only Playwright runs.
 - Run long Playwright suites under `caffeinate -i`. The Mac sleeps while a turn waits,
@@ -194,7 +199,8 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   rewrites `node_modules/.cache/public-static`, which a worktree shares through its symlink.
 - `.claude/hooks/security_reminder_hook.py` blocks any Write/Edit whose text contains one
   of its listed risky substrings, even in docs or comments. Read its `substrings` lists
-  before writing about them. Build DOM with `createElement`; spawn with `execFile`.
+  before writing about them. Build DOM with `createElement`; spawn with `execFile`; a regex's
+  `.exec(` counts too, use `.match()`.
 
 - Astro inlines a `.env` secret into the build when a file names that variable and also
   holds `import.meta.env` without a `.` straight after it (`import.meta.env?.DEV`, or
@@ -354,6 +360,63 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   the right-hand building. Slide out then emerges from the building; Subject… brushes the pagoda in.
 - In dev, `/img` comes from the worktree's `public/img`, not `COLOUR_ARCHIVE_DATA`: a solid or brush PNG
   the server writes to the throwaway 404s until it's copied (or linked) in.
+
+## Recolour (`lib/recolour/`)
+- sharp here reads AVIF but not HEIC (`sharp.format.heif.input.fileSuffix` is `['.avif']`). An
+  imported HEIC goes through macOS `sips` to TIFF first, which drops its EXIF: the import keeps
+  it in `exif.bin` beside the file. sharp 0.34 reads no EXIF from a TIFF either; a 64 px JPEG
+  that sips makes from it keeps the EXIF, so a TIFF import's `exif.bin` comes from that.
+- node:test `mock.timers` doesn't reach a named `import { setInterval } from 'node:timers'` (call
+  `timers.setInterval` through the default import), and its fake timer ignores `unref()`: test an
+  unref'd timer in a child process that must exit.
+- sharp 0.34 with 16 bits: `toColourspace('rgb16')` on an 8-bit source multiplies by 256, not
+  257 (white is 0.996); a 16-bit raw input given `withIccProfile` crushes darks (48 → 0); raw
+  16-bit output needs `.raw({ depth: 'ushort' })`; `.tiff()` won't write 16 bits. `withExif`
+  always adds an Orientation tag. Notes in `render.ts`'s header.
+- The Image's pixels come back from ffmpeg as raw data, so `keepExif()` has nothing to keep:
+  `exifFor` in `render.ts` copies the original's EXIF block and edits it (Orientation 1,
+  Software, pixel size, thumbnail dropped). Then `withoutPlace` takes out the GPS, as Save does.
+- A Lightroom preset sets every field it contains. Match's `toXmp` always wrote
+  `Exposure2012`, which would reset a photo's own exposure; Recolour writes with
+  `colourOnly`. It still sets Colour Mixer, Colour Grading, Point Color, Vibrance and
+  Saturation outright, replacing the photo's own values for those.
+- Table smoothness can't be "neighbouring lattice points within ΔE 2 of each other's change":
+  plain black and white moves them 4.5 apart at 33 points. The test is that the 33³ table holds
+  the grade between its points (p99 < 1, worst < 3 ΔE on random colours).
+- Judge a grade change two ways, both local: Luca's boards × six photos
+  (`node_modules/.cache/recolour/sheet4.mts out dir strength boards`) and Huedini's own
+  results, per photo (`perphoto-lib.mts` + a scan like `hlscan.mts`; side by side with
+  `compare.mts`). The unit palettes caught neither of the first two grades' faults.
+- The per-photo bench (mean colour gap per cell) rewards hedging: when a hue is unsure, grey
+  scores best, so a fit drifts toward washed out. Check output chroma against Huedini's per
+  set (`clevel.mts`, `polar.mts`) and look at the collage before taking a lower number.
+- Huedini's pairs, from its public videos only (scratchpad `hd/`, rebuilt by `*-pairs.mjs`):
+  the launch video's collage tiles drift, so each is registered (scale + shift, NCC) before
+  pairing; originals are frames 16–46, graded 49–61, 64–76, 79–94. The tent tile isn't
+  graded: leave it out. The neon clip's wipe glow is ~15 px wide, so pair across frames, not
+  across the line. The dragon clip is a re-render: flat-area means only.
+- Huedini's lightness follows "keep HSL lightness" plus a pull toward the swatches' lightness
+  (cross-validated). Keeping HSL lightness (max + min) draws contour rings round a clipped sun:
+  keep the mean of R, G and B instead, and only where chroma rises (`lightGainAt`).
+- Any weight on lightness in the sharing out (a lighter swatch for a lighter colour) makes the
+  table jump between neighbouring colours, which a bigger table doesn't fix. `castReach` gets
+  a grey's colours to the palette's cast instead, and needs `softness` 0.1 (not 0.063) to stay
+  smooth. Check every change with `smooth-boards.mts` (worst under 2.5) as well as the tests.
+- A straight mix between opposite hues passes through grey (the muted skies); a turn round the
+  hue circle instead drew bands, grain and speckles. The straight line pushed past the mix
+  (`hueCommit`) is smooth; gate it on the colour's own chroma or near-greys speckle.
+- A partial mix between yellow and teal passes through lime. `weakKeep` keeps the colour's own
+  hue when it's given a pale nearby hue, or in the highlights a hue a way round; a strong one
+  (green given teal) must still be taken, so the unit test for that stays. `lime.mts` counts
+  the lime round the sun per board. A pale yellow glow beside a pink sky still reads green to
+  the eye though it measures yellow (board 11): contrast, not the grade.
+- The scripts and Huedini's pairs live in `node_modules/.cache/recolour/` (git-ignored):
+  `bench2.mts`, `sky.mts`, `ring.mts`, `lime.mts`, `smooth-boards.mts`, `compare2.mts`,
+  `sheet4.mts`, `sunsheet.mts`; the pairs under `hd/`. A `.mts` that imports playwright or
+  sharp must sit inside the repo to find them.
+- The sheet's preview and the Mac's Image must use the same grade: the transport depends on
+  the photo's sample, and the two samples differ. Image and Preset carry the sheet's `bias`
+  (one finite number per swatch, else ignored; `readRequest` in `source.ts`).
 
 ## Albums
 - A prerendered dynamic route in dev keeps getStaticPaths' first answer until a source file

@@ -25,6 +25,8 @@ import { MADE, notSeenLately, thisDay } from '../lib/resurface';
 import { bandBackground, colourCalendar } from '../lib/colour-calendar';
 import { readSeen } from '../lib/seen';
 import AlbumMenu from '../components/AlbumMenu.astro';
+import AlbumPicker from '../components/AlbumPicker.astro';
+import Recolour from '../components/Recolour.astro';
 import { coverMaskAttr } from '../lib/ui/cover-still';
 
 // Prerenderable: `astro build` bakes a static snapshot of the archive (from the
@@ -418,6 +420,8 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       )}
     </span>
     {/* Pick several photos, to put in an album or save at once (lib/ui/select-photos.ts). From ⌘K alone. */}
+    {/* Recolour in colours of your own (#227), from ⌘K: the sheet is on this page wherever the Mac serves it. */}
+    {hasPhotos && !STATIC && <button type="button" data-rc-own data-cmdk="Recolour in your own colours" data-cmdk-keywords="palette, colours, grade" data-cmdk-always aria-haspopup="dialog" hidden>Recolour</button>}
     {hasPhotos && !STATIC && <button type="button" id="select-btn" data-cmdk="Select" data-cmdk-keywords="choose, several, album" data-cmdk-always aria-pressed="false" hidden>Select</button>}
     {hasPhotos && (
       <div class="cf-tray" id="cf-tray" hidden>
@@ -942,18 +946,12 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
         <button type="button" class="lbc-opt" role="menuitem" tabindex="-1" data-sort="colour"><span class="lbc-name">Colour</span></button>
         <button type="button" class="lbc-opt" role="menuitem" tabindex="-1" data-sort="date"><span class="lbc-name">Date</span></button>
       </div>
-      <div class="album-picker" id="album-picker" role="dialog" aria-modal="true" data-modal hidden>
-        <div class="pk-bar">
-          <button type="button" class="btn btn-ghost btn-icon" id="pk-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
-          <button type="button" class="btn btn-primary pk-add" id="pk-add" disabled>Add</button>
-        </div>
-        <div id="pk-body"></div>
-        <div class="pk-foot" id="pk-foot" hidden>
-          <label class="pk-switch"><input type="checkbox" class="switch" id="pk-scroll" /><span>Plays as you scroll</span></label>
-        </div>
-      </div>
     </section>
   )}
+  {/* The sheet Add and Cover pick from, and Recolour's "From your archive", over the viewer. */}
+  {hasPhotos && !STATIC && <AlbumPicker />}
+  {/* Recolour (#227): the viewer's colour bar on another photo. Only where the Mac serves the page. */}
+  {hasPhotos && !STATIC && <Recolour />}
 </Layout>
 
 <style>
@@ -1863,9 +1861,12 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     const sw = (f.dataset.swatches || '').split(',')
       .map((x) => x.split(':'))
       .filter(([hex, share]) => /^#[0-9a-f]{6}$/i.test(hex) && Number(share) > 0);
+    // Recolour (#227, components/Recolour.astro): these colours on another photo, on the Mac.
+    const recolour = lb.dataset.static === '1' ? ''
+      : `<button type="button" class="lb-recolour" data-swatches="${sw.map(([hex, share]) => `${hex}:${Number(share)}`).join(',')}" data-name="${esc(d.file || '')}">Recolour</button>`;
     const strip = sw.length
       ? `<span class="lb-palette-row"><span class="lb-palette" role="group" aria-label="Colours">${sw.map(([hex, share]) =>
-          `<button type="button" class="lb-swatch" data-hex="${hex}" style="background:${hex};flex-grow:${Number(share)}" aria-label="Search ${hex}" title="${hex}"></button>`).join('')}</span><button type="button" class="lb-copy">Copy</button></span><span class="lb-hex" aria-live="polite"></span>`
+          `<button type="button" class="lb-swatch" data-hex="${hex}" style="background:${hex};flex-grow:${Number(share)}" aria-label="Search ${hex}" title="${hex}"></button>`).join('')}</span><button type="button" class="lb-copy">Copy</button>${recolour}</span><span class="lb-hex" aria-live="polite"></span>`
       : '';
     return bits.join(' <span class="k">·</span> ') + strip;
   };

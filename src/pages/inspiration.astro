@@ -8,8 +8,11 @@ import { warmRegionModels } from '../lib/match/regions';
 import { warmGenre } from '../lib/genre';
 import { clusterByEmbedding } from '../lib/similar';
 import { GENRES, GENRE_LABEL } from '../lib/types';
-import { encodePalette, searchPalette } from '../lib/colour-search';
+import { encodePalette, oklchToHex, searchPalette } from '../lib/colour-search';
 import ColourFilter from '../components/ColourFilter.astro';
+import AlbumPicker from '../components/AlbumPicker.astro';
+import Recolour from '../components/Recolour.astro';
+import type { PickerItem } from '../lib/ui/album-picker';
 import Photographers from '../components/Photographers.astro';
 import { creditLabel } from '../lib/photographers/kinds';
 import LightPlan from '../components/LightPlan.astro';
@@ -113,6 +116,23 @@ if (matchIds.length) {
     matchArchiveRefs.push({ id: photo.id, full: largest.avif, name: photo.filename });
   }
 }
+// Recolour's "From your archive" (#227): every archive photo by chapter, in the
+// Archive's order, as the Archive's own frames give them to the picker
+// (/api/photos has no chapters, and sorts by date).
+const recolourArchive: PickerItem[] = (await readManifest()).chapters.flatMap((ch) => ch.photos.map((p) => {
+  const when = p.medium === 'digital' && p.exif.capturedAt
+    ? new Date(p.exif.capturedAt).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    : '';
+  const kind = p.genre ? `${p.genre[0].toUpperCase()}${p.genre.slice(1)} photograph` : 'Photograph';
+  return {
+    id: p.id,
+    thumb: p.derivatives[0]?.avif ?? '',
+    bg: oklchCss(p.oklch),
+    label: [p.medium === 'film' ? `${kind} on film` : kind, ch.name, when].filter(Boolean).join(', '),
+    chapter: ch.name,
+    file: p.filename,
+  };
+}));
 // A static echo of the board's own palette — see Layout's `accent` prop.
 // Inspiration has no scroll narrative to drive this dynamically the way the
 // archive does, so it's one representative hue for the whole page rather
@@ -136,6 +156,8 @@ const accent = manifest.chapters[0]
         {hasItems && <span class="ph-count">{manifest.count}</span>}
       </div>
       <div class="ph-actions">
+        {/* Recolour in colours of your own, no picture needed (#227; components/Recolour.astro). */}
+        <button class="btn btn-ghost" type="button" data-rc-own data-cmdk="Recolour in your own colours" data-cmdk-keywords="palette, colours, grade" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.6" cy="9.4" r="3.6"/><circle cx="15.4" cy="9.4" r="3.6"/><circle cx="12" cy="15.4" r="3.6"/></svg><span class="btn-label">Recolour</span></button>
         <button class="btn btn-primary insp-addbtn" id="add-toggle" type="button" data-cmdk="Add a reference" data-cmdk-keywords="upload, paste, link" aria-expanded={hasItems ? 'false' : 'true'} aria-controls="insp-add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span id="add-toggle-say">Add</span></button>
       </div>
     </header>
@@ -211,6 +233,7 @@ const accent = manifest.chapters[0]
                         <figure class="frame insp-frame" data-id={p.id} data-full={largest.avif}
                                 data-source={p.source ?? ''}
                                 data-palette={p.palette ? encodePalette(searchPalette(p.palette, p.oklch)) : ''}
+                                data-swatches={(p.palette ?? []).map((s) => `${oklchToHex(s)}:${s.share}`).join(',')}
                                 style={`--frame-bg:${oklchCss(p.oklch)};aspect-ratio:${p.width}/${p.height}`}>
                           <img class="ph" src={p.placeholder} alt="" aria-hidden="true" />
                           {/* Every derivative is AVIF, so <picture> had no second
@@ -501,8 +524,11 @@ const accent = manifest.chapters[0]
   <div class="insp-lb" id="lb" hidden data-modal role="dialog" aria-modal="true" aria-label="Picture">
     <span class="lb-room" id="lb-room" aria-hidden="true"></span>
     <button class="lb-close" id="lb-close" aria-label="Close">×</button>
+    {/* The picture's colours (#227), beside Close as in the Archive's viewer, never over the picture. */}
+    <button type="button" class="lb-tool insp-info" id="lb-info" aria-label="Photo details" title="Photo details" aria-pressed="false" aria-controls="lb-bar" hidden><svg class="lb-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r="0.6" fill="currentColor"/></svg></button>
     <div class="insp-stage" id="lb-stage"><img id="lb-img" alt="" /></div>
     <div class="lb-src" id="lb-src"></div>
+    <div class="lb-bar" id="lb-bar" hidden></div>
     <button type="button" class="lb-more" id="lb-more" hidden></button>
     <div class="lb-light" id="lb-light" hidden></div>
   </div>
@@ -521,6 +547,10 @@ const accent = manifest.chapters[0]
       </div>
     </div>
   </div>
+
+  {/* Recolour (#227), over the viewer; "From your archive" opens the picker over it. */}
+  <Recolour archive={recolourArchive} />
+  <AlbumPicker />
 <script>
   // Colour search on the board (components/ColourFilter.astro). Frames move
   // between the Colour, Genre and Similar views, so the filter hides frames
@@ -792,8 +822,17 @@ const accent = manifest.chapters[0]
   .insp-stage img.zoomed { cursor: grab; }
   .insp-stage img.grabbing { cursor: grabbing; }
   .insp-stage img:not([src]), .insp-stage img.lb-wait { visibility: hidden; }
-  .insp-lb > :is(.lb-src, .lb-more, .lb-light) { flex: none; transition: opacity 160ms ease-out; }
-  .insp-lb.pulling > :is(.lb-src, .lb-more, .lb-light, .lb-close) { opacity: 0; }
+  .insp-lb > :is(.lb-src, .lb-bar, .lb-more, .lb-light) { flex: none; transition: opacity 160ms ease-out; }
+  .insp-lb.pulling > :is(.lb-src, .lb-bar, .lb-more, .lb-light, .lb-close, .insp-info) { opacity: 0; }
+  /* Photo details: left of Close, in the band above the picture. */
+  .insp-lb .insp-info { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 0.9rem); right: calc(var(--edge) + var(--hit) + 0.5rem); }
+  .insp-lb .insp-info[hidden] { display: none; }
+  /* Its bar under the source, as the Archive's caption has it (global.css .lb-palette-row). */
+  .lb-bar { text-align: center; font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--fg); }
+  .lb-bar[hidden] { display: none; }
+  .lb-bar :global(.lb-palette-row) { margin-top: 0; }
+  :global(.lb-bar .lb-hex) { margin-top: 0.1rem; }
+  @media (prefers-reduced-motion: reduce) { .insp-lb > .lb-bar { transition: none; } }
   .lb-src { font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--muted); }
   .lb-src a { color: var(--fg); }
 
@@ -2360,8 +2399,9 @@ const accent = manifest.chapters[0]
 
   const lb = document.getElementById('lb'), lbImg = document.getElementById('lb-img'), lbSrc = document.getElementById('lb-src');
   const srcHtml = (s) => s ? (/^https?:\/\//i.test(s) ? `<a href="${esc(s)}" target="_blank" rel="noopener noreferrer">${esc(s)} ↗</a>` : esc(s)) : '';
-  const openLb = (full, source) => {
+  const openLb = (full, source, swatches = '', name = '') => {
     if (!lb.hidden) return;
+    setBar(swatches, name);
     lbImg.classList.add('lb-wait');
     lbImg.src = full; lbSrc.innerHTML = srcHtml(source); lb.hidden = false; lockBoard();
     requestAnimationFrame(() => lb.classList.add('show'));
@@ -2381,6 +2421,80 @@ const accent = manifest.chapters[0]
   document.getElementById('lb-close').addEventListener('click', closeLb);
   lb.addEventListener('click', (e) => { if (e.target === lb && !lb.photoView?.fit()) closeLb(); });
   lb.closeView = closeLb;   // pulled down (the gestures start in the module below)
+
+  // Photo details (#227): the picture's colours under its source, as the
+  // Archive's caption has them, widths by area. A tap on one searches the
+  // Archive for that colour; Copy copies the one last pointed at, or all of
+  // them; Recolour opens its sheet (components/Recolour.astro). A picture
+  // with no palette has no ⓘ and no bar.
+  const lbInfo = document.getElementById('lb-info'), lbBar = document.getElementById('lb-bar');
+  let barOn = false, barPointed = '';
+  const barOpen = () => !lbBar.hidden;
+  const setBar = (swatches, name) => {
+    const sw = (swatches || '').split(',').map((x) => x.split(':'))
+      .filter(([hex, share]) => /^#[0-9a-f]{6}$/i.test(hex) && Number(share) > 0);
+    const row = document.createElement('span');
+    row.className = 'lb-palette-row';
+    const pal = document.createElement('span');
+    pal.className = 'lb-palette';
+    pal.setAttribute('role', 'group');
+    pal.setAttribute('aria-label', 'Colours');
+    for (const [hex, share] of sw) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'lb-swatch';
+      b.dataset.hex = hex;
+      b.style.background = hex;
+      b.style.flexGrow = String(Number(share));
+      b.setAttribute('aria-label', `Search ${hex}`);
+      b.title = hex;
+      pal.append(b);
+    }
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'lb-copy';
+    copy.textContent = 'Copy';
+    const recolour = document.createElement('button');
+    recolour.type = 'button';
+    recolour.className = 'lb-recolour';
+    recolour.textContent = 'Recolour';
+    recolour.dataset.swatches = sw.map(([hex, share]) => `${hex}:${Number(share)}`).join(',');
+    recolour.dataset.name = name || '';
+    row.append(pal, copy, recolour);
+    const said = document.createElement('span');
+    said.className = 'lb-hex';
+    said.setAttribute('aria-live', 'polite');
+    lbBar.replaceChildren(...(sw.length ? [row, said] : []));
+    barPointed = '';
+    lbInfo.hidden = !sw.length;
+    lbBar.hidden = !(barOn && sw.length);
+    lbInfo.setAttribute('aria-pressed', String(!lbBar.hidden));
+  };
+  const toggleBar = (on = lbBar.hidden) => {
+    barOn = on;
+    lbBar.hidden = !on || !lbBar.childElementCount;
+    lbInfo.setAttribute('aria-pressed', String(!lbBar.hidden));
+  };
+  lbInfo.addEventListener('click', () => toggleBar());
+  lbBar.addEventListener('pointerover', (e) => { const b = e.target.closest?.('.lb-swatch'); if (b) barPointed = b.dataset.hex; });
+  lbBar.addEventListener('focusin', (e) => { const b = e.target.closest?.('.lb-swatch'); if (b) barPointed = b.dataset.hex; });
+  lbBar.addEventListener('click', async (e) => {
+    const swatch = e.target.closest?.('.lb-swatch');
+    // The Archive, searching that colour (components/ColourFilter.astro's ?colour=).
+    if (swatch) { location.href = `/?colour=${swatch.dataset.hex.slice(1)}`; return; }
+    if (!e.target.closest?.('.lb-copy')) return;
+    const all = [...lbBar.querySelectorAll('.lb-swatch')].map((b) => b.dataset.hex);
+    const text = all.includes(barPointed) ? barPointed : all.join(' ');
+    const out = lbBar.querySelector('.lb-hex');
+    try { await navigator.clipboard.writeText(text); if (out) out.textContent = `${text} copied`; }
+    catch { if (out) out.textContent = text; }
+    clearTimeout(lbBar._hexTimer);
+    lbBar._hexTimer = setTimeout(() => { if (out) out.textContent = ''; }, 1600);
+  });
+  /** The board picture behind a reference shown elsewhere (the split view's strip), for its colours. */
+  const swatchesOf = (id) => document.querySelector(`.insp-frame[data-id="${CSS.escape(id || '')}"]`)?.dataset.swatches || '';
+  /** Its file name, which Recolour's title is made from (the tile's Match button carries it). */
+  const nameOf = (id) => document.querySelector(`.cell-match[data-match="${CSS.escape(id || '')}"]`)?.dataset.name || '';
 
   // --- Find similar → split view ----------------------------------------
   const sim = document.getElementById('sim');
@@ -2474,7 +2588,7 @@ const accent = manifest.chapters[0]
       return;
     }
     const fig = e.target.closest('figure');
-    if (fig) openLb(fig.dataset.full, '');
+    if (fig) openLb(fig.dataset.full, '', swatchesOf(fig.dataset.id), nameOf(fig.dataset.id));
   });
 
   function renderSim() {
@@ -2519,7 +2633,7 @@ const accent = manifest.chapters[0]
       f.classList.add('is-active');
       return;
     }
-    openLb(f.dataset.full, f.dataset.source);
+    openLb(f.dataset.full, f.dataset.source, f.dataset.swatches, nameOf(f.dataset.id));
     // "Shoot this light" (LightPlan.astro) fills in under the picture.
     window.dispatchEvent(new CustomEvent('insp:lightbox', { detail: { id: f.dataset.id } }));
   });
@@ -2532,7 +2646,8 @@ const accent = manifest.chapters[0]
     const typing = e.target?.closest?.('input, textarea, select, [contenteditable]');
     if (!lb.hidden && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && lb.photoView?.key(e)) { e.preventDefault(); return; }
     if (e.key !== 'Escape') return;
-    if (!lb.hidden) { if (!lb.photoView?.fit()) closeLb(); }
+    // The bar first, then the zoom, then the picture (as the Archive's viewer).
+    if (!lb.hidden) { if (barOpen()) { toggleBar(false); lbInfo.focus(); } else if (!lb.photoView?.fit()) closeLb(); }
     else if (!sim.hidden) closeSim();
   });
 </script>
@@ -2547,7 +2662,7 @@ const accent = manifest.chapters[0]
     root: lb, img,
     stage: document.getElementById('lb-stage')!,
     room: document.getElementById('lb-room'),
-    skip: 'button, a, .lb-src, .lb-light',
+    skip: 'button, a, .lb-src, .lb-bar, .lb-light',
     dismiss() { lb.closeView?.(); return true; },
     original: () => ({ width: img.naturalWidth, copy: img.naturalWidth, url: '' }),
   });

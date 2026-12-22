@@ -62,3 +62,18 @@ export function matchTitle(mine: string, references: string[]): string {
   const ref = titleOf(references[0] ?? '');
   return ref ? `${me} in the look of ${ref}` : `${me} in this look`;
 }
+
+/**
+ * Recolour's heading (#227), by the same rules: "{yours} in the colours of
+ * {picture}", "Your photo" and "in these colours" for a name that isn't a
+ * title. Before a photo is chosen (`mine` null) it is "The colours of
+ * {picture}", or nothing when the picture has no title. Colours of your own
+ * (`own`: made from none, or a picture's changed) are "your colours".
+ */
+export function recolourTitle(mine: string | null, source: string, own = false): string {
+  if (own) return mine === null ? 'Your colours' : `${titleOf(mine) || 'Your photo'} in your colours`;
+  const src = titleOf(source);
+  if (mine === null) return src ? `The colours of ${src}` : '';
+  const me = titleOf(mine) || 'Your photo';
+  return src ? `${me} in the colours of ${src}` : `${me} in these colours`;
+}

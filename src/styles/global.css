@@ -1667,6 +1667,7 @@ a.lb-tool { text-decoration: none; }
 }
 .lb-copy:hover { color: var(--fg); }
 .lb-copy:focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; border-radius: var(--r-xs); }
+@media (max-width: 640px) { .lb-copy { min-height: var(--hit); } }
 .lb-swatch:focus-visible { outline: 2px solid var(--mark); outline-offset: -2px; }
 .lb-hex { display: block; min-height: 1.2em; font-family: var(--font-data); font-size: var(--t-caption); color: var(--secondary); }
 .meta a, .lb-caption a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
