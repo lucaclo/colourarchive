@@ -7,6 +7,8 @@ and shadow planning on a MapLibre globe), Add & remove. Also an Electron Mac app
 The repo is public. Photos, locations and photographer lists stay out of git.
 
 ## Read first, every session
+- `git fetch -q && git status -sb` first; if the branch is behind or already merged, read
+  docs/ from origin/main and start a fresh branch.
 - `docs/progress.md` — where we are, what's next, a dated line per session
 - `docs/decisions.md` — settled product and design calls; don't re-open them
 - `docs/known-issues.md` — traps that fail silently, and how to check for them
@@ -72,6 +74,7 @@ code looks right. See "Seeing the page" in `docs/known-issues.md`.
 - Commit or push only when Luca asks.
 - Test against a throwaway data dir, not the real archive (see known-issues).
 - Keep copy minimal: labels, counts and actions.
+- An issue or brief that names existing code says what that code does after reading it.
 
 ## End of every session
 1. Add a dated line to `docs/progress.md` and update Next.

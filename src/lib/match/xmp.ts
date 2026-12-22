@@ -98,6 +98,9 @@ export interface PresetOptions {
   includeMasks?: boolean;
   /** Seed for the deterministic UUID — pass something stable per match. */
   seed?: string;
+  /** Colour only (Recolour): leave Exposure and the curve out, so the preset
+   *  doesn't reset the photo's own light. */
+  colourOnly?: boolean;
 }
 
 function maskBlock(masks: MaskAdjustment[]): string {
@@ -205,10 +208,10 @@ export function toXmp(adj: Adjustments, opts: PresetOptions): string {
   const a: string[] = [];
   const put = (k: string, v: string) => a.push(`    crs:${k}="${v}"`);
 
-  // Tone: always the authoritative move.
-  put('Exposure2012', expo(adj.exposure));
+  // Tone: always the authoritative move, unless the preset is colour only.
+  if (!opts.colourOnly) put('Exposure2012', expo(adj.exposure));
 
-  const curveIsIdentity = adj.curve.every((p) => Math.abs(p.x - p.y) <= 1);
+  const curveIsIdentity = opts.colourOnly || adj.curve.every((p) => Math.abs(p.x - p.y) <= 1);
   if (!curveIsIdentity) put('ToneCurveName2012', 'Custom');
 
   // Presence panel — Lightroom's defaults here are 0, so writing 0 is a no-op.

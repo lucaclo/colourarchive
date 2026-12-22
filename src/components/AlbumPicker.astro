@@ -1,0 +1,21 @@
+---
+/**
+ * The sheet photos are picked from (lib/ui/album-picker.ts): an album's Add and
+ * Cover, the home page's Cover, and Recolour's "From your archive". Its styles
+ * are global (global.css, `.album-picker`), as its grid is built at runtime.
+ *
+ * A direct child of <body>, so it stays awake when an open viewer puts the rest
+ * of the page to sleep (`inertBehind` in index.astro): Recolour opens it over one.
+ */
+---
+
+<div class="album-picker" id="album-picker" role="dialog" aria-modal="true" data-modal hidden>
+  <div class="pk-bar">
+    <button type="button" class="btn btn-ghost btn-icon" id="pk-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
+    <button type="button" class="btn btn-primary pk-add" id="pk-add" disabled>Add</button>
+  </div>
+  <div id="pk-body"></div>
+  <div class="pk-foot" id="pk-foot" hidden>
+    <label class="pk-switch"><input type="checkbox" class="switch" id="pk-scroll" /><span>Plays as you scroll</span></label>
+  </div>
+</div>

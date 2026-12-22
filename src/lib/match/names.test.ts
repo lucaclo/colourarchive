@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { photoName, matchTitle } from './names.ts';
+import { photoName, matchTitle, recolourTitle } from './names.ts';
 
 test('photoName strips the extension and the content hash', () => {
   assert.equal(photoName('DSC06160.b4490759aa4afe19.jpg'), 'DSC06160');
@@ -25,6 +25,30 @@ test('matchTitle uses titles, not frame numbers, and falls back to plain words',
   assert.equal(matchTitle('DSC1.ARW', ['0123456789abcdef.jpg']), 'DSC1 in this look');
   assert.equal(matchTitle('DSCF0012.jpg', ['approaching-shadow-hong-kong-by-fan-ho.9c8bbaf0eab03262.webp']), 'Your photo in the look of Approaching shadow hong kong by Fan Ho');
   assert.equal(matchTitle('harbour at dusk.jpg', ['pantheon-2.jpg']), 'harbour at dusk in the look of pantheon-2');
+});
+
+test('recolourTitle: yours in the colours of the picture, by matchTitle\'s rules', () => {
+  const board = 'approaching-shadow-hong-kong-by-fan-ho.9c8bbaf0eab03262.webp';
+  assert.equal(recolourTitle('harbour at dusk.jpg', board), 'harbour at dusk in the colours of Approaching shadow hong kong by Fan Ho');
+  // A frame number or a bare hash is no title: the plain words stand in.
+  assert.equal(recolourTitle('DSC06549.ARW', board), 'Your photo in the colours of Approaching shadow hong kong by Fan Ho');
+  assert.equal(recolourTitle('', board), 'Your photo in the colours of Approaching shadow hong kong by Fan Ho');
+  assert.equal(recolourTitle('harbour at dusk.jpg', 'DSC00424-2.jpg'), 'harbour at dusk in these colours');
+  assert.equal(recolourTitle('IMG_2863.HEIC', '0123456789abcdef.jpg'), 'Your photo in these colours');
+  assert.equal(recolourTitle('Rome evening.HEIC', ''), 'Rome evening in these colours');
+});
+
+test('recolourTitle with colours of your own: your colours, whatever the picture', () => {
+  assert.equal(recolourTitle(null, '', true), 'Your colours');
+  assert.equal(recolourTitle(null, 'pantheon-2.jpg', true), 'Your colours');
+  assert.equal(recolourTitle('harbour at dusk.jpg', 'pantheon-2.jpg', true), 'harbour at dusk in your colours');
+  assert.equal(recolourTitle('DSC06549.ARW', '', true), 'Your photo in your colours');
+});
+
+test('recolourTitle before a photo: the colours of the picture, or nothing', () => {
+  assert.equal(recolourTitle(null, 'pantheon-2.jpg'), 'The colours of pantheon-2');
+  assert.equal(recolourTitle(null, 'DSC06160.b4490759aa4afe19.jpg'), '');
+  assert.equal(recolourTitle(null, ''), '');
 });
 
 test('photoName keeps a year, drops only derivative widths', () => {

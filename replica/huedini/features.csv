@@ -1,0 +1,47 @@
+feature,area,priority,original,clone,notes
+Recolour a photo with a palette (global grade),core,must,yes,no,Measured as one global colour map (LUT fit median dE 0.57-0.85 held out); build as a 3D LUT
+Lightness kept (colours only),core,must,yes,no,Luca chose colours only 21 Dec; measured on Huedini too
+Hues the palette lacks lose chroma (drain),core,must,yes,no,Measured on the man clip (C 0.04 to 0.005)
+Neutrals lean to the dominant colour (cast),core,must,yes,no,Measured: greys picked up steel blue h228
+Palette from a reference image with hex codes,palette,must,yes,no,lib/palette.ts k-means 6 OKLCH clusters with shares
+Edit a swatch by hex or picker,palette,could,yes,no,Not in this round (Luca 21 Dec)
+Dominant or accent role per swatch,palette,must,yes,no,Set from the bar (two largest colourful = dominant); not editable this round
+Add or remove swatches (up to 7),palette,should,unknown,no,Huedini shows 5-7 per preset
+Amount slider 0-100%,controls,must,no,no,Not in Huedini; blend with identity
+Separate Colour and Light amounts,controls,should,no,no,Match's Separate sliders; Retouch4me-style split
+Keep skin,controls,should,no,no,Match skin mask + skin hue band; Image2LUT-style protection
+Before/after compare wipe,compare,must,yes,no,Match already has the wipe (u_split)
+Result label with swatches and palette name,compare,should,yes,no,Pill in Huedini; caption in ours
+Presets (36 stock palettes),presets,skip,yes,no,Theirs (names palettes pictures); ToS 5(c) look and feel
+Presets from chapters board and photographers,presets,must,no,no,Our replacement: Luca's own palettes
+Save a palette for reuse,presets,could,yes,no,Not picked by Luca 21 Dec; later
+Apply one palette across a series,series,should,yes,no,Album/chapter; per-photo presets via presets.zip
+Recolour a clip (2-30 s),clips,should,yes,no,ffmpeg lut3d; any length; audio copied
+Flicker-free clips (one LUT from pooled frames),clips,should,unknown,no,Global LUT is temporally constant by construction
+Grade a Moving photo's still and loops together,clips,should,no,no,motion/render.ts chain after the colour step
+Learn a look from a before/after,clips,should,no,no,Tested here: LUT from one pair predicts other frames to dE <1
+Live preview,preview,must,unknown,no,LUT stage in match/preview-render.ts (tiled 2D texture)
+Full-resolution image export,export,must,unknown,no,ffmpeg lut3d 16-bit
+.cube export (33/65),export,should,no,no,Resolve/FCP/Photoshop/Camera Raw 19
+Lightroom preset of sliders (Point Color Mixer Grading),export,must,no,no,refine.ts against the exact LUT render; show distance
+Lightroom preset carrying the LUT (Amount 0-200),export,could,no,no,Unverified on the iPad; test one file first
+Closest photos already in the archive,beyond,should,no,no,Colour search multi-colour tray; Match's Closest in your archive
+Hue wheel and result palette as evidence,beyond,could,no,no,Measured tab
+Phone use,platform,should,yes,no,Mac as engine; phone through the gate
+Generative re-render (structure-guided video model),core,skip,yes,no,Changes detail (dragon clip); against local-only and no generative edits
+Identical output to Huedini for the same palette,core,skip,yes,no,Their palette-to-grade recipe is unpublished; classic recipes reach at most 22%
+Credits plans and commercial tiers,account,skip,yes,no,Single user local
+Community sharing gallery,account,skip,yes,no,Not in scope
+Colour bar under an Inspiration picture,inspiration,must,no,no,Same .lb-palette-row as the Archive; frames gain data-swatches; Luca 21 Dec
+Tap a bar swatch to see archive photos with that colour,inspiration,should,no,no,As the Archive's bar does
+Recolour from the bar: pick an archive photo or import one,inspiration,must,no,no,Luca 21 Dec; in both viewers under the i caption
+.cube for DaVinci Resolve (33 default / 65),export,must,no,no,Huedini makes no LUT; Adobe Cube 1.0
+LUT input: Rec.709,export,should,no,no,Second choice
+LUT input: S-Log3 to Rec.709 (default),export,must,no,no,Luca shoots S-Log3; S-Gamut3 vs .Cine read from a clip
+LUT input: DaVinci Intermediate (DWG),export,could,no,no,For colour-managed projects
+LUT for any footage vs for this clip,export,should,no,no,Palette-only field vs fitted to the clip's pooled palette
+Match look as a LUT,export,should,no,no,Bake lr-model; lists what a LUT can't hold
+Resolve round-trip check (p95 dE < 0.5),quality,should,no,no,Needs Resolve on the Mac; tetrahedral
+Creative profile via Lightroom on the Mac synced to the iPad,export,could,no,no,Lightroom desktop is installed; one-file test
+Inspiration viewer gets the i (Photo details) button,inspiration,must,no,no,Archive has #lb-info; Inspiration has none
+Imported photo is preview only,data,must,no,no,Luca 21 Dec; nothing written to the archive

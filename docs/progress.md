@@ -1,19 +1,27 @@
 # Progress
 
 ## Now
-- Round 17 (the photo viewer) and Cover-in-menu merged to `main` on 6 Dec, on Luca's word,
-  after #204 (albums open in place, Mac app v0.2.25). A release comes only from a merge to
-  `main`; work left uncommitted in a worktree never reaches the app.
-- #224 (60 fps covers, tray album stays, Plan again within 10 km) merged 9 Dec on Luca's
-  word; it releases the next Mac app.
+- `recolour` (from `main` at b0dd55a, not committed): Recolour (#227) rebuilt after Luca's
+  feedback: Match's sibling, a grade made for each photo, now with Huedini's light, skies that
+  commit, no lime sun, and colours you can change or make from none. Waiting on Luca: his eye
+  on the sheets (`design-shots/rc-grade/final/`, local) and on recolours of his own. Then the phone
+  through the Mac, one Preset in Lightroom on the iPad, commit and a PR on his word; #228
+  (LUTs, S-Log3) builds on it.
 - CI `smoke` fails in the same 15 Scout tests on `main` as on #163 (not required,
   network-dependent); worth a look.
 
 ## Next
+- Recolour: tune `DEFAULT_PARAMS` (`lib/recolour/grade.ts`) from Luca's eye, checking each
+  change on the sheets and `smooth-boards.mts` (known-issues, Recolour). Left as is: skies
+  that Huedini keeps cool (the skier, Amber) turn amber here too, since no colour rule tells
+  them apart; Huedini's clouds stay richer gold. Open: whether a Preset that replaces the photo's own
+  Colour Mixer and Grading is acceptable, or the sheet should say so. `round16.e2e` "#197
+  Sort… dragging" fails on `main` too (not recorded before).
+- Inspiration at 375 px: the colour search button (`.insp-cf .cf-btn`) sticks out 4 px, so the
+  page zooms out a little on a small iPhone; at 320 the head's Recolour icon meets the count.
 - Title reveal for still moving covers: merged with Round 19 (#225) on Luca's word, 9 Dec. Try on
   the iPhone and in Safari (mask-image on the slide window, WAAPI filter on Focus).
-- Round 19 (#209–#220 and #222) is PR #225 from `round-19` (`.claude/worktrees/cover-depth`);
-  merge on Luca's word once `verify` is green. Open: #221 (Match already has subject/background masks; close it, or build the
+- Round 19 (#209–#220 and #222) merged as #225. Open: #221 (Match already has subject/background masks; close it, or build the
   narrower Vision-subject version that lands only if `match:bench` improves). Try on devices:
   #213 tilt direction on the iPhone, #214 in Safari, moving covers in Safari, on the iPhone and in
   the Mac app (#208 was never tried there), the 60 fps loops on the Mac display. Luca's call: the Girard plate has no clear caption spot
@@ -72,6 +80,51 @@
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
 
+- 2026-12-22 · recolour · Recolour, third pass ("i want this done"). Light as Huedini's (pull
+  to the swatches' lightness, mean RGB kept as colour rises), skies committed past grey, a
+  grey's cast for far-off skies, own hue kept against lime; softness 0.1 for a smooth table.
+  Huedini gap: whole 6.08 → 5.47, light 5.26 → 4.38, colour 2.23 → 2.61. Preset fits the
+  Colour Grading Luminance too. Your own colours: editable bar, + / Remove / Amount / Reset,
+  Recolour with no picture from Inspiration's head and ⌘K, last palette kept (`own.ts`).
+  Unit 2902, check, lint 0 errors, build, recolour e2e 8/8 three runs (a fourth hung while
+  the Mac slept, 15:56–16:14), a11y 0 broken. Open: Luca's eye on the sheets. Then PR #229:
+  CI's slower runner broke the bake-time test (100 ms a bake), so the table keeps each grade's
+  full-strength work and Strength only blends (19 ms a grade, 1.6 ms a strength on the Mac);
+  the reviewer's 10 points fixed but Escape in the hex field (closes the sheet, as everywhere)
+  and the 320 px head; e2e 9/9.
+
+- 2026-12-22 · recolour · Recolour, second pass on Luca's feedback. UI rebuilt as Match's
+  sibling, opening on an empty frame (builder; rerun: unit, check, lint, e2e 3×, a11y 0). The
+  grade: more Huedini pairs from its public videos (neon wipe, launch-video collage registered
+  per tile, dragon flat areas), which showed Huedini makes its grade per photo. New grade:
+  photo-made optimal transport over the swatches, mix 0.58, grey swatches give black and
+  white, highlight keep; the sheet's `bias` goes with Image and Preset so files match the
+  preview. Per-photo colour gap 3.01 → 2.20 (untouched 4.20, per-photo floor 0.52); the old
+  grade's beige jackets and look-alike boards are gone. Unit 2889, check, lint 0 errors,
+  recolour e2e 6/6 four runs (one more timed out at 741 s while contact sheets rendered
+  beside it; alone it takes 98 s), a11y 0 broken. Open: lightness (Luca's call).
+- 2026-12-21 · recolour · Recolour (#227), image version. Engine `src/lib/recolour/`: roles
+  from the bar, an OKLCH grade (lightness kept, hue pull, capped chroma, drain, grey cast,
+  gamut by chroma) baked into one 33³ table at the chosen strength; the preview shader and
+  ffmpeg `lut3d` read it the same way (≤ ΔE 0.5 on 1,000 colours, shader within 2 levels).
+  Preset: per-pixel Levenberg–Marquardt on Lightroom's colour sliders through Match's model,
+  0.16–0.75 ΔE/pixel from the recolour in ~0.5 s on real pictures; colour-only .xmp (Match's
+  writer always wrote Exposure, which would reset a photo's own). Mac routes (import to the
+  temp folder only, source, image, preset, forget), Image full size with EXIF minus location.
+  UI: Inspiration ⓘ and bar, Recolour after Copy in both viewers, the sheet, the album picker
+  on Inspiration. Builders for routes and UI, every Done-when rerun: unit 2876, recolour e2e
+  4/4 three runs, a11y 0 in 27 states, check, lint (no new warnings), CI build; a static
+  build carries no Recolour. Not tried: a real phone, Safari, Lightroom on the iPad, Luca's eye.
+- 2026-12-21 · remove-opener-figures (docs only) · Huedini recon (ElevenLabs' palette
+  recolour): `replica/huedini/` recon.md, plan.md, features.csv. Public sources only: the app is
+  login-walled and ElevenLabs' Use Policy §12 bars researching competing products with an
+  account. Pixel tests on its promo frames: one global LUT explains its grade (held-out ΔE
+  0.57–0.85), lightness kept, missing hues drained; one promo clip is a generative re-render
+  instead; classic palette transfers reach ≤22% of its recipe. Huedini makes no LUT. Luca's
+  flow and answers: Recolour after Copy under the ⓘ colour bar of any picture (Inspiration gets
+  the ⓘ), onto an archive photo or an imported one (preview only), colours only; exports LUT
+  (S-Log3 default), Lightroom preset, image. Filed as #227 (image) and #228 (video, depends on
+  #227). Resolve isn't installed; Lightroom desktop is. Nothing built.
 - 2026-12-19 · remove-opener-figures · Chapter openers have no figure (Luca: remove it): #220's
   finding, cutting, placement, `/api/opener-figure`, the Chapter menu's "Opener figure", CSS and
   tests gone; openers are plain again. `photo.figure` stays as a legacy field, owned so it's never
