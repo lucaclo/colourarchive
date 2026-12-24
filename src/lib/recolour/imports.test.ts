@@ -324,6 +324,19 @@ describe('recolour: the Image and Preset body', () => {
       assert.ok(!('error' in r) && !('bias' in r), `${JSON.stringify(bias)}`);
     }
   });
+  it('keeps the preview’s light map only when it is 65 numbers from 0 to 1, in order', () => {
+    const even = Array.from({ length: 65 }, (_, k) => k / 64);
+    const ok = readRequest({ id: 'x', swatches, strength: 1, light: even });
+    assert.ok(!('error' in ok));
+    assert.deepEqual(ok.light, even);
+    const back = [...even];
+    back[10] = 0.01;
+    const flat = even.map(() => 0.5);
+    for (const light of [even.slice(1), [...even.slice(0, 64), 1.2], [...even.slice(0, 64), NaN], [...even.slice(0, 64), 0.9], flat, back, even.map(String), 'nope']) {
+      const r = readRequest({ id: 'x', swatches, strength: 1, light });
+      assert.ok(!('error' in r) && !('light' in r), `${JSON.stringify(light).slice(0, 40)}`);
+    }
+  });
   it('refuses no colours, no strength and no photo', () => {
     assert.ok('error' in readRequest({ id: 'x', swatches: 'teal', strength: 1 }));
     assert.ok('error' in readRequest({ id: 'x', swatches: '', strength: 1 }));

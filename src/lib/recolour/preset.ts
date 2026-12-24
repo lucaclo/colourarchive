@@ -43,19 +43,23 @@ export async function samplePhoto(input: Buffer | string, pixels = 16384): Promi
 }
 
 /**
- * The grade a request means: the sheet's own (its `bias`, so the file is the
- * preview), else made for this photo from a sample of it.
+ * The grade a request means: the sheet's own (its `bias` and `light`, so the
+ * file is the preview), else made for this photo from a sample of it.
  */
-export async function requestGrade(req: { swatches: PaletteSwatch[]; bias?: number[] }, file: string, sample?: RecolourSample): Promise<Grade> {
+export async function requestGrade(req: { swatches: PaletteSwatch[]; bias?: number[]; light?: number[] }, file: string, sample?: RecolourSample): Promise<Grade> {
   const g = makeGrade(req.swatches);
-  if (req.bias && req.bias.length === g.bias.length) {
+  if (req.bias && req.bias.length === g.bias.length && req.light && req.light.length === g.light.length) {
     g.bias.set(req.bias);
+    g.light.set(req.light);
     return g;
   }
   const s = sample ?? (await samplePhoto(file, 4096));
   const encoded = new Float32Array(s.n * 3);
   for (let i = 0; i < encoded.length; i++) encoded[i] = srgbEncode(s.linear[i]);
-  return makeGrade(req.swatches, {}, encoded);
+  const own = makeGrade(req.swatches, {}, encoded);
+  // A sheet from before the light map: its sharing-out still, the light from here.
+  if (req.bias && req.bias.length === own.bias.length) own.bias.set(req.bias);
+  return own;
 }
 
 /** The sample through the table: the target, linear sRGB. */

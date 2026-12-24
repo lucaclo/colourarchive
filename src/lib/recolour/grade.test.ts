@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  gradeSrgb, hexToOklch, linearToOklab, makeGrade, oklabToLinear, parseSwatches, roles, srgbDecode, srgbEncode,
+  gradeSrgb, hexToOklch, LIGHT_POINTS, lightAt, linearToOklab, makeGrade, oklabToLinear, parseSwatches, roles, srgbDecode, srgbEncode,
   type Grade, type PaletteSwatch,
 } from './grade';
+import { bakeTable, lookup } from './table';
 
 // Teal and orange with a grey, a small red and a cream: the kind of bar a
 // board picture gives.
@@ -67,7 +68,7 @@ describe('recolour: the grade', () => {
   });
 
   it('changes lightness as Huedini does, within bounds, and keeps it when asked', () => {
-    const kept = makeGrade(TEAL_ORANGE, { lightPull: 0, lightKeep: 0 });
+    const kept = makeGrade(TEAL_ORANGE, { lightPull: 0, lightKeep: 0, zoneTone: 0 });
     let n = 0;
     for (let H = 0; H < 360; H += 3) {
       for (const [L, C] of [[0.35, 0.06], [0.55, 0.1], [0.75, 0.12]]) {
@@ -182,11 +183,13 @@ describe('recolour: the grade', () => {
     assert.ok(own < bare - 0.015, `orange keeps ${own}, ${bare} without the photo`);
   });
 
-  it('carries a photo’s grade in its bias, so the server makes the same one', () => {
+  it('carries a photo’s grade in its bias and light map, so the server makes the same one', () => {
     const own = makeGrade(PAL, {}, photo);
     assert.deepEqual([...makeGrade(PAL, {}, photo).bias], [...own.bias], 'the same photo, the same grade');
+    assert.deepEqual([...makeGrade(PAL, {}, photo).light], [...own.light]);
     const sent = makeGrade(PAL);
     sent.bias.set(own.bias);
+    sent.light.set(own.light);
     const a = new Float64Array(3);
     ring((c) => {
       gradeSrgb(own, c[0], c[1], c[2], 1, a);
@@ -237,6 +240,197 @@ describe('recolour: the grade', () => {
       const c = [(i * 37) % 256, (i * 91) % 256, (i * 53) % 256].map((v) => v / 255);
       gradeSrgb(g, c[0], c[1], c[2], 1, out);
       for (const v of out) assert.ok(v >= 0 && v <= 1 && Number.isFinite(v));
+    }
+  });
+});
+
+describe('recolour: light and shade', () => {
+  const out = new Float64Array(3);
+  const hueOfOut = () => hueOf(lab(out[0], out[1], out[2]));
+  /** A photo of these OKLCH colours, each with a little spread of light, as encoded sRGB. */
+  const photoOf = (parts: [number, number, number, number][]) => {
+    const px: number[] = [];
+    let s = 5;
+    const rnd = () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648);
+    for (const [L, C, H, n] of parts) for (let i = 0; i < n; i++) { const c = fromLch(Math.min(0.98, Math.max(0.02, L + (rnd() - 0.5) * 0.06)), C, H); if (c) px.push(...c); }
+    return Float32Array.from(px);
+  };
+  // Dark blue and light orange: shade should take the blue, light the orange.
+  const SPLIT: PaletteSwatch[] = [{ L: 0.3, C: 0.08, H: 255, share: 0.5 }, { L: 0.8, C: 0.1, H: 60, share: 0.5 }];
+  const greys = photoOf([[0.25, 0, 0, 300], [0.45, 0, 0, 300], [0.65, 0, 0, 300], [0.85, 0, 0, 300]]);
+
+  it('gives the shade the palette’s dark colours and the light its light ones', () => {
+    const g = makeGrade(SPLIT, {}, greys);
+    const shade = fromLch(0.28, 0.005, 90)!;
+    gradeSrgb(g, shade[0], shade[1], shade[2], 1, out);
+    assert.ok(hueGap(hueOfOut(), 255) < 30, `shade went to ${hueOfOut()}`);
+    const light = fromLch(0.82, 0.005, 90)!;
+    gradeSrgb(g, light[0], light[1], light[2], 1, out);
+    assert.ok(hueGap(hueOfOut(), 60) < 30, `light went to ${hueOfOut()}`);
+    // Shade and light end further apart than the share-out alone puts them.
+    const apart = (gr: Grade) => {
+      gradeSrgb(gr, shade[0], shade[1], shade[2], 1, out);
+      const s = lab(out[0], out[1], out[2]);
+      gradeSrgb(gr, light[0], light[1], light[2], 1, out);
+      const l = lab(out[0], out[1], out[2]);
+      return Math.hypot(s[1] - l[1], s[2] - l[2]);
+    };
+    const flat = apart(makeGrade(SPLIT, { zoneMix: 0, zoneTone: 0 }, greys));
+    assert.ok(apart(g) > 1.3 * flat, `${apart(g)} vs ${flat} without the light layer`);
+  });
+
+  it('keeps a hazy grey-blue sea out of the brown that sits at its light too', () => {
+    // A blue-and-brown board's bar, on a hazy bay: sea, islands, pale sky.
+    const pal: PaletteSwatch[] = [
+      { L: 0.22, C: 0.03, H: 35, share: 0.27 }, { L: 0.66, C: 0.06, H: 255, share: 0.21 }, { L: 0.51, C: 0.06, H: 262, share: 0.16 },
+      { L: 0.56, C: 0.04, H: 71, share: 0.14 }, { L: 0.78, C: 0.02, H: 234, share: 0.14 }, { L: 0.4, C: 0.02, H: 53, share: 0.08 },
+    ];
+    const bay = photoOf([[0.6, 0.03, 190, 600], [0.3, 0.03, 150, 150], [0.85, 0.02, 100, 250]]);
+    const brown = () => { const x = lab(out[0], out[1], out[2]); return x[1] * Math.cos(Math.PI / 3) + x[2] * Math.sin(Math.PI / 3); };
+    const g = makeGrade(pal, {}, bay);
+    // By light alone and unclipped (the first prototype), the darker water went brown.
+    const byLight = makeGrade(pal, { zoneColour: 0, zoneSlope: 100, zoneFloor: 0 }, bay);
+    for (const L of [0.5, 0.55]) {
+      const sea = fromLch(L, 0.03, 190)!;
+      gradeSrgb(byLight, sea[0], sea[1], sea[2], 1, out);
+      assert.ok(brown() > 0.012, `by light alone, L ${L}: ${brown()}`);
+      gradeSrgb(g, sea[0], sea[1], sea[2], 1, out);
+      assert.ok(brown() < 0.008, `sea at L ${L} turned brown: ${brown()}`);
+    }
+    for (const L of [0.6, 0.65, 0.7]) {
+      const sea = fromLch(L, 0.03, 190)!;
+      gradeSrgb(g, sea[0], sea[1], sea[2], 1, out);
+      assert.ok(hueGap(hueOfOut(), 255) < 30 && brown() < 0, `sea at L ${L} went to ${hueOfOut()}`);
+    }
+  });
+
+  it('holds the light map within its slope, so a palette with a gap in its light draws no band', () => {
+    // Nearly all near-black with one light swatch, on a snowy photo.
+    const pal: PaletteSwatch[] = [{ L: 0.11, C: 0.01, H: 89, share: 0.58 }, { L: 0.3, C: 0.02, H: 137, share: 0.3 }, { L: 0.77, C: 0.12, H: 57, share: 0.12 }];
+    const snow = photoOf([[0.9, 0.02, 230, 700], [0.6, 0.03, 230, 300], [0.3, 0.02, 150, 100]]);
+    const g = makeGrade(pal, {}, snow);
+    const lim = g.params.zoneSlope;
+    assert.equal(g.light.length, LIGHT_POINTS);
+    assert.deepEqual([g.light[0], g.light[LIGHT_POINTS - 1]], [0, 1]);
+    for (let k = 1; k < LIGHT_POINTS; k++) {
+      const slope = (g.light[k] - g.light[k - 1]) * (LIGHT_POINTS - 1);
+      assert.ok(slope <= lim + 1e-6 && slope >= 1 / lim - 1e-6, `slope ${slope} at ${k}`);
+    }
+    // And the 33-point table holds the grade between its points.
+    const t = bakeTable(g, 1);
+    const a = new Float64Array(3);
+    let worst = 0;
+    for (let i = 0; i < 3000; i++) {
+      const c = [(i * 37 % 256) / 255, (i * 91 % 256) / 255, (i * 53 % 256) / 255];
+      gradeSrgb(g, c[0], c[1], c[2], 1, a);
+      lookup(t, c[0], c[1], c[2], out);
+      worst = Math.max(worst, dE(lab(a[0], a[1], a[2]), lab(out[0], out[1], out[2])));
+    }
+    assert.ok(worst < 2.5, `worst ${worst}`);
+  });
+
+  it('keeps a grey ramp’s lightness in order', () => {
+    for (const [pal, photo] of [[SPLIT, greys], [TEAL_ORANGE, undefined]] as const) {
+      const g = makeGrade(pal, {}, photo);
+      let last = -1;
+      for (let v = 0; v <= 255; v++) {
+        gradeSrgb(g, v / 255, v / 255, v / 255, 1, out);
+        const L = lab(out[0], out[1], out[2])[0];
+        assert.ok(L >= last - 1e-4, `step ${v}: ${L} after ${last}`);
+        last = L;
+      }
+    }
+  });
+
+  it('lights a colour of its own, when asked, without turning it', () => {
+    const g = makeGrade(SPLIT, { zoneRelight: 0.5 }, greys);
+    const off = makeGrade(SPLIT, {}, greys);
+    const warmth = (gr: Grade, L: number) => {
+      const c = fromLch(L, 0.15, 30)!;
+      gradeSrgb(gr, c[0], c[1], c[2], 1, out);
+      const x = lab(out[0], out[1], out[2]);
+      assert.ok(hueGap(hueOf(x), 30) < 25, `a red at L ${L} turned to ${hueOf(x)}`);
+      return x[2];
+    };
+    // Off, a red in the light and in the shade come out alike; lit, the light one is warmer.
+    assert.ok(warmth(g, 0.75) - warmth(g, 0.4) > warmth(off, 0.75) - warmth(off, 0.4) + 0.005);
+  });
+
+  it('relights within its limits: a turn of at most litTurn, the way the light turns it, chroma kept', () => {
+    const at = (prm: Record<string, number>, c: number[]) => {
+      gradeSrgb(makeGrade(SPLIT, prm, greys), c[0], c[1], c[2], 1, out);
+      return lab(out[0], out[1], out[2]);
+    };
+    const turn = (x: Float64Array, y: Float64Array) => ((hueOf(x) - hueOf(y) + 540) % 360) - 180;
+    // A red the light would turn 38°: held to 25, or to 5 when asked, and turned the same way.
+    const red = fromLch(0.5, 0.08, 20)!;
+    const off = at({}, red);
+    const free = turn(at({ zoneRelight: 1, litTurn: 180 }, red), off);
+    const held = turn(at({ zoneRelight: 1 }, red), off);
+    assert.ok(Math.abs(free) > 30, `the light turns it ${free}°`);
+    assert.ok(Math.abs(held) <= 25.5 && Math.sign(held) === Math.sign(free), `held to ${held}°`);
+    assert.ok(Math.abs(turn(at({ zoneRelight: 1, litTurn: 5 }, red), off)) <= 5.5);
+    // litGain 0 keeps chroma; given room, the light changes it.
+    const green = fromLch(0.5, 0.08, 150)!;
+    const C = (x: Float64Array) => Math.hypot(x[1], x[2]);
+    assert.ok(Math.abs(C(at({ zoneRelight: 1 }, green)) - C(at({}, green))) < 0.001);
+    assert.ok(Math.abs(C(at({ zoneRelight: 1, litGain: 0.5 }, green)) - C(at({}, green))) > 0.01);
+    // Above litTo a colourful highlight (a sun's glow) isn't relit at all.
+    const glow = fromLch(0.93, 0.06, 80)!;
+    assert.ok(dE(at({ zoneRelight: 1 }, glow), at({}, glow)) < 0.01);
+  });
+
+  it('relights smoothly where the light is opposite a colour (no side swap at half a turn)', () => {
+    // A blue under SPLIT's orange light: turned through grey, the side of the turn used to swap
+    // between neighbouring levels (3.4 ΔE in a twentieth of a level).
+    const g = makeGrade(SPLIT, { zoneRelight: 0.8 }, greys);
+    let prev: Float64Array | null = null;
+    let worst = 0;
+    for (let v = 185; v <= 205; v += 0.05) {
+      gradeSrgb(g, 72 / 255, 156 / 255, v / 255, 1, out);
+      const x = lab(out[0], out[1], out[2]);
+      if (prev) worst = Math.max(worst, dE(x, prev));
+      prev = x;
+    }
+    assert.ok(worst < 0.2, `a step of ${worst} ΔE`);
+  });
+
+  it('keeps a colourful highlight’s light and most of its colour, where a pale one moves', () => {
+    // Tone: under a dark palette a grey at L 0.9 darkens toward the map; a yellow glow there keeps more of its light.
+    const DARK: PaletteSwatch[] = [{ L: 0.2, C: 0.05, H: 30, share: 0.5 }, { L: 0.45, C: 0.06, H: 200, share: 0.5 }];
+    const toneMove = (c: number[]) => {
+      gradeSrgb(makeGrade(DARK, {}, greys), c[0], c[1], c[2], 1, out);
+      const on = lab(out[0], out[1], out[2]);
+      gradeSrgb(makeGrade(DARK, { zoneTone: 0 }, greys), c[0], c[1], c[2], 1, out);
+      return on[0] - lab(out[0], out[1], out[2])[0];
+    };
+    const grey = toneMove(fromLch(0.9, 0, 0)!), glow = toneMove(fromLch(0.9, 0.1, 90)!);
+    assert.ok(grey < -0.012 && Math.abs(glow) < 0.6 * Math.abs(grey), `grey ${grey}, glow ${glow}`);
+    // zoneKeep: high up, a pale colour of its own takes about half the palette's colour at its light.
+    const pale = fromLch(0.88, 0.035, 200)!;
+    const move = (prm: Record<string, number>) => {
+      gradeSrgb(makeGrade(SPLIT, { zoneMix: 0 }, greys), pale[0], pale[1], pale[2], 1, out);
+      const base = lab(out[0], out[1], out[2]);
+      gradeSrgb(makeGrade(SPLIT, prm, greys), pale[0], pale[1], pale[2], 1, out);
+      const x = lab(out[0], out[1], out[2]);
+      return Math.hypot(x[1] - base[1], x[2] - base[2]);
+    };
+    assert.ok(move({}) < 0.7 * move({ zoneKeep: 0 }), `${move({})} vs ${move({ zoneKeep: 0 })}`);
+  });
+
+  it('counts the light as even without a photo, and leaves black and white where they are', () => {
+    const g = makeGrade(SPLIT);
+    for (let k = 1; k < LIGHT_POINTS; k++) assert.ok(g.light[k] >= g.light[k - 1]);
+    assert.ok(Math.abs(lightAt(g, 0)) < 1e-9 && Math.abs(lightAt(g, 1) - 1) < 1e-9);
+    // As a photo of every light evenly; unlike a dark one.
+    const even = makeGrade(SPLIT, {}, photoOf(Array.from({ length: 49 }, (_, i) => [0.02 + 0.02 * i, 0, 0, 40] as [number, number, number, number])));
+    const dark = makeGrade(SPLIT, {}, photoOf([[0.2, 0, 0, 1000]]));
+    let near = 0, far = 0;
+    for (let k = 0; k < LIGHT_POINTS; k++) { near = Math.max(near, Math.abs(g.light[k] - even.light[k])); far = Math.max(far, Math.abs(g.light[k] - dark.light[k])); }
+    assert.ok(near < 0.04 && far > 0.1, `even ${near}, dark ${far}`);
+    for (const v of [0, 1]) {
+      gradeSrgb(g, v, v, v, 1, out);
+      assert.ok(out.every((x) => Math.abs(x - v) < 0.004), `${v} → ${[...out]}`);
     }
   });
 });

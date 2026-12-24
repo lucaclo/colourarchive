@@ -1,7 +1,21 @@
 import { RAW_EXTENSIONS } from '../raw-formats';
 
-/** Picture and camera RAW extensions, which come off a name. */
-const EXTENSION = new RegExp(`\\.(jpe?g|png|webp|avif|heic|heif|tiff?|gif|${RAW_EXTENSIONS.join('|')})$`, 'i');
+/** Picture, clip and camera RAW extensions, which come off a name. */
+const EXTENSION = new RegExp(`\\.(jpe?g|png|webp|avif|heic|heif|tiff?|gif|mp4|mov|m4v|${RAW_EXTENSIONS.join('|')})$`, 'i');
+
+/**
+ * A file's name without what the archive or a format added: the folder, the
+ * extension, a derivative's width and the content hash. "DSC06160", as Save
+ * names its file, from `DSC06160.b4490759aa4afe19.jpg`; '' for a name that was
+ * nothing else. Characters that can't stand in one line of a file go.
+ */
+export function fileStem(file: string): string {
+  let s = [...file].filter((c) => c.charCodeAt(0) > 0x1f && c !== '\u007f').join('').trim().replace(/^.*[\\/]/, '');
+  s = s.replace(EXTENSION, '');
+  s = s.replace(/-(320|480|640|960|1024|1280|1600|2000|2048|2560)$/, '');
+  s = s.replace(/[.\-_][0-9a-f]{8,}$/i, '');
+  return s.trim();
+}
 
 /**
  * A photo's name as a person would say it, from the file name the workbench
@@ -12,10 +26,7 @@ const EXTENSION = new RegExp(`\\.(jpe?g|png|webp|avif|heic|heif|tiff?|gif|${RAW_
  * the caller to replace with "Your photo" or "Reference".
  */
 export function photoName(file: string): string {
-  let s = file.trim().replace(/^.*[\\/]/, '');
-  s = s.replace(EXTENSION, '');
-  s = s.replace(/-(320|480|640|960|1024|1280|1600|2000|2048|2560)$/, '');
-  s = s.replace(/[.\-_][0-9a-f]{8,}$/i, '');
+  const s = fileStem(file);
   if (/^[0-9a-f]{12,}$/i.test(s)) return '';
   // Names a machine gave it, which nobody would say aloud either: a saved
   // Instagram image (`734846020_18006134951936155_…_n`) or an app's

@@ -7,7 +7,7 @@ import { bakeTable } from '../../../lib/recolour/table';
 
 export const prerender = false;
 
-// Recolour (#227): POST { id | token, swatches, strength, bias? } answers the Lightroom
+// Recolour (#227): POST { id | token, swatches, strength, bias?, light? } answers the Lightroom
 // preset fitted to the recoloured photo, with Match's distance and word for how
 // close it gets: { ok, filename, xmp, distance, word }.
 

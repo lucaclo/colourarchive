@@ -4,6 +4,46 @@ Settled calls, newest first within each section. Don't re-open one without a rea
 from this session; if you do, say which line and why. Add new ones with the date.
 
 ## Product
+- 2026-12-23 · Recolour adjusts for light and shade (Luca: it "fails to adjust for things like
+  lighting and shade, this feels like a step back from huedini"; of two prototypes he picked B,
+  "fix the banding and the brown sea"). On top of the share-out, a colour of little chroma of
+  its own takes the palette's colour at its light: where it sits in the photo's own range of
+  light, read as the same place in the palette's light (a quantile match, its slope held within
+  2.5 so a palette with a gap in its light draws no band), among the swatches it is given (so a
+  grey-blue sea takes the palette's blue at its light, not a brown that sits there too); its
+  lightness moves 0.3 of the way there. So shade takes the palette's dark colours and light its
+  light ones. Black and white stay put; a colour with a hue of its own keeps the highlight
+  protections (over L 0.65–0.9 it takes up to half less of the light's colour and keeps more of
+  its lightness, a sun's glow keeps its hue); a white without one (snow, cloud) takes the
+  light's colour. The light map is made from the photo and goes with the
+  sheet's `bias` as `light`, so Image, Preset and LUT are the preview; without a photo (the
+  LUT with the frame empty) its light counts as even. Measured on his two clips and three
+  photos under all 14 boards: light and shade 31% further apart than before, as smooth (the
+  table against the grade: worst 2.32 against 2.5, 2.17 before the layer), 0.02% of a picture turning hue; Huedini's pairs 5.47 → 5.83 ΔE, closer
+  than Lightroom-style split toning (7.09), Chang's palette recolouring (9.93), MKL (10.9),
+  Reinhard (11.1) or IDT (12.7). Relighting colours with a hue of their own (`zoneRelight`, the
+  palette's light as a von Kries light, so a red warms in warm light and stays red) is built
+  and tested but off. Since 24 Dec it turns hue only (at most 25°, chroma kept) and fades out
+  above L 0.65, so it draws no halo round a sun, and where the light is opposite a colour's hue
+  it doesn't turn it (that swapped sides between neighbouring levels, 3.5 ΔE, until the
+  review). At 0.8 it costs nothing measured (Huedini 5.83; steps between 8-bit neighbours as
+  with it off, worst 2.49; lime 6.6% against 7.9%) and makes a yellow train look lit by a
+  sunset rather than tinted. Luca's call to turn it on (`zoneRelight` 0.8).
+- 2026-12-23 · Recolour's LUT (#228): a `.cube` for DaVinci Resolve, made in the browser from
+  the preview's own grade (`lib/recolour/footage.ts`), for footage that is S-Log3 (S-Gamut3.Cine
+  or S-Gamut3) or already Rec.709; out in Rec.709 gamma 2.4, Resolve's timeline. S-Log3 shows
+  as Resolve's Color Space Transform with tone mapping None shows it (scene light as display
+  light), with a shoulder from 0.8 so what's past white rolls off instead of clipping. The LUT
+  reads Sony's code value as written (code / 1023): Sony flags its files full range and
+  Resolve's Auto reads them so (`lut:check -- cst` checks it). Luca's clips (A7C II) say
+  S-Gamut3.Cine / S-Log3 in their own XML, so Cine is the default and a Sony clip's own words
+  win. Calls made while building, Luca's to confirm: 65 points by default (33 strays ~1 ΔE p95
+  from the preview on his clips, 65 0.3); LUT works with the frame empty (the colours alone);
+  with a clip, Save and Download preset are hidden; For ("This clip" / "Any footage") regrades
+  the preview too; Footage, Gamut and Size kept in the browser (`recolour.lut`); a press on the
+  LUT sheet's scrim closes it. A clip is imported as its keyframes (about one each 0.5 s, at
+  most 24, long edge 2048), its colours pooled over them for "This clip"; the clip itself is
+  deleted at once, the frames when the sheet closes (D1, as photo imports).
 - 2026-12-22 · Recolour's Import takes camera RAWs, by name or by their bytes, decoded on the
   Mac as Match decodes them (`decodeRaw`: LibRaw, else sips); still preview only (D1). Add &
   remove and the inspiration board still refuse RAWs (#122), now by bytes too. Made in the fix

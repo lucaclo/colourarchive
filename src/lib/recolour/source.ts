@@ -3,7 +3,7 @@ import path from 'node:path';
 import { readStore } from '../manifest';
 import { PHOTOS_DIR } from '../paths';
 import { savedName } from '../save-photo';
-import { parseSwatches, type PaletteSwatch } from './grade';
+import { LIGHT_POINTS, parseSwatches, type PaletteSwatch } from './grade';
 import { isToken, openImport } from './imports';
 
 // What the Recolour routes (#227, src/pages/api/recolour/) share: which photo
@@ -44,13 +44,16 @@ export interface RecolourRequest {
   strength: number;
   /** The sheet's own sharing-out of the photo (Grade.bias), so the file matches its preview; absent: worked out here. */
   bias?: number[];
+  /** The sheet's own light map (Grade.light), LIGHT_POINTS numbers 0–1 in order; absent: worked out here. */
+  light?: number[];
 }
 
 /**
- * The Image and Preset body, `{ id | token, swatches, strength, bias? }`:
+ * The Image and Preset body, `{ id | token, swatches, strength, bias?, light? }`:
  * `swatches` is the bar's own string ("#rrggbb:share,…"), `strength` a number,
  * clamped to 0–1, `bias` the preview grade's numbers, one per swatch (left out
- * unless every one is a finite number). An error (400) for anything else.
+ * unless every one is a finite number), `light` its light map (left out unless
+ * it is LIGHT_POINTS numbers in order, from 0 to exactly 1). An error (400) for anything else.
  */
 export function readRequest(body: unknown): RecolourRequest | { error: string } {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
@@ -70,7 +73,11 @@ export function readRequest(body: unknown): RecolourRequest | { error: string } 
   const bias = Array.isArray(b.bias) && b.bias.length === swatches.length && b.bias.every((v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e4)
     ? (b.bias as number[])
     : undefined;
-  return { ref, swatches, strength: Math.min(1, Math.max(0, raw)), ...(bias ? { bias } : {}) };
+  const light = Array.isArray(b.light) && b.light.length === LIGHT_POINTS && b.light[0] === 0 && b.light[LIGHT_POINTS - 1] === 1
+    && b.light.every((v, i, a) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1 && (i === 0 || v >= (a[i - 1] as number)))
+    ? (b.light as number[])
+    : undefined;
+  return { ref, swatches, strength: Math.min(1, Math.max(0, raw)), ...(bias ? { bias } : {}), ...(light ? { light } : {}) };
 }
 
 export const json = (body: unknown, status = 200): Response =>

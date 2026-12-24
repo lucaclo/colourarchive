@@ -9,7 +9,7 @@ import { bakeTable } from '../../../lib/recolour/table';
 
 export const prerender = false;
 
-// Recolour (#227): POST { id | token, swatches, strength, bias? } answers the photo in
+// Recolour (#227): POST { id | token, swatches, strength, bias?, light? } answers the photo in
 // the bar's colours, full size, as a JPEG download: "<name> recoloured.jpg",
 // from the original, Exif kept but not where it was taken (as Save, #192: a
 // file made to be sent), Software "Colour Archive". On this Mac, through

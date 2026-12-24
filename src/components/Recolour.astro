@@ -5,9 +5,11 @@
  * viewer's bar), above the open viewer. Match's sibling (decisions 2026-12-22):
  * full screen, your photo large with its caption under it, the picture whose
  * colours they are beside it with its bar as the caption, Strength and Before /
- * after, then Save and Download preset. It opens on the same layout with your
- * frame empty: From your archive, Import, or a photo dropped anywhere (an
- * import is preview only: the Mac deletes it when the sheet closes). The
+ * after, then Save, Download preset and LUT (a .cube for Resolve, made in the
+ * browser, #228, from its own small sheet, `#rc-lut`). It opens on the same
+ * layout with your frame empty: From your archive, Import, or a photo or clip
+ * dropped anywhere (an import is preview only: the Mac deletes it when the
+ * sheet closes; a clip shows one frame at a time, a scrubber under it). The
  * colours are yours to change: a tap on one in the bar picks it (colour, hex,
  * Amount), then Add, Remove, and Reset for the picture's own. A
  * `[data-rc-own]` button opens it on your own colours, with no picture: the
@@ -27,7 +29,12 @@ import { RAW_EXTENSIONS } from '../lib/raw-formats';
 interface Props { archive?: PickerItem[] }
 const { archive } = Astro.props;
 // Camera RAWs too: the Mac decodes them for the preview (lib/recolour/imports.ts).
-const accept = ['image/jpeg,image/png,image/tiff,image/heic,image/heif,.jpg,.jpeg,.png,.tif,.tiff,.heic,.heif', ...RAW_EXTENSIONS.map((e) => `.${e}`)].join(',');
+// And clips (#228): one frame at a time, with a scrubber.
+const accept = [
+  'image/jpeg,image/png,image/tiff,image/heic,image/heif,.jpg,.jpeg,.png,.tif,.tiff,.heic,.heif',
+  ...RAW_EXTENSIONS.map((e) => `.${e}`),
+  'video/mp4,video/quicktime,.mp4,.mov,.m4v',
+].join(',');
 ---
 
 <div class="rc-sheet" id="rc-sheet" role="dialog" aria-modal="true" aria-labelledby="rc-title" data-modal hidden>
@@ -51,6 +58,10 @@ const accept = ['image/jpeg,image/png,image/tiff,image/heic,image/heif,.jpg,.jpe
         <span class="rc-name">Yours, recoloured</span><span class="rc-dot" aria-hidden="true">·</span><button type="button" class="rc-change" id="rc-change">Change</button>
         <span class="rc-holdhint" aria-hidden="true">Hold for the original</span>
       </figcaption>
+      <div class="rc-scrubrow" id="rc-scrubrow" hidden>
+        <input type="range" class="range rc-scrub" id="rc-scrub" min="0" max="1" step="1" value="0" aria-label="Frame" />
+        <span class="rc-scrub-t" id="rc-scrub-t" aria-hidden="true"></span>
+      </div>
     </figure>
     <figure class="rc-fig rc-source" id="rc-source-fig">
       <div class="rc-print">
@@ -84,9 +95,66 @@ const accept = ['image/jpeg,image/png,image/tiff,image/heic,image/heif,.jpg,.jpe
   <footer class="rc-actions">
     <button type="button" class="btn btn-primary" id="rc-image" data-once disabled>Save</button>
     <button type="button" class="btn" id="rc-preset" data-once disabled>Download preset</button>
+    <button type="button" class="btn" id="rc-lut-open" aria-haspopup="dialog">LUT</button>
     <span class="rc-word" id="rc-word" aria-live="polite"></span>
   </footer>
   <input type="file" id="rc-file" accept={accept} tabindex="-1" hidden />
+</div>
+<!-- The LUT for Resolve (#228): over the sheet, a sibling of it, so nothing fixed is placed against it. -->
+<div class="rc-lut" id="rc-lut" role="dialog" aria-modal="true" aria-labelledby="rc-lut-title" data-modal hidden>
+  <div class="rc-lut-card">
+    <header class="rc-lut-head">
+      <h2 class="rc-lut-title" id="rc-lut-title">LUT</h2>
+      <button type="button" class="lb-close rc-lut-close" id="rc-lut-close" aria-label="Close">×</button>
+    </header>
+    <div class="rc-lut-rows">
+      <div class="rc-lut-row">
+        <span class="rc-lut-k" id="rc-lut-footage-k">Footage</span>
+        <div class="rc-lut-seg" id="rc-lut-footage" role="group" aria-labelledby="rc-lut-footage-k" data-seg>
+          <button type="button" data-v="slog3" aria-pressed="true">S-Log3</button>
+          <button type="button" data-v="rec709" aria-pressed="false">Rec.709</button>
+        </div>
+      </div>
+      <div class="rc-lut-row" id="rc-lut-gamut-row">
+        <span class="rc-lut-k" id="rc-lut-gamut-k">Gamut</span>
+        <div class="rc-lut-seg" id="rc-lut-gamut" role="group" aria-labelledby="rc-lut-gamut-k" data-seg>
+          <button type="button" data-v="cine" aria-pressed="true">S-Gamut3.Cine</button>
+          <button type="button" data-v="sgamut3" aria-pressed="false">S-Gamut3</button>
+        </div>
+      </div>
+      <div class="rc-lut-row">
+        <span class="rc-lut-k" id="rc-lut-size-k">Size</span>
+        <div class="rc-lut-seg" id="rc-lut-size" role="group" aria-labelledby="rc-lut-size-k" data-seg>
+          <button type="button" data-v="33" aria-pressed="false">33</button>
+          <button type="button" data-v="65" aria-pressed="true">65</button>
+        </div>
+      </div>
+      <div class="rc-lut-row" id="rc-lut-for-row" hidden>
+        <span class="rc-lut-k" id="rc-lut-for-k">For</span>
+        <div class="rc-lut-seg" id="rc-lut-for" role="group" aria-labelledby="rc-lut-for-k" data-seg>
+          <button type="button" data-v="clip" aria-pressed="true">This clip</button>
+          <button type="button" data-v="any" aria-pressed="false">Any footage</button>
+        </div>
+      </div>
+      <div class="rc-lut-row">
+        <span class="rc-lut-k" id="rc-lut-strength-k">Strength</span>
+        <div class="rc-lut-strength">
+          <span class="rc-end" aria-hidden="true">None</span>
+          <input type="range" class="range" id="rc-lut-strength" min="0" max="100" value="75" aria-labelledby="rc-lut-strength-k" />
+          <span class="rc-end" aria-hidden="true">Full</span>
+        </div>
+      </div>
+    </div>
+    <footer class="rc-lut-foot">
+      <button type="button" class="btn btn-primary" id="rc-lut-download" data-once>Download</button>
+      <button type="button" class="rc-lut-info" id="rc-lut-info" aria-expanded="false" aria-controls="rc-lut-steps" aria-label="How to use it in Resolve">i</button>
+    </footer>
+    <ol class="rc-lut-steps" id="rc-lut-steps" hidden>
+      <li>Project Settings › Color Management › Lookup Tables › Open LUT Folder</li>
+      <li>Put the file in</li>
+      <li>Update Lists</li>
+    </ol>
+  </div>
 </div>
 {archive && <script type="application/json" id="rc-photos" is:inline set:html={JSON.stringify(archive).replace(/</g, '\\u003c')} />}
 
@@ -196,6 +264,20 @@ const accept = ['image/jpeg,image/png,image/tiff,image/heic,image/heif,.jpg,.jpe
     font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--fg);
   }
   .rc-sheet:not(.has-photo) .rc-mine .rc-cap { visibility: hidden; }
+  /* A clip: the scrubber is a second row under the caption, across the
+     photo's width, and the photo's fit keeps room for both. */
+  .rc-sheet.is-clip .rc-mine:has(> .rc-scrubrow:not([hidden])) { --cap: calc(var(--hit) * 2 + var(--gap)); }
+  .rc-sheet.is-clip .rc-mine .rc-cap { min-height: var(--hit); }
+  .rc-scrubrow {
+    flex: none; width: var(--fit); min-height: var(--hit); margin-top: var(--gap);
+    display: flex; align-items: center; gap: 0.8rem; min-width: 0;
+  }
+  .rc-scrubrow[hidden] { display: none; }
+  .rc-scrub { flex: 1 1 0; min-width: 0; height: var(--hit); }
+  .rc-scrub-t {
+    flex: none; min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums;
+    font-family: var(--font-note); font-style: italic; font-size: var(--t-footnote); color: var(--muted);
+  }
   .rc-name { white-space: nowrap; }
   .rc-dot { color: var(--muted); }
   .rc-change {
@@ -275,6 +357,89 @@ const accept = ['image/jpeg,image/png,image/tiff,image/heic,image/heif,.jpg,.jpe
   .rc-word { font-family: var(--font-ui); font-size: var(--t-caption); color: var(--secondary); }
   .rc-word:empty { display: none; }
 
+  /* The LUT sheet (#228): a card over the Recolour sheet (89), above the
+     picker (90), under the corner note (95). On the footer's ground, with
+     the sheet's hairlines between its header, rows and footer. */
+  .rc-lut {
+    position: fixed; inset: 0; z-index: 91;
+    display: flex; align-items: center; justify-content: center; padding: 1rem;
+    background: rgb(0 0 0 / 0.45); overscroll-behavior: contain;
+  }
+  .rc-lut[hidden] { display: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .rc-lut:not([hidden]) { animation: rcFade 160ms var(--ease) both; }
+  }
+  .rc-lut-card {
+    width: min(25rem, 100vw - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain;
+    display: flex; flex-direction: column;
+    background: color-mix(in oklab, var(--bg) 96%, #000); color: var(--fg);
+    border: 1px solid var(--accent-hair); border-radius: var(--r-md);
+  }
+  .rc-lut-head {
+    flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    padding: 0.7rem 0.7rem 0.7rem 1.1rem; border-bottom: 1px solid var(--accent-hair);
+  }
+  .rc-lut-title {
+    margin: 0; font-family: var(--font-note); font-style: italic; font-weight: 500; font-size: 1.15rem;
+    line-height: 1.25; letter-spacing: 0; color: var(--fg);
+  }
+  .rc-lut .rc-lut-head .rc-lut-close { position: static; flex: 0 0 auto; }
+  /* Each row a label and its control, the labels in one column. */
+  .rc-lut-rows {
+    display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 0.55rem 1.1rem;
+    padding: 0.9rem 1.1rem;
+  }
+  .rc-lut-row { display: contents; }
+  .rc-lut-row[hidden] { display: none; }
+  .rc-lut-k { font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--secondary); }
+  .rc-lut-seg { justify-self: start; max-width: 100%; }
+  /* Inspiration's .insp-groupby buttons. */
+  .rc-lut-seg button {
+    appearance: none; background: transparent; border: 0; color: var(--secondary); white-space: nowrap;
+    font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500;
+    cursor: pointer; min-height: calc(var(--hit) - 6px); padding: 0 1rem; border-radius: 999px;
+    transition: color 140ms var(--ease);
+  }
+  .rc-lut-seg button:hover, .rc-lut-seg button[aria-pressed='true'] { color: var(--fg); }
+  .rc-lut-seg button:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: 1px; }
+  .rc-lut-strength { display: flex; align-items: center; gap: 0.8rem; min-width: 0; }
+  .rc-lut-strength input { flex: 1 1 0; min-width: 0; height: var(--hit); }
+  .rc-lut-foot {
+    flex: none; display: flex; align-items: center; gap: 0.9rem;
+    padding: 0.85rem 1.1rem; border-top: 1px solid var(--accent-hair);
+  }
+  .rc-lut-foot .btn { min-width: 6.5rem; }
+  /* Scout's .infotip: a small circle, its target 24 px, 44 on touch. */
+  .rc-lut-info {
+    position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center;
+    width: 24px; height: 24px; padding: 0 0 1px; border: 1px solid var(--muted); border-radius: 50%;
+    background: transparent; color: var(--secondary); cursor: pointer;
+    font-family: var(--font-note); font-style: italic; font-size: var(--t-footnote); line-height: 1;
+    transition: border-color 140ms, color 140ms, background 140ms;
+  }
+  .rc-lut-info:hover, .rc-lut-info[aria-expanded='true'] {
+    border-color: var(--fg); color: var(--fg); background: color-mix(in oklab, var(--fg) 12%, transparent);
+  }
+  .rc-lut-info:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: 2px; }
+  @media (pointer: coarse) { .rc-lut-info::before { content: ''; position: absolute; inset: -11px; border-radius: 50%; } }
+  /* The three steps in Resolve, inline under the footer (never floated in a sheet). */
+  .rc-lut-steps {
+    margin: 0; padding: 0 1.1rem 1rem 2.45rem;
+    font-family: var(--font-ui); font-size: var(--t-footnote); line-height: 1.45; color: var(--secondary);
+  }
+  .rc-lut-steps[hidden] { display: none; }
+  .rc-lut-steps li + li { margin-top: 0.2rem; }
+  .rc-lut-steps li::marker { font-family: var(--font-note); font-style: italic; color: var(--muted); }
+  /* The phone: a bottom sheet, its top corners rounded, clear of the home indicator. */
+  @media (max-width: 640px) {
+    .rc-lut { align-items: flex-end; padding: 0; }
+    .rc-lut-card {
+      width: 100%; max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 1rem);
+      border-width: 1px 0 0; border-radius: var(--r-lg) var(--r-lg) 0 0;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+  }
+
   /* Phone and narrow windows: your photo full width, its caption, then the
      picture as a small row (its thumbnail and bar), the controls, and the
      footer on the bottom edge. */
@@ -308,8 +473,12 @@ const accept = ['image/jpeg,image/png,image/tiff,image/heic,image/heif,.jpg,.jpe
       padding: 0.75rem 1.1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
     }
     .rc-actions .btn { flex: 1 1 0; min-width: 0; }
+    /* LUT is one short word: it takes its own width, so Download preset keeps its own; alone (a clip) it fills the row. */
+    .rc-actions #rc-lut-open { flex: 0 0 auto; }
+    .rc-sheet.is-clip .rc-actions #rc-lut-open { flex: 1 1 0; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .rc-sheet, .rc-sheet *, .rc-sheet *::before, .rc-sheet *::after { animation: none !important; transition: none !important; }
+    .rc-sheet, .rc-sheet *, .rc-sheet *::before, .rc-sheet *::after,
+    .rc-lut, .rc-lut *, .rc-lut *::before, .rc-lut *::after { animation: none !important; transition: none !important; }
   }
 </style>
