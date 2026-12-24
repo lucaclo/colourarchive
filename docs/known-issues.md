@@ -55,6 +55,9 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   window: `popIn` runs with `fill: both`, so `scale`/`translate` stay applied. The
   dialog's `overflow: auto` also clips it. Don't put floating things inside a sheet.
 - macOS has no `timeout` command; a check wrapped in it silently never runs.
+- `npm test` once lost `motion/smooth.test.ts`'s temp folder mid-run (ffmpeg: "Error opening
+  output … No such file or directory", 2 fails); it passed alone and in the next two full runs.
+  Cause not found (24 Dec). Rerun before blaming a change.
 - A worktree has no `certs/`, so its dev server is plain `http://`; a wait loop for an
   `https://` ready line never ends. The git-ignored `photos/`, `public/img` symlinked in
   show as untracked (`photos/` in `.gitignore` doesn't match a symlink) and Vite won't serve
@@ -410,7 +413,8 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
 - Any weight on lightness in the sharing out (a lighter swatch for a lighter colour) makes the
   table jump between neighbouring colours, which a bigger table doesn't fix. `castReach` gets
   a grey's colours to the palette's cast instead, and needs `softness` 0.1 (not 0.063) to stay
-  smooth. Check every change with `smooth-boards.mts` (worst under 2.5) as well as the tests.
+  smooth. Check every change with `smooth-boards.mts` (worst under 2.5) and `steps.mts` (8-bit
+  neighbours, worst under 2.5) as well as the tests.
 - A straight mix between opposite hues passes through grey (the muted skies); a turn round the
   hue circle instead drew bands, grain and speckles. The straight line pushed past the mix
   (`hueCommit`) is smooth; gate it on the colour's own chroma or near-greys speckle.
@@ -419,13 +423,88 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   (green given teal) must still be taken, so the unit test for that stays. `lime.mts` counts
   the lime round the sun per board. A pale yellow glow beside a pink sky still reads green to
   the eye though it measures yellow (board 11): contrast, not the grade.
+- `node --test` skips files under `node_modules`, so a test kept beside the scripts in
+  `node_modules/.cache/recolour/` never runs (and says 0 tests, not an error).
 - The scripts and Huedini's pairs live in `node_modules/.cache/recolour/` (git-ignored):
   `bench2.mts`, `sky.mts`, `ring.mts`, `lime.mts`, `smooth-boards.mts`, `compare2.mts`,
   `sheet4.mts`, `sunsheet.mts`; the pairs under `hd/`. A `.mts` that imports playwright or
   sharp must sit inside the repo to find them.
+- Light and shade (decisions, 23 Dec). Against Huedini's pairs by band of light (`resid.mts`),
+  the share-out alone puts 1.3–2.3× Huedini's colour in the shade and less in the light; its mid
+  lightness is per photo (rock +16, mountain −17), so no tone rule fits it.
+- A plain quantile match of light (histogram matching) draws a cliff where the palette has a
+  gap in its light: a near-black palette with one light swatch sent L 0.85 → 0.40 and 0.90 →
+  0.75 on the snowy clip (slope 22), which banded and blotched skies and amplified noise 14×.
+  The map's slope is clip-limited (1/2.5…2.5, what was clipped spread evenly) and both spreads
+  are 10% even. Check: `zdiag.mts <board> <clip>` prints the map and its steepest slope.
+- Choosing the palette's colour by light alone turns a hazy sea brown when a brown sits at its
+  light. The swatches are weighted by the share-out the colour already gets; a power above 1
+  on it (`zoneColour`) doesn't help, the last trace (+0.006 brown at chroma 0.01) is the
+  share-out's own. Test: "keeps a hazy grey-blue sea out of the brown".
+- The light layer overrode the highlight rules at first (lime round a sun under a teal board,
+  a light colour moving as far as a mid one): they apply in the layer too, but only to colours
+  with a hue of their own, so snow and cloud still take the light's colour. Near black and white
+  only the layer's own change fades: fading the whole chroma left a pale disc round a sun's core
+  (#ffff00 lost a quarter of its chroma). Check: `ring.mts <grade.ts> '{}'`, `lime.mts 11`.
+- A halo round a sun had two causes. The layer's tone darkened the inner glow (mean chroma
+  0.151 → 0.133 at L 0.78–0.84): a colour with a hue of its own keeps its lightness, fading in
+  over L 0.65–0.9 and chroma 0.04–0.14 (at L 0.7, C 0.1 only about 7% of it). Relight brightened the outer ring: it fades out over L 0.65–0.9, turns hue at most
+  `litTurn` 25° and keeps chroma (`litGain` 0). Check: `halo.mts 4 '<looks>'` prints mean
+  chroma by band of light for the sunset photo's bright colours; each band should match today's.
+- A hue limit written as `sign(turn) × min(|turn|, most)` swaps sides at half a turn: a light
+  opposite a colour's hue turns it through grey, the sign of the turn is a coin toss there, and
+  neighbouring levels came out 25° one way and 25° the other (3.5 ΔE). The allowed turn falls to
+  none toward 180°. `smooth-boards.mts` (3,000 random colours) missed it; `steps.mts '<params>'`
+  grades 840,000 pairs of 8-bit neighbours and prints the worst step (2.49 with today's grade).
+  Test: "relights smoothly where the light is opposite a colour".
+- The spreads of light fold each bell back at 0 and 1: cut off there, a blown sky or a #fff
+  swatch counted for half its share.
+- The light map depends on the photo's sample as the share-out does: the sheet sends `light`
+  (65 points) with `bias`; a request without it gets the Mac's own light map.
+- Audit any grade change on his material, all local in `node_modules/.cache/recolour/`:
+  `audit.mts '<looks json>'` (smooth, noise gain, light/shade split, hue flips, clipping, detail
+  in shade and light; two clips and three photos × all boards), `bench-looks.mts` (Huedini's
+  pairs, any look), `lucasheet.mts <out> <clip:frame> <boards> <height> '<looks>'` (labelled
+  sheet). Classic methods to compare against: `baselines.mts` (Reinhard, MKL, IDT, Chang 2015,
+  split tone), checked by `baselines-check.mts`. They separate light and shade more only by
+  stretching colour over the whole frame (teal skies, red beaches, IDT's blotches).
+- Prototypes: `zones.mts` (the layer outside the engine), `zbench.mts`, `zsmooth.mts`,
+  `hdsheet.mts` (Huedini's mountain and skier tiles beside ours).
 - The sheet's preview and the Mac's Image must use the same grade: the transport depends on
   the photo's sample, and the two samples differ. Image and Preset carry the sheet's `bias`
   (one finite number per swatch, else ignored; `readRequest` in `source.ts`).
+
+- Resolve reads 3D LUTs trilinearly unless Project Settings › Color Management › 3D Lookup
+  Table Interpolation says Tetrahedral; the preview, ffmpeg and `lut:check` are tetrahedral.
+  On the S-Log3 LUT under all 14 boards the two readings differ by p99 0.81, worst 4.57 ΔE at
+  65³ (2.30 and 12.9 at 33³): check Resolve set to Tetrahedral (`interp.mts` measures it).
+- The S-Log3 LUT reads Sony's code value as written (code / 1023, data levels): Sony flags its
+  camera files full range (ffprobe `color_range=pc`) and Resolve's Auto reads them so. Luca's
+  clips: Y′ black 93, S-Log3's 0% is 95. Read at video levels instead the picture is off (grey
+  0.173 for 0.18, 90% white 1.13): `npm run lut:check -- cst` scores both and says which fits.
+  Unverified in Resolve until Luca runs it (Resolve isn't on this Mac).
+- Sony's XML (`NonRealTimeMeta`: CaptureGammaEquation, CaptureColorPrimaries, CodingEquations)
+  sits in the last ~2 KB of an XAVC MP4, not in ffprobe's tags (`clips.ts` reads 256 KB at each
+  end). A clip passed through another app loses it and reads as Rec.709.
+- A LUT on a log lattice at 33 points strays from the exact maths by ~1 ΔE p95 on real frames
+  (the matrix's clip at 0 and the shoulder fall inside cells); 65 by 0.3. Uniform random codes
+  are mostly colours no camera records: test with camera colours (`footage.test.ts`).
+- The sheet's preview of a clip and its LUT through ffmpeg agree to p50 0.38, p95 1.0 ΔE at
+  full size (the snow clip); compare at full size, since downscaling log codes and graded pixels in a
+  different order alone gave p95 3.
+- sharp 0.34 reads a 16-bit TIFF as 8-bit sRGB through `.raw({ depth: 'ushort' })` alone (65535
+  comes back 255): `.toColourspace('rgb16')` on the 16-bit path (`readTiff16`, tiff16.ts).
+- ffmpeg's keyframes: `-skip_frame nokey` decodes each one (2 s for a 4K clip); the packets'
+  `K` flag (`-show_entries packet=pts_time,flags`) reads them in 0.2 s. Sony's first keyframe
+  is at 0.08 s (two B-frames before it); `-ss` counts from the format's `start_time`.
+- HLG: after `colorspace=all=bt709:iall=bt2020:itrc=bt709` the frame is already BT.709, so the
+  scale's `in_color_matrix` is bt709, not the clip's bt2020 (`matrixOf`).
+- ffmpeg 9 drops `-color_trc smpte2084` given as an output flag (reads back `unknown`): a test
+  clip that must be PQ is tagged with `setparams`.
+- On the Archive, Chrome's inspector cache can drop the `/api/recolour/clip` reply body before a
+  test reads it ("Request content was evicted"): read it through `route.fetch()`.
+- A probe that closes the browser with the sheet open leaves the clip's folder (no `pagehide`);
+  forget it (`POST /api/recolour/forget`) or wait for the 2 h sweep.
 
 ## Albums
 - A prerendered dynamic route in dev keeps getStaticPaths' first answer until a source file

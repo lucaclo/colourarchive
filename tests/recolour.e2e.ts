@@ -22,7 +22,7 @@ import path from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import { DATA, launch, ORIGIN, SIZES } from './r13';
 import { recolourTitle } from '../src/lib/match/names';
-import { parseSwatches } from '../src/lib/recolour/grade';
+import { makeGrade, parseSwatches } from '../src/lib/recolour/grade';
 import { THUMB, fixtureDng } from '../src/lib/raw-fixture';
 
 /** Where the Mac keeps an import until the sheet closes (lib/recolour/imports.ts). */
@@ -265,6 +265,12 @@ test('Archive: ⓘ, Recolour, the empty frame, From your archive, the preview, h
   const body = JSON.parse((await sent).postData() ?? '{}');
   assert.equal(body.bias?.length, parseSwatches(body.swatches).length, 'one number per swatch');
   assert.ok(body.bias.every(Number.isFinite));
+  // And its light map, made from this photo: 65 points from 0 to 1, in order.
+  assert.equal(body.light?.length, 65, 'the light map');
+  assert.deepEqual([body.light[0], body.light[64]], [0, 1]);
+  assert.ok(body.light.every((v: number, i: number, a: number[]) => Number.isFinite(v) && (i === 0 || v >= a[i - 1])), 'in order');
+  const bare = makeGrade(parseSwatches(body.swatches)).light;
+  assert.ok(body.light.some((v: number, i: number) => Math.abs(v - bare[i]) > 0.01), 'made from the photo, not the colours alone');
   assert.match(image.suggestedFilename(), /^.+ recoloured\.jpg$/);
   const jpeg = fs.readFileSync(await image.path());
   assert.deepEqual([...jpeg.subarray(0, 3)], [0xff, 0xd8, 0xff], 'a JPEG');

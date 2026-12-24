@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import sharp from 'sharp';
 import { lrTables } from '../match/lr-tables-node';
 import { makeGrade, srgbDecode, srgbEncode, type PaletteSwatch } from './grade';
-import { fitPreset, presetXmp, samplePhoto, type RecolourSample } from './preset';
+import { fitPreset, presetXmp, requestGrade, samplePhoto, type RecolourSample } from './preset';
 import { bakeTable, identityTable } from './table';
 
 const TEAL_ORANGE: PaletteSwatch[] = [
@@ -69,5 +69,24 @@ describe('recolour: the Lightroom preset', async () => {
     assert.ok(Math.abs(s.n - 3000) < 200, `${s.n}`);
     assert.equal(s.linear.length, s.n * 3);
     assert.ok(Math.abs(s.linear[2] - srgbDecode(0xc0 / 255)) < 0.02);
+  });
+});
+
+describe('recolour: the grade a request means', () => {
+  it('takes the sheet’s bias and light map as they are, without opening the photo', async () => {
+    const enc = Float32Array.from(scene(2048).linear, srgbEncode);
+    const own = makeGrade(TEAL_ORANGE, {}, enc);
+    const g = await requestGrade({ swatches: TEAL_ORANGE, bias: [...own.bias], light: [...own.light] }, '/nonexistent/photo.jpg');
+    assert.deepEqual([...g.bias], [...own.bias]);
+    assert.deepEqual([...g.light], [...own.light]);
+  });
+  it('keeps an older sheet’s bias without a light map, and makes the light map from the photo', async () => {
+    const s = scene(2048);
+    const enc = Float32Array.from(s.linear, srgbEncode);
+    const own = makeGrade(TEAL_ORANGE, {}, enc);
+    const bias = [...own.bias].map((v) => v + 0.25);
+    const g = await requestGrade({ swatches: TEAL_ORANGE, bias }, '/nonexistent/photo.jpg', s);
+    assert.deepEqual([...g.bias], bias);
+    assert.deepEqual([...g.light], [...own.light]);
   });
 });

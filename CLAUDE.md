@@ -4,7 +4,8 @@ A personal photo archive and toolkit for one photographer (Luca). Astro 5 + Node
 run from the Mac; a static copy publishes to Netlify. Tabs: Archive (chapters by colour),
 Book and Zine, Inspiration with Style Match (Lightroom look matching), Scout (sun, moon
 and shadow planning on a MapLibre globe), Add & remove. Also an Electron Mac app.
-The repo is public. Photos, locations and photographer lists stay out of git.
+The repo is public. Photos, locations, photographer lists and the archive's own file names
+(photos and clips) stay out of git and issues.
 
 ## Read first, every session
 - `git fetch -q && git status -sb` first; if the branch is behind or already merged, read
@@ -41,6 +42,7 @@ Report: the commands you ran and their output, and the files you changed.
 | What | Command |
 |---|---|
 | Unit tests | `npm test` |
+| Browser tests, one file (not `npx playwright test`) | `E2E_ORIGIN=… E2E_DATA=… node --import tsx --test tests/<name>.e2e.ts` |
 | Types + Astro scripts | `npm run check` |
 | Lint | `npm run lint` |
 | Build (CI `verify` = test + check + build) | `npm run build` |

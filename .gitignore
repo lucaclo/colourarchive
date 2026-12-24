@@ -80,3 +80,6 @@ desktop/.public/
 /replica/**/*.pdf
 # Third-party reference images
 /Fan-Ho-1.avif
+
+# Luca's own sample clips: footage stays out of git, as photos do.
+/VID examples/
