@@ -28,6 +28,7 @@ const pages: (Command & { server?: boolean })[] = [
   { id: 'go:zine', title: 'Magazine', group: 'Go to', href: '/book/zine', keywords: ['zine'], server: true },
   { id: 'go:get', title: 'Get the app', group: 'Go to', href: '/get', keywords: ['install', 'download', 'home screen', 'dock'] },
   { id: 'go:upload', title: 'Add & remove', group: 'Go to', href: '/upload', keywords: ['upload', 'import', 'add photos'], server: true },
+  { id: 'go:compare', title: 'Compare grades', group: 'Go to', href: '/compare', keywords: ['blind', 'grade', 'recolour', 'a/b'], server: true },
 ];
 const chapters: Command[] = manifest.chapters.map((c) => ({
   id: `chapter:${c.name}`,

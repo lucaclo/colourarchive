@@ -25,6 +25,9 @@ const { bakeTable } = await import('./table');
 const { hasFfmpeg } = await import('../motion/ffmpeg');
 const { THUMB, fixtureDng } = await import('../raw-fixture');
 const { readRequest } = await import('./source');
+const { requestRegions } = await import('./preset');
+const { regionsJob } = await import('./grade-work');
+const { tableFromParts } = await import('./table');
 const { POST: importPost } = await import('../../pages/api/recolour/import');
 const { POST: forgetPost } = await import('../../pages/api/recolour/forget');
 const { GET: sourceGet } = await import('../../pages/api/recolour/source');
@@ -323,6 +326,91 @@ describe('recolour: the Image and Preset body', () => {
       const r = readRequest({ id: 'x', swatches, strength: 1, bias });
       assert.ok(!('error' in r) && !('bias' in r), `${JSON.stringify(bias)}`);
     }
+  });
+  it('keeps the preview’s light map only when it is 65 numbers from 0 to 1, in order', () => {
+    const even = Array.from({ length: 65 }, (_, k) => k / 64);
+    const ok = readRequest({ id: 'x', swatches, strength: 1, light: even });
+    assert.ok(!('error' in ok));
+    assert.deepEqual(ok.light, even);
+    const back = [...even];
+    back[10] = 0.01;
+    const flat = even.map(() => 0.5);
+    for (const light of [even.slice(1), [...even.slice(0, 64), 1.2], [...even.slice(0, 64), NaN], [...even.slice(0, 64), 0.9], flat, back, even.map(String), 'nope']) {
+      const r = readRequest({ id: 'x', swatches, strength: 1, light });
+      assert.ok(!('error' in r) && !('light' in r), `${JSON.stringify(light).slice(0, 40)}`);
+    }
+  });
+  it('keeps the preview’s group centres only when they are two small finite numbers per swatch', () => {
+    const centres = [0.01, -0.02, 0.05, 0.03, -0.1, 0.2];
+    const ok = readRequest({ id: 'x', swatches, strength: 1, centres });
+    assert.ok(!('error' in ok));
+    assert.deepEqual(ok.centres, centres);
+    // None at all: the preview made none.
+    const none = readRequest({ id: 'x', swatches, strength: 1, centres: [] });
+    assert.ok(!('error' in none));
+    assert.deepEqual(none.centres, []);
+    for (const bad of [centres.slice(1), [...centres.slice(0, 5), 'x'], [...centres.slice(0, 5), NaN], [...centres.slice(0, 5), 2], 'nope', null]) {
+      const r = readRequest({ id: 'x', swatches, strength: 1, centres: bad });
+      assert.ok(!('error' in r) && !('centres' in r), `${JSON.stringify(bad)}`);
+    }
+  });
+  describe('with regions (the Image with masks)', () => {
+    const even = Array.from({ length: 65 }, (_, k) => k / 64);
+    const numbers = (n: number) => ({ bias: Array.from({ length: n }, (_, j) => j * 0.1), light: even, centres: Array.from({ length: n * 2 }, () => 0.01) });
+    const sky = { ...numbers(2), swatches: '#ff8844:0.6,#ffeecc:0.4', soft: false };
+    it('keeps the three grades’ numbers, the sky’s with its own colours', () => {
+      const r = readRequest({ id: 'x', swatches, strength: 1, regions: { rest: numbers(3), people: numbers(3), sky } });
+      assert.ok(!('error' in r) && r.regions);
+      assert.deepEqual(r.regions, { rest: numbers(3), people: numbers(3), sky });
+      const none = readRequest({ id: 'x', swatches, strength: 1, regions: { rest: numbers(3), people: { ...numbers(3), centres: [] }, sky: null } });
+      assert.ok(!('error' in none) && none.regions?.sky === null && none.regions.people.centres.length === 0);
+      const absent = readRequest({ id: 'x', swatches, strength: 1, regions: null });
+      assert.ok(!('error' in absent) && !('regions' in absent));
+    });
+    it('refuses regions whose numbers don’t fit, with a reason', () => {
+      const bad: [unknown, string][] = [
+        ['all', 'Regions must be rest, people and sky'],
+        [[1, 2, 3], 'Regions must be rest, people and sky'],
+        [{ rest: numbers(3), people: numbers(3) }, 'Regions must be rest, people and sky'],
+        [{ rest: numbers(2), people: numbers(3), sky: null }, 'The rest’s numbers don’t fit'],
+        [{ rest: numbers(3), people: { ...numbers(3), light: even.slice(1) }, sky: null }, 'The people’s numbers don’t fit'],
+        [{ rest: numbers(3), people: { ...numbers(3), bias: [0, 1, NaN] }, sky: null }, 'The people’s numbers don’t fit'],
+        [{ rest: numbers(3), people: numbers(3), sky: { ...sky, swatches: 'blue' } }, 'No sky colours'],
+        [{ rest: numbers(3), people: numbers(3), sky: { ...sky, soft: 'yes' } }, 'Sky’s soft must be true or false'],
+        [{ rest: numbers(3), people: numbers(3), sky: { ...sky, bias: [0, 1, 2] } }, 'The sky’s numbers don’t fit'],
+        [{ rest: numbers(3), people: numbers(3), sky: { ...sky, centres: [2, 0, 0, 0] } }, 'The sky’s numbers don’t fit'],
+      ];
+      for (const [regions, error] of bad) assert.deepEqual(readRequest({ id: 'x', swatches, strength: 1, regions }), { error }, JSON.stringify(regions).slice(0, 60));
+    });
+    it('rebuilds on the Mac the very tables the preview baked, from the worker’s numbers sent as JSON', () => {
+      const palette = parseSwatches(swatches);
+      const w = 40, h = 30, n = w * h;
+      const sample = new Float32Array(n * 3);
+      const skyM = new Float32Array(n), peopleM = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const y = Math.floor(i / w), x = i % w;
+        if (y < 10) { sample.set([0.3 + x / 100, 0.55, 0.9], i * 3); skyM[i] = 1; }
+        else if (x > 22 && y > 18) { sample.set([0.85, 0.62, 0.5], i * 3); peopleM[i] = 1; }
+        else sample.set([0.2 + x / 60, 0.5, 0.4 - y / 100], i * 3);
+      }
+      for (const boardSky of [[{ L: 0.72, C: 0.12, H: 60, share: 0.6 }, { L: 0.86, C: 0.05, H: 85, share: 0.4 }], []]) {
+        const job = regionsJob({ palette, params: { ownLight: 1 }, sample, sky: skyM, people: peopleM, boardSky, size: 17 });
+        assert.ok(job.sky);
+        const of = (g: { bias: Float64Array; light: Float64Array; centres: Float64Array }) => ({ bias: Array.from(g.bias), light: Array.from(g.light), centres: Array.from(g.centres) });
+        const body = JSON.parse(JSON.stringify({
+          id: 'x', swatches, strength: 0.7, ownLight: true,
+          regions: { rest: of(job.rest.grade), people: of(job.people.grade), sky: { ...of(job.sky.grade), swatches: job.skySwatches, soft: job.soft } },
+        }));
+        const req = readRequest(body);
+        assert.ok(!('error' in req) && req.regions);
+        const mac = requestRegions({ ...req, regions: req.regions });
+        for (const k of ['rest', 'people', 'sky'] as const) {
+          const want = tableFromParts(job[k]!.parts, 17, 0.7).data;
+          const got = bakeTable(mac[k]!, 0.7, 17).data;
+          assert.ok(Buffer.from(got.buffer).equals(Buffer.from(want.buffer)), `${k} (${boardSky.length ? 'board sky' : 'soft'}): the same table to the bit`);
+        }
+      }
+    });
   });
   it('refuses no colours, no strength and no photo', () => {
     assert.ok('error' in readRequest({ id: 'x', swatches: 'teal', strength: 1 }));

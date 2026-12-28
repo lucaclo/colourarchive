@@ -40,6 +40,15 @@ const STEPS: Step[] = [
       await press(() => (document.querySelector('#lightbox .lb-recolour') as HTMLElement)?.click())(page);
     },
   },
+  {
+    // The LUT for Resolve (#228), opened from Recolour with your frame empty.
+    name: 'Archive · recolour, LUT', path: '/', expect: '#rc-lut',
+    open: async (page) => {
+      await press(() => (document.querySelector('.frame[data-swatches*="#"]') as HTMLElement)?.click())(page);
+      await press(() => (document.querySelector('#lightbox .lb-recolour') as HTMLElement)?.click())(page);
+      await press(() => document.getElementById('rc-lut-open')?.click())(page);
+    },
+  },
   { name: 'Archive · albums', path: '/', expect: '#brand-menu', open: press(() => document.getElementById('brand')?.click()) },
   { name: 'Archive · selecting', path: '/', expect: '#select-bar', open: press(() => { document.getElementById('select-btn')?.click(); (document.querySelector('.frame') as HTMLElement)?.click(); }) },
   {
@@ -104,6 +113,8 @@ const STEPS: Step[] = [
   { name: 'Magazine', path: '/book/zine' },
   { name: 'Add & remove', path: '/upload' },
   { name: 'Add & remove · selected', path: '/upload', expect: '#bulk-album', open: press(() => (document.querySelector('#grid .cell > img') as HTMLElement)?.click()) },
+  // Compare grades (#231, 0.4): the newest round's next pair, or "Nothing to compare".
+  { name: 'Compare grades', path: '/compare' },
   { name: 'Get the app', path: '/get' },
   { name: 'Not found', path: '/no-such-page' },
 ];

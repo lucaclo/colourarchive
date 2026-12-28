@@ -16,7 +16,17 @@ export interface Table {
 
 export function bakeTable(g: Grade, strength: number, size = TABLE_SIZE): Table {
   if (!(strength > 0)) return identityTable(size);
-  const parts = partsFor(g, size);
+  return tableFromParts(tableParts(g, size), size, strength);
+}
+
+/**
+ * The table at `strength` from a grade's parts (`tableParts`, or the grading
+ * worker's, grade-client.ts): only a blend, so it stays on the main thread.
+ */
+export function tableFromParts(parts: Float64Array, size: number, strength: number): Table {
+  if (!(strength > 0)) return identityTable(size);
+  // A mismatch would write past the table's end, which a typed array ignores.
+  if (parts.length !== size * size * size * PARTS) throw new RangeError(`Parts for ${size} points expected, got ${parts.length / PARTS}`);
   const data = new Float32Array(size * size * size * 3);
   const out = new Float64Array(3);
   for (let i = 0, k = 0; k < parts.length; k += PARTS) {
@@ -31,10 +41,11 @@ export function bakeTable(g: Grade, strength: number, size = TABLE_SIZE): Table 
 /**
  * The grade's work at every lattice point, made once a grade (and size): a
  * new strength is then only a blend, well inside a frame of Strength's
- * slider even on a phone. Let go with the grade.
+ * slider even on a phone. Let go with the grade. Shared: read it, don't
+ * change it.
  */
 const kept = new WeakMap<Grade, Map<number, Float64Array>>();
-function partsFor(g: Grade, size: number): Float64Array {
+export function tableParts(g: Grade, size = TABLE_SIZE): Float64Array {
   let bySize = kept.get(g);
   if (!bySize) kept.set(g, (bySize = new Map()));
   let parts = bySize.get(size);

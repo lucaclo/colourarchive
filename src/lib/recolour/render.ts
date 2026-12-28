@@ -17,6 +17,12 @@ import { toCube, type Table } from './table';
 // not v×257 (white is 0.996), so 8-bit sources are widened here; and a 16-bit
 // raw input given an ICC profile comes out wrong (dark values crushed), so the
 // 16-bit result is brought to 8 bits here before sharp sees it.
+//
+// With masks (#231 W8) the same pass grades the photo three ways and blends
+// them by the mattes, still 16 bits throughout: three lut3d, the masks' sky
+// and people planes widened to 16 bits and scaled to the photo (bilinear, as
+// the preview shader samples them), and two maskedmerge, as `blendRegions`
+// (region-grade.ts) has it.
 
 export const PREVIEW_EDGE = 2048;
 export const SOFTWARE = 'Colour Archive';
@@ -37,13 +43,23 @@ export function previewJpeg(input: Buffer | string): Promise<Buffer> {
 /** Characters ffmpeg's filter string would read as its own. A temp path has none. */
 const FILTER_SPECIAL = /[:'\\,;[\]=]/;
 
+/** The Image with masks: `table` is then the rest's, these the others', blended by `masks`. */
+export interface Regions {
+  people: Table;
+  /** Null: no sky grade (the sky matte counts for nothing). */
+  sky: Table | null;
+  /** The photo's masks (masks.ts): an RGB PNG, R sky, G people, upright at any size (scaled to the photo's). */
+  masks: Buffer;
+}
+
 /**
  * The photo through `table`, full size, as a JPEG: quality 95, 4:4:4, sRGB
  * profile, upright, with the original's Exif (Orientation 1, Software "Colour
  * Archive"). `exif` stands in for the file's own when sharp can't read it there
- * (an imported HEIC, kept as a TIFF, or an imported TIFF).
+ * (an imported HEIC, kept as a TIFF, or an imported TIFF). With `regions`, the
+ * three tables blended by the masks (`regionsPass`).
  */
-export function recolourJpeg(input: Buffer | string, table: Table, opts: { exif?: Buffer | null } = {}): Promise<Buffer> {
+export function recolourJpeg(input: Buffer | string, table: Table, opts: { exif?: Buffer | null; regions?: Regions } = {}): Promise<Buffer> {
   return whileBusy(async () => {
     const meta = await sharp(input, { failOn: 'none' }).metadata();
     const exif = opts.exif !== undefined ? opts.exif : (meta.exif ?? null);
@@ -56,12 +72,16 @@ export function recolourJpeg(input: Buffer | string, table: Table, opts: { exif?
       const out = path.join(dir, 'out.rgb');
       if (FILTER_SPECIAL.test(cube)) throw new Error(`ffmpeg’s filter can’t name this temp path: ${cube}`);
       await fs.writeFile(src, pixels);
-      await fs.writeFile(cube, toCube(table));
-      await ffmpeg([
-        '-f', 'rawvideo', '-pix_fmt', 'rgb48le', '-s', `${width}x${height}`, '-i', src,
-        '-vf', `lut3d=file=${cube}:interp=tetrahedral`,
-        '-f', 'rawvideo', '-pix_fmt', 'rgb48le', out,
-      ]);
+      if (opts.regions) {
+        await regionsPass(dir, src, out, width, height, table, opts.regions);
+      } else {
+        await fs.writeFile(cube, toCube(table));
+        await ffmpeg([
+          '-f', 'rawvideo', '-pix_fmt', 'rgb48le', '-s', `${width}x${height}`, '-i', src,
+          '-vf', `lut3d=file=${cube}:interp=tetrahedral`,
+          '-f', 'rawvideo', '-pix_fmt', 'rgb48le', out,
+        ]);
+      }
       const graded = await fs.readFile(out);
       if (graded.length !== width * height * 6) throw new Error(`ffmpeg gave ${graded.length} bytes for ${width}×${height}`);
 
@@ -71,6 +91,67 @@ export function recolourJpeg(input: Buffer | string, table: Table, opts: { exif?
         return image.withExif({ IFD0: { Software: SOFTWARE } }).jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer();
       }
       return withExifSegment(await image.jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer(), edited);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+/**
+ * The region grade in one ffmpeg pass, `src` (rgb48le, width × height) to
+ * `out` (the same): the photo split through the rest's, the people's and the
+ * sky's lut3d (tetrahedral) as gbrp16le; each matte one plane of the masks
+ * (extractplanes), made 16 bits (v × 257), scaled to the photo (bilinear,
+ * centre-aligned as the shader's LINEAR) and copied into all three planes
+ * (mergeplanes), with no colour conversion; then people over the rest and the
+ * sky over that (maskedmerge: base + mask × (overlay − base)).
+ */
+async function regionsPass(dir: string, src: string, out: string, width: number, height: number, rest: Table, regions: Regions): Promise<void> {
+  const cube = (name: string) => path.join(dir, `${name}.cube`);
+  const masks = path.join(dir, 'masks.png');
+  for (const c of [cube('rest'), cube('people'), cube('sky')]) if (FILTER_SPECIAL.test(c)) throw new Error(`ffmpeg’s filter can’t name this temp path: ${c}`);
+  await fs.writeFile(cube('rest'), toCube(rest));
+  await fs.writeFile(cube('people'), toCube(regions.people));
+  if (regions.sky) await fs.writeFile(cube('sky'), toCube(regions.sky));
+  await fs.writeFile(masks, regions.masks);
+  const lut = (from: string, name: string) => `[${from}]lut3d=file=${cube(name)}:interp=tetrahedral[${name}]`;
+  const matte = (from: string, to: string) =>
+    `[${from}]format=gray16le,scale=${width}:${height}:flags=bilinear,split=3[${to}0][${to}1][${to}2];`
+    + `[${to}0][${to}1][${to}2]mergeplanes=map0s=0:map0p=0:map1s=1:map1p=0:map2s=2:map2p=0:format=gbrp16le[${to}]`;
+  const graph = regions.sky
+    ? [
+      '[0:v]format=gbrp16le,split=3[a][b][c]', lut('a', 'rest'), lut('b', 'people'), lut('c', 'sky'),
+      '[1:v]extractplanes=r+g[r][g]', matte('r', 'skym'), matte('g', 'peoplem'),
+      '[rest][people][peoplem]maskedmerge[under]', '[under][sky][skym]maskedmerge,format=rgb48le[out]',
+    ]
+    : [
+      '[0:v]format=gbrp16le,split=2[a][b]', lut('a', 'rest'), lut('b', 'people'),
+      '[1:v]extractplanes=g[g]', matte('g', 'peoplem'),
+      '[rest][people][peoplem]maskedmerge,format=rgb48le[out]',
+    ];
+  await ffmpeg([
+    '-f', 'rawvideo', '-pix_fmt', 'rgb48le', '-s', `${width}x${height}`, '-i', src,
+    '-i', masks,
+    '-filter_complex', graph.join(';'), '-map', '[out]', '-frames:v', '1',
+    '-f', 'rawvideo', '-pix_fmt', 'rgb48le', out,
+  ]);
+}
+
+/**
+ * The region grade on 16-bit pixels (rgb48le, upright), as the Image makes it,
+ * before the JPEG: for the tests, which read it back at 16 bits.
+ */
+export function regionsRgb48(pixels: Buffer, width: number, height: number, rest: Table, regions: Regions): Promise<Buffer> {
+  return whileBusy(async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), RENDER_DIR_PREFIX));
+    try {
+      const src = path.join(dir, 'in.rgb');
+      const out = path.join(dir, 'out.rgb');
+      await fs.writeFile(src, pixels);
+      await regionsPass(dir, src, out, width, height, rest, regions);
+      const graded = await fs.readFile(out);
+      if (graded.length !== width * height * 6) throw new Error(`ffmpeg gave ${graded.length} bytes for ${width}×${height}`);
+      return graded;
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
     }

@@ -1,0 +1,195 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { serve } from '../lib/compare/rounds';
+
+// Compare grades (#231, 0.4): two versions of a Recolour grade on one photo,
+// sides drawn at random, judged blind. Left, Right or Same, by button, by the
+// arrow keys (← → ↓) or by a swipe; each pick goes to the round's
+// choices.jsonl on the Mac, and `npm run compare -- scores` scores them.
+// Rounds are made with `npm run compare -- make` (scripts/compare.ts).
+// Nothing is drawn over the pictures.
+export const prerender = false;
+const first = await serve();
+const finished = first ? !first.pair : false;
+---
+
+<Layout title="Compare grades — Colour Archive" tab="inspiration" cursor={false}>
+  <main class="cmp" id="cmp" data-first={first ? JSON.stringify(first) : undefined}>
+    <h1 class="visually-hidden">Compare grades</h1>
+    {first ? (
+      <>
+        <div class="cmp-stage" id="cmp-stage">
+          <img class="cmp-pic cmp-left" id="cmp-left" alt="Left" src={first.left} hidden={finished} draggable="false" />
+          <img class="cmp-pic cmp-right" id="cmp-right" alt="Right" src={first.right} hidden={finished} draggable="false" />
+        </div>
+        <div class="cmp-bar">
+          <div class="cmp-picks">
+            <button type="button" class="btn" data-pick="left" aria-keyshortcuts="ArrowLeft" disabled={finished}>Left</button>
+            <button type="button" class="btn" data-pick="same" aria-keyshortcuts="ArrowDown" disabled={finished}>Same</button>
+            <button type="button" class="btn" data-pick="right" aria-keyshortcuts="ArrowRight" disabled={finished}>Right</button>
+          </div>
+          <p class="cmp-count" id="cmp-count" aria-live="polite">{finished ? first.total : first.done + 1} of {first.total}</p>
+        </div>
+      </>
+    ) : (
+      <p class="cmp-none">Nothing to compare</p>
+    )}
+  </main>
+</Layout>
+
+<style>
+  /* The page is the pictures: they take all the height the picks and the
+     tab bar leave, side by side, each as large as fits. */
+  .cmp {
+    height: 100svh;
+    height: 100dvh;
+    display: flex; flex-direction: column; gap: var(--sp-3);
+    padding: calc(env(safe-area-inset-top, 0px) + var(--sp-3)) var(--edge) var(--tabbar-space);
+  }
+  .cmp-stage {
+    flex: 1 1 auto; min-height: 0;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--sp-2);
+    /* One finger swipes to pick; two still zoom. */
+    touch-action: pinch-zoom;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  .cmp-pic { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+  .cmp-pic[hidden] { display: none; }
+  /* The two meet at the middle, whatever their shape. */
+  .cmp-left { object-position: right center; }
+  .cmp-right { object-position: left center; }
+  .cmp-bar { flex: none; display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); }
+  /* In the arrow keys' order: ← ↓ →. */
+  .cmp-picks { display: flex; gap: var(--sp-2); }
+  .cmp-picks .btn { min-width: calc(var(--hit) * 2); }
+  .cmp-count { margin: 0; font-family: var(--font-data); font-size: var(--t-caption); color: var(--muted); }
+  .cmp-none {
+    margin: auto; font-family: var(--font-note); font-style: italic; font-size: var(--t-body); color: var(--muted);
+  }
+</style>
+
+<script>
+  import { showSaveNote } from '../lib/ui/album-api';
+  import { setBusy } from '../lib/ui/busy';
+
+  /** What /api/compare answers (lib/compare/rounds.ts `Served`). */
+  type Served = {
+    ok?: boolean; error?: string;
+    round: string; done: number; total: number;
+    pair?: string; left?: string; right?: string;
+    sides?: { left: string; right: string };
+    preload?: string[];
+  };
+  type Pick = 'left' | 'right' | 'same';
+
+  const main = document.getElementById('cmp');
+  const firstJson = main?.dataset.first;
+  if (main && firstJson) start(main, JSON.parse(firstJson) as Served);
+
+  function start(main: HTMLElement, first: Served) {
+    const stage = document.getElementById('cmp-stage') as HTMLElement;
+    const left = document.getElementById('cmp-left') as HTMLImageElement;
+    const right = document.getElementById('cmp-right') as HTMLImageElement;
+    const count = document.getElementById('cmp-count') as HTMLElement;
+    const buttons = [...main.querySelectorAll<HTMLButtonElement>('[data-pick]')];
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    let now = first;
+    let busy = false;
+    // The next pair's pictures, held so they go on loading.
+    const ahead: HTMLImageElement[] = [];
+    const loadAhead = (urls: string[] = []) => {
+      ahead.splice(0, ahead.length, ...urls.map((url) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = url;
+        return img;
+      }));
+    };
+    loadAhead(first.preload);
+
+    /** A pair, both pictures at once once both are ready; or the end. */
+    async function show(s: Served) {
+      now = s;
+      const finished = !s.pair || !s.left || !s.right;
+      if (!finished) {
+        const urls = [s.left!, s.right!];
+        try {
+          await Promise.all(urls.map((url) => {
+            const img = new Image();
+            img.src = url;
+            return img.decode();
+          }));
+        } catch {
+          showSaveNote('', 'Couldn’t draw the picture');
+        }
+        left.src = urls[0];
+        right.src = urls[1];
+        if (!still.matches) for (const img of [left, right]) img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+      }
+      left.hidden = right.hidden = finished;
+      count.textContent = `${finished ? s.total : s.done + 1} of ${s.total}`;
+      for (const b of buttons) b.disabled = finished;
+      loadAhead(s.preload);
+    }
+
+    async function latest(): Promise<Served> {
+      const res = await fetch('/api/compare', { cache: 'no-store' });
+      const data = (await res.json()) as Served;
+      if (!res.ok || !data.ok) throw new Error(`HTTP ${res.status}`);
+      return data;
+    }
+
+    async function pick(which: Pick) {
+      if (busy || !now.pair || !now.sides) return;
+      busy = true;
+      const button = buttons.find((b) => b.dataset.pick === which);
+      setBusy(button, true);
+      try {
+        const res = await fetch('/api/compare', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ round: now.round, pair: now.pair, left: now.sides.left, right: now.sides.right, pick: which }),
+        });
+        const data = (await res.json().catch(() => ({}))) as Served;
+        // Picked already, on another screen: on to the next.
+        if (res.status === 409) await show(await latest());
+        else if (!res.ok || !data.ok) showSaveNote(typeof data.error === 'string' ? data.error : '', 'Couldn’t save');
+        else if (data.round === undefined) location.reload();
+        else await show(data);
+      } catch {
+        showSaveNote('', 'Couldn’t save');
+      } finally {
+        setBusy(button, false);
+        busy = false;
+      }
+    }
+
+    for (const b of buttons) b.addEventListener('click', () => void pick(b.dataset.pick as Pick));
+
+    const KEYS: Record<string, Pick> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'same' };
+    addEventListener('keydown', (e) => {
+      const which = KEYS[e.key];
+      if (!which || e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (document.querySelector('[data-modal]:not([hidden])')) return;
+      e.preventDefault();
+      void pick(which);
+    });
+
+    // A swipe: left picks Left, right picks Right, down picks Same.
+    let from: { x: number; y: number; id: number } | null = null;
+    stage.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' && e.isPrimary) from = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    });
+    stage.addEventListener('pointercancel', () => { from = null; });
+    stage.addEventListener('pointerup', (e) => {
+      if (!from || e.pointerId !== from.id) return;
+      const dx = e.clientX - from.x, dy = e.clientY - from.y;
+      from = null;
+      const far = Math.max(40, Math.min(innerWidth, innerHeight) * 0.1);
+      if (Math.abs(dx) > far && Math.abs(dx) > 1.5 * Math.abs(dy)) void pick(dx < 0 ? 'left' : 'right');
+      else if (dy > far && dy > 1.5 * Math.abs(dx)) void pick('same');
+    });
+  }
+</script>

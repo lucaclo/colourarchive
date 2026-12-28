@@ -14,6 +14,10 @@ book.json.bak
 /notes-words.json
 # Feedback sent from the app (src/lib/paths.ts FEEDBACK_DIR) — local only
 /feedback/
+# Compare grades: renders and picks (src/lib/paths.ts COMPARE_DIR) — local only
+/compare/
+# Playwright's last-run record
+/test-results/
 # A save's temp file (write, then rename), left only if it crashed between
 *.json.*.tmp
 # What the iCloud inbox imported — local only
@@ -82,3 +86,6 @@ desktop/.public/
 /replica/**/*.pdf
 # Third-party reference images
 /Fan-Ho-1.avif
+
+# Luca's own sample clips: footage stays out of git, as photos do.
+/VID examples/

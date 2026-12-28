@@ -36,6 +36,9 @@ test('recolourTitle: yours in the colours of the picture, by matchTitle\'s rules
   assert.equal(recolourTitle('harbour at dusk.jpg', 'DSC00424-2.jpg'), 'harbour at dusk in these colours');
   assert.equal(recolourTitle('IMG_2863.HEIC', '0123456789abcdef.jpg'), 'Your photo in these colours');
   assert.equal(recolourTitle('Rome evening.HEIC', ''), 'Rome evening in these colours');
+  // A clip goes without its extension too (#228).
+  assert.equal(recolourTitle('Harbour pan.mov', ''), 'Harbour pan in these colours');
+  assert.equal(recolourTitle('clip.MP4', board), 'clip in the colours of Approaching shadow hong kong by Fan Ho');
 });
 
 test('recolourTitle with colours of your own: your colours, whatever the picture', () => {

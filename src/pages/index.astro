@@ -27,6 +27,7 @@ import { readSeen } from '../lib/seen';
 import AlbumMenu from '../components/AlbumMenu.astro';
 import AlbumPicker from '../components/AlbumPicker.astro';
 import Recolour from '../components/Recolour.astro';
+import { recolourBoards } from '../lib/recolour/boards';
 import { coverMaskAttr } from '../lib/ui/cover-still';
 
 // Prerenderable: `astro build` bakes a static snapshot of the archive (from the
@@ -56,6 +57,8 @@ for (const roll of inferRolls(manifest.chapters.flatMap((c) => c.photos).filter(
   for (const id of roll.ids) rollOf.set(id, roll);
 }
 const hasPhotos = manifest.count > 0;
+// Recolour's "From Inspiration" (lib/recolour/boards.ts): the board's pictures with colours, where the sheet is.
+const recolourBoardList = hasPhotos && !STATIC ? await recolourBoards() : [];
 const home = await readHomeCoverChoice();
 // Moving a photo between chapters (issue #105) writes to the Mac's overrides
 // file, so the choices only exist where there is a server to write them.
@@ -951,7 +954,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   {/* The sheet Add and Cover pick from, and Recolour's "From your archive", over the viewer. */}
   {hasPhotos && !STATIC && <AlbumPicker />}
   {/* Recolour (#227): the viewer's colour bar on another photo. Only where the Mac serves the page. */}
-  {hasPhotos && !STATIC && <Recolour />}
+  {hasPhotos && !STATIC && <Recolour boards={recolourBoardList} />}
 </Layout>
 
 <style>

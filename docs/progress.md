@@ -1,19 +1,65 @@
 # Progress
 
 ## Now
-- `recolour-raw-import` (from `main` at a8f226d, not committed): Recolour's Import previewed a
-  RAW named as a picture at its 160 px thumbnail; now decoded at full size. Commit and a PR on
-  Luca's word; he confirms the call in decisions (RAWs into Recolour).
-- `recolour` merged as #229. Recolour (#227) rebuilt after Luca's
-  feedback: Match's sibling, a grade made for each photo, now with Huedini's light, skies that
-  commit, no lime sun, and colours you can change or make from none. Waiting on Luca: his eye
-  on the sheets (`design-shots/rc-grade/final/`, local) and on recolours of his own. Then the phone
-  through the Mac, one Preset in Lightroom on the iPad, commit and a PR on his word; #228
-  (LUTs, S-Log3) builds on it.
+- 26 Dec · `untrack-design` (from `main`, PR #233, Luca's word): `.design/` out of git and
+  ignored. Verify running. Old commits still hold the 76 shots.
+- 26 Dec · Design playbook built outside the repo (`~/.claude/skills/design-playbook/`), with
+  Colour Archive's design language and a look audit; Luca's taste check is in decisions.
+- 26 Dec · Recolour overhaul (Luca, 25 Dec: "do all of these and completely overhaul the
+  feature's design and UI"; `replica/recolour-overhaul/plan.md`), merged with #232 on Luca's
+  word. Built: the redesigned sheet (stage + panel; iPad two columns; phone stacked), the grade
+  in a worker (17 points while dragging, 33 at rest; Strength a blend), the Light switch
+  (`ownLight`), the Lightroom sheet (Sliders | Profile, the word before Download; Profile =
+  an RGBTable, unverified in Lightroom), a tap on the picture takes its colour, undo/redo,
+  the session (last archive photo, Strength, Light), "From Inspiration", the audit in git
+  (`npm run recolour:audit`), masks from Apple's models (`/api/recolour/masks`, sky decided
+  again by colour in `matte.ts`), and the region grade drawn by the preview shader and written
+  by the Image (three tables, two maskedmerge, 16 bits). Not yet in the sheet: the Masks switch
+  (masks and the region grade are ready behind it), zoom (W6), Display P3 (W9).
+- `recolour-231` (from `recolour-video`, PR #232; not committed): #231 started. Built: skin
+  keeper (1.1), separation keeper (1.2), relight on at 0.8, the LUT sheet's Tetrahedral step and
+  `lut:check -- compare`'s trilinear reading (0.2), Compare grades (0.4), and a sharper
+  share-out for quiet colours (`quietSoftness`, default unchanged at 0.1). Waiting on Luca: his
+  picks on the Compare round `quiet-share-out-2026-12-24` (today against `quietSoftness` 0.04,
+  44 pairs, in the real data folder; `npm run compare -- scores`), his eye on the phone layout
+  of Compare, and the device checks in 0.2. If he picks 0.04: make it the default, after
+  bringing board 10's cusp stray (3.62 against the table) under 2.5 (known-issues).
+- `recolour-video` also carries Recolour's light and shade (Luca picked B on 23 Dec; decisions):
+  in `grade.ts`, so photos, Preset and LUT all change. Waiting on Luca's eye on his own photos
+  and clips in the app; the comparison sheets are local (scratchpad `compare-*.jpg`).
+- `recolour-video` (from `main` at aa97629, not committed): #228, Recolour's LUT for DaVinci
+  Resolve and clips. Built and checked here; waiting on Luca: the LUT in Resolve on his own
+  S-Log3 clip, `npm run lut:check -- cst` and `compare` on Resolve's own renders (it says which
+  levels Resolve reads), his eye on `design-shots/rc-lut/` (local), the five calls in
+  decisions (2026-12-23). Committed with its PR on 24 Dec (Luca's word).
+- Recolour (#227) merged as #229 and the RAW import as #230. Still waiting on Luca: his eye on
+  the sheets (`design-shots/rc-grade/final/`, local) and recolours of his own, the phone through
+  the Mac, one Preset in Lightroom on the iPad; the RAWs-into-Recolour call in decisions.
 - CI `smoke` fails in the same 15 Scout tests on `main` as on #163 (not required,
   network-dependent); worth a look.
 
 ## Next
+- Tool pages to the new direction (2026-12-26 decisions): Recolour, Match, Compare and Insights
+  get colour as surface, bigger photographs and instrument controls, and the viewer and tools
+  take a dark tint from the photo. Brief from `~/.claude/skills/design-playbook/` (its
+  Colour Archive audit and `quality/spotify.md` §4). The next audit uses every reference study
+  there. Fix on the way: the ring cursor stays over Recolour's div sheets (known-issues).
+- PR #233 (stop tracking `.design/`): merge when verify is green; Luca to decide whether to
+  rewrite history to remove the old shots.
+- Recolour overhaul, in order: the Masks switch in the sheet (off by default until Luca picks
+  the region grade in Compare; "Without masks" in the Lightroom and LUT sheets; the board's sky
+  from its own masks), then zoom to true 100% with full-size crops (W6, the crop endpoint
+  first), then Display P3 for P3 sources (W9). Waiting on Luca: one Profile preset imported in
+  Lightroom on the iPad; his OK for `npm run recolour:audit -- keep-bench` (copies Huedini's
+  pairs into the real data folder) and for a kept `photos.json` there; the Resolve and iPad
+  checks from #228; his 44 Compare picks (`quiet-share-out-2026-12-24`).
+- #231 next: audit set v2 (0.3: ~40 photos by kind, people first; skin and sky inside real
+  masks), then light first (1.3's grey-edge + CAT16), the board's own light (1.4), the Light
+  switch (1.5), wide gamut (1.6). Phase 2 masks start from Apple's models (Luca, 24 Dec). Open
+  calls: several photos at once, the Lightroom profile route, free Resolve on the Mac.
+- #228 later: Moving photos read Sony S-Log3 clips as plain BT.709 (flat loops); `footage.ts`'s
+  conversion could show them as Rec.709. A clip with no Sony XML (passed through another app)
+  reads as Rec.709 with no way to say it is S-Log3. The learned look from the issue's "Later".
 - Recolour: tune `DEFAULT_PARAMS` (`lib/recolour/grade.ts`) from Luca's eye, checking each
   change on the sheets and `smooth-boards.mts` (known-issues, Recolour). Left as is: skies
   that Huedini keeps cool (the skier, Amber) turn amber here too, since no colour rule tells
@@ -83,6 +129,85 @@
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
 
+- 2026-12-26 · recolour-231 (no code) + untrack-design · Luca asked for a personal audit of
+  the app's design language plus research on what high-quality apps look like and how to get
+  it from AI, kept as a reusable folder. Built the design playbook outside the repo
+  (`~/.claude/skills/design-playbook/`, a personal skill): his taste, 13 principles, a workflow,
+  checklists, a 610-term vocabulary, prompting and tools guides, a guide to the installed design
+  skills, measured studies of about 150 sites and apps with shots, and Colour Archive's own
+  design language plus a page-by-page look audit (Recolour empty and Compare rated Bland).
+  His taste check: tool pages get richness from colour as surface, bigger photographs and
+  instruments; a photo's colour tints the viewer and tools (decisions). Found `.design/`
+  (76 old review shots with archive photos) tracked on public `main` since ffe8586: PR #233
+  stops tracking it; history still holds it (Luca to decide on a rewrite); local copy in
+  `design-shots/old-design-reviews/`.
+
+- 2026-12-24 · recolour-231 · Luca: the grade feels "universal", it "fails to allocate specific
+  colours to specific features. unlike huedini". Measured on Huedini's 24 pairs (`alloc.mts`):
+  Huedini is colour-only too, but keeps a photo's colours apart (spread 1.22× the photo's, 11%
+  of distinct pairs merged) where ours blends them (1.09×, 21%) and adds more chroma (1.83×
+  against 1.52×). Cause: a soft share-out (every quiet colour takes nearly the same blend) and
+  the light layer (quiet colours at one light take one colour). Built `quietSoftness`: the
+  share-out's softness for colours of little chroma of their own (fading back over C 0.04–0.12
+  and in the highlights). At 0.04: spread 1.19×, merged 15%, chroma 1.53×, Huedini's pairs
+  5.75 → 5.37; 8-bit steps worst 2.39 (today 2.49); the table strays 3.62 at board 10's yellow
+  cusp (today 2.32 there on that sample), via the photo's shares, not a step. Default left at
+  0.1 until Luca picks it on Compare: round `quiet-share-out-2026-12-24` made in the real data
+  folder on his word (11 photos, one per chapter plus Camel, Blue and the portrait, chosen by how
+  much the versions differ; boards 4, 10, 11, 12). 3 tests, failing on a broken copy (0.01).
+  Dev server on :4432 against the real archive (inbox and Photos library off) to show it.
+- 2026-12-24 · recolour-231 · #231 begun on Luca's answers (commit and PR `recolour-video` →
+  #232; relight 0.8; skin kept by default; Apple's masks first). Skin keeper: skin drift per
+  grade p90 68° → 8.1°, grades pushing skin off 12 → 0 of 84. Separation: merged pairs on
+  boards of several hues 9.6% → 5.1% (one-hue boards merge hues by design; all boards 20%), a
+  sepia board 15° → 6° from its hue. Huedini's pairs 5.83 → 5.75; random steps worst 2.49, the
+  yellow cusp's 2.81 as before; table vs grade 2.32; Preset "Same grade" 71 → 74 of 84. The
+  reviewer caught separation over-keeping hues on one-hue boards, cancelling relight, and a
+  3.65 step at the yellow cusp: all fixed and tested.
+  Compare grades by the builder (`/compare`, `npm run compare`). The workflow edits from #231's
+  session applied (CLAUDE.md e2e row and file names, builder's broken-copy rule). One `npm test`
+  run lost `motion/smooth.test.ts`'s temp folder (known-issues).
+
+- 2026-12-24 · Recolour audit and plan, filed as #231 (`replica/huedini/audit.md`). Luca: "do an
+  internal audit … be thorough and harsh … colour theory and rotorscope … a detailed plan … so
+  that it surpasses huedini and other competitors", then "create an issue on github". Measured:
+  skin through every grade (median 18° hue drift; teal boards turn 81–93% of skin teal), 18% of
+  distinct colour pairs merge, skies inside real sky masks drained to C 0.01–0.04, preset fit
+  71/84 "Same grade" (worst 1.70), Resolve's default trilinear reading off by p99 0.81 at 65³.
+  Three research passes (Explore): competitors, local masks and rotoscoping, export formats and
+  colour science. Found: Match's `regions.ts` already makes sky/skin/subject masks and `xmp.ts`
+  writes Lightroom AI masks; Recolour uses neither. Reviewer on the halo work: the relight hue
+  limit swapped sides at half a turn (3.5 ΔE step), fixed; 6 untested details now pinned
+  (`steps.mts` added). Checks: 2957/2957, check clean, lint 0 errors, build passes.
+- 2026-12-24 · recolour-video · Light and shade, continued. Halo round a sun fixed (tone keeps a
+  colourful highlight's lightness; relight fades above L 0.65, hue only, at most 25°). Relight
+  judged on the three most colourful photos: a yellow train lit by a sunset, skies toward the
+  board's blue, no artefacts; costs nothing measured (Huedini 5.83 either way). Still off,
+  Luca's call. Engine: Huedini 5.83, split 2.97 vs 2.27, smooth worst 1.74.
+- 2026-12-23 · recolour-video · Recolour's light and shade. Luca: "fails to adjust for lighting
+  and shade… a step back from huedini"; of two prototypes (A clean shade, B the palette's
+  colour by light) he picked B, "fix the banding and the brown sea", plus research, audits and
+  comparison with proper gradings. B's banding was a histogram-match cliff (slope 22): clip-
+  limited at 2.5; the brown sea, light chosen without colour: weighted by the share-out. In
+  `grade.ts` as a light layer, its map sent with `bias` as `light` (`source.ts`, `preset.ts`).
+  Builder wrote five baselines (Reinhard, MKL, IDT, Chang, split tone); research (Explore)
+  backed the approach and suggested relighting colourful objects (built, off). Reviewer: 8
+  findings, all fixed (whole-chroma fade near white, mirrored bells, tests that couldn't
+  fail, 0-to-1 request check). Engine vs today: light/shade 3.08 vs 2.27, smooth 1.74 (limit
+  2.5), Huedini 5.86 vs 5.47 and closer than every baseline. Open: Luca's eye in the app.
+- 2026-12-23 · recolour-video · #228, Recolour for video. Luca's two clips (`VID examples/`, A7C II)
+  say S-Log3 / S-Gamut3.Cine in Sony's XML at the file's end, and are flagged full range (Y′
+  black 93 for S-Log3's 95), so the LUT reads Sony's code/1023 (data levels, Resolve's Auto).
+  Engine `footage.ts` (mine): S-Log3 to Sony's codes (95/420/598), the Cine matrix to Sony's to
+  8 decimals, a shoulder from 0.8, gamma 2.4 out; on his clips 33 points stray 1.2 ΔE p95, 65
+  points 0.3, so 65 is the default. Builders: clip import (keyframes from packet flags, 5.4 s
+  for the snow clip), `npm run lut:check` (chart with camera colours, ffmpeg/compare/cst both levels),
+  the LUT sheet and scrubber. The snow clip through the sheet's own LUT in ffmpeg against the preview:
+  p50 0.38, p95 1.0 ΔE. Reviewer: the LUT's name carried the content hash (now `fileStem`, as
+  Save), closing mid-upload didn't stop it (now aborted; the Mac drops frames for a gone sheet),
+  `VID examples/` wasn't ignored (now in .gitignore), and four small ones fixed. Unit 2945,
+  check, lint 0 errors, build, video e2e 6/6 three runs, recolour e2e 10/10, a11y 0 broken.
+  Not tried: Resolve (not on this Mac), Safari, the phone.
 - 2026-12-22 · recolour-raw-import · Luca: an import in Recolour is "extremely blurry". His file
   was a GR IV DNG named `….jpeg`: the import refused RAWs by name only, and sharp read the DNG's
   first page, its 160×120 thumbnail (the black bars were the thumbnail's). `isRawBytes`
