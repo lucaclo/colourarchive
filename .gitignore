@@ -72,6 +72,8 @@ desktop/.public/
 
 # Design-audit screenshots (contain archive photos; the repo is public)
 /design-shots/
+# The design-review skill's screenshots and notes land here (archive photos too)
+/.design/
 
 # Replica screenshots and exports (contain archive photos; the repo is public)
 /replica/**/*.png
