@@ -435,9 +435,11 @@ from this session; if you do, say which line and why. Add new ones with the date
 ## Design
 - 2026-12-28 · The viewer's Background goes Colour, Black, Grey, White; every viewing starts on
   Colour: a dark ground in the photo's own most colourful hue (`lib/ui/photo-tint.ts`,
-  `VIEWER_TINT`, L 0.17-0.23), darker at the edges. A photo with no colour to give stands on
+  `VIEWER_TINT`, L 0.17-0.22, C at most 0.05), darker at the edges. A photo with no colour to give stands on
   the dark. Inspiration's viewer stands on its picture's colour too. Tools take `TOOL_TINT`
-  (L 0.20-0.27) from their working colours. White text is at least 12:1 on either.
+  (L 0.19-0.24, C at most 0.055) from their working colours: low chroma, so a sheet reads as
+  leather or slate, not a wash. White text is at least 12:1 on either. Insights takes its
+  largest chapter's colour.
 - 2026-12-28 · Continuous controls are instruments: `input.range[data-instrument]` is a ruler
   with a needle, lit up to the value; with `data-readout` its value stands large over the
   photo while it moves and goes 650 ms after release (`lib/ui/instrument.ts`).

@@ -19,9 +19,12 @@ export interface TintRange {
 }
 
 /** Behind a photo being looked at: darker and quieter, so the photo stays the brightest thing. */
-export const VIEWER_TINT: TintRange = { lMin: 0.17, lMax: 0.23, cMin: 0.025, cMax: 0.075 };
-/** A tool's working ground (Recolour, Match, Compare): a little more of the colour. */
-export const TOOL_TINT: TintRange = { lMin: 0.2, lMax: 0.27, cMin: 0.035, cMax: 0.11 };
+export const VIEWER_TINT: TintRange = { lMin: 0.17, lMax: 0.22, cMin: 0.02, cMax: 0.05 };
+/** A tool's working ground (Recolour, Match, Insights): a little more of the colour.
+ *  Chroma stays low: at L 0.2 a C of 0.08 is near the edge of sRGB for reds and
+ *  greens, and a whole sheet of it read as a wash (oxblood, bottle green), not a
+ *  ground. At about 0.05 it reads as leather, olive, slate, plum. */
+export const TOOL_TINT: TintRange = { lMin: 0.19, lMax: 0.24, cMin: 0.025, cMax: 0.055 };
 
 export interface Tint {
   /** The ground. */
