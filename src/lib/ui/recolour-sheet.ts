@@ -21,7 +21,10 @@
 // the LUT wait for the grade of the colours as they stand. Light (on: the
 // board's light; off: the photo's own) goes into every grade and request.
 // Your last archive photo, Strength and Light are kept in this browser
-// (lib/recolour/session.ts) and the sheet opens on them.
+// (lib/recolour/session.ts) and the sheet opens on them; with no photo kept,
+// on the archive's first, so it opens on a recolour. Change shows the archive
+// as a contact sheet on the stage. The ground takes the working colours
+// (photo-tint.ts), and so do Lightroom's and the LUT's.
 //
 // "From Inspiration" (W7) is your photo under each Inspiration picture's
 // colours, graded in the worker as the tiles come into view; a tap uses that
@@ -54,9 +57,10 @@ import type { RecolourBoard } from '../recolour/boards';
 import { RecolourPreview } from '../recolour/preview-gl';
 import { recolourTitle } from '../match/names';
 import { isIOS } from '../install';
-import { closePicker, openPicker, type PickerItem } from './album-picker';
+import { closePicker, fromFrame, openPicker, type PickerItem } from './album-picker';
 import { showSaveNote } from './album-api';
 import { isBusy, setBusy } from './busy';
+import { applyTint, contrast, TOOL_TINT } from './photo-tint';
 
 /** An imported clip: its frames' times (s), what it was shot in, and its colours pooled over every frame. */
 interface Clip { times: number[]; footage: Footage; gamut: Gamut; sample: Float32Array; duration: number }
@@ -274,6 +278,7 @@ export function startRecolour() {
   const mineFig = $('rc-mine');
   const print = $('rc-print');
   const empty = $('rc-empty');
+  const contact = $('rc-contact');
   const archiveBtn = $<HTMLButtonElement>('rc-archive');
   const importBtn = $<HTMLButtonElement>('rc-import');
   const file = $<HTMLInputElement>('rc-file');
@@ -639,7 +644,8 @@ export function startRecolour() {
     for (const el of [strength, lightBox, wipeBox, imageBtn, lrBtn]) el.disabled = !on;
   }
   function showEmpty() {
-    sheet.classList.remove('has-photo', 'is-holding');
+    makeContact();
+    sheet.classList.remove('has-photo', 'is-holding', 'is-developing');
     holding = false;
     dragging = false;
     empty.classList.remove('over');
@@ -691,7 +697,14 @@ export function startRecolour() {
   }
 
   // ── Choosing the photo ──────────────────────────────────────────────────
-  async function choose(next: Photo, name: string) {
+  /** A photo lands in the frame: it develops, as the Archive's do (Reduce Motion: a plain fade). */
+  function develop() {
+    sheet.classList.remove('is-developing');
+    void sheet.offsetWidth;
+    sheet.classList.add('is-developing');
+  }
+  /** `from`: the button that waits for a photo from the archive (the contact sheet's print), else From your archive. */
+  async function choose(next: Photo, name: string, from: HTMLElement | null = null) {
     const mine = ++seq;
     chosen++;
     if (photo && 'token' in photo && !('token' in next && next.token === photo.token)) forget();
@@ -708,7 +721,7 @@ export function startRecolour() {
     const clip = 'token' in next && next.clip ? { token: next.token, clip: next.clip } : null;
     const q = 'id' in next ? `id=${encodeURIComponent(next.id)}` : `token=${encodeURIComponent(next.token)}${clip ? '&frame=0' : ''}`;
     // An import is already busy in Import; a photo from the archive waits in its button.
-    const waiting = 'id' in next ? archiveBtn : null;
+    const waiting = 'id' in next ? from ?? archiveBtn : null;
     setBusy(waiting, true);
     let url = '';
     try {
@@ -741,6 +754,7 @@ export function startRecolour() {
       mineName = name;
       mineAr = img.naturalWidth / img.naturalHeight || 1.5;
       showPhoto(mineAr, clip);
+      develop();
       if (clip) {
         keepFrame(0, img);
         frameShown = 0;
@@ -752,8 +766,9 @@ export function startRecolour() {
       paint();
       requestAnimationFrame(() => {
         const at = document.activeElement;
-        // From the picker or the empty frame, focus would be nowhere: Change is next to the photo.
-        if (current(mine) && shown() && (!sheet.contains(at) || empty.contains(at))) changeBtn.focus({ preventScroll: true });
+        // From the picker or the contact sheet, focus would be nowhere: Change is next to the photo.
+        // Not from Lightroom or LUT, open over the sheet.
+        if (current(mine) && shown() && lr.hidden && lut.hidden && (!sheet.contains(at) || empty.contains(at))) changeBtn.focus({ preventScroll: true });
       });
     } catch (err) {
       if (mine !== seq || isAbort(err)) return;
@@ -792,6 +807,50 @@ export function startRecolour() {
     } });
   });
   document.addEventListener('picker-closed', () => { picking = false; });
+
+  // ── With no photo: your archive as a contact sheet ─────────────────────
+  /** The picker's photos, in its order, with its thumbnails. */
+  function archiveItems(): PickerItem[] {
+    const { from, items } = archivePhotos();
+    if (items) return items;
+    const byId = new Map([...document.querySelectorAll<HTMLElement>('.archive .frame')].map((f) => [f.dataset.id ?? '', f]));
+    return from.flatMap((id) => {
+      const f = byId.get(id);
+      return f ? [fromFrame(f)] : [];
+    });
+  }
+  /** Made at each opening, the archive as it stands; crop marks round the two ways in with none to show. */
+  let contactMade = false;
+  function makeContact() {
+    if (contactMade) return;
+    contactMade = true;
+    contact.replaceChildren(...archiveItems().map((f) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'rc-contact-item';
+      b.dataset.id = f.id;
+      b.setAttribute('aria-label', f.label);
+      b.style.setProperty('--frame-bg', f.bg);
+      if (f.ar && Number.isFinite(f.ar)) b.style.setProperty('--ar', String(f.ar));
+      const img = document.createElement('img');
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.draggable = false;
+      img.alt = '';
+      img.src = f.thumb;
+      b.append(img);
+      return b;
+    }));
+    empty.classList.toggle('is-contact', contact.childElementCount > 0);
+  }
+  // A tap, or Enter, chooses one, as the picker does.
+  contact.addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('.rc-contact-item');
+    const id = b?.dataset.id;
+    if (!b || !id || isBusy(b)) return;
+    stopImport();
+    void choose({ id }, nameOf(id), b);
+  });
 
   async function importFile(f: File) {
     if (isBusy(importBtn)) return;
@@ -873,6 +932,7 @@ export function startRecolour() {
 
   // Change: back to the empty frame. The preview's canvas stays for the next photo.
   changeBtn.addEventListener('click', () => {
+    sheet.classList.remove('is-loading');
     seq++;
     forget();
     photo = null;
@@ -1227,6 +1287,10 @@ export function startRecolour() {
         b.type = 'button';
         b.className = 'rc-sw';
         b.setAttribute('role', 'radio');
+        const hex = document.createElement('span');
+        hex.className = 'rc-sw-hex';
+        hex.setAttribute('aria-hidden', 'true');
+        b.append(hex);
         return b;
       }));
     }
@@ -1237,7 +1301,13 @@ export function startRecolour() {
       b.tabIndex = i === picked ? 0 : -1;
       b.style.setProperty('--sw', c.hex);
       b.style.setProperty('--share', String(c.share));
+      // Its hex in black or white, whichever reads on it (one of them is always 4.5:1 or more).
+      b.style.setProperty('--on', contrast(c.hex, '#ffffff') >= contrast(c.hex, '#000000') ? '#fff' : '#000');
+      const say = b.querySelector('.rc-sw-hex');
+      if (say) say.textContent = c.hex;
     });
+    // The ground, and Lightroom's and the LUT's, in the working colours.
+    for (const el of [sheet, lr, lut]) applyTint(el, swatches, TOOL_TINT);
     chips.replaceChildren(...colours.map((c, i) => {
       const d = document.createElement('span');
       d.className = `rc-chip${i === picked ? ' is-on' : ''}`;
@@ -1696,6 +1766,8 @@ export function startRecolour() {
   sourceImg.addEventListener('load', () => {
     if (sourceImg.naturalWidth && !sheet.classList.contains('is-own')) setSourceAr(sourceImg.naturalWidth / sourceImg.naturalHeight);
   });
+  /** Bumped by every opening and close: the photo it opened on has landed, or not, for this one. */
+  let opening = 0;
   async function open(btn: HTMLElement) {
     // Your own colours, or the picture's bar.
     const yours = btn.hasAttribute('data-rc-own');
@@ -1730,6 +1802,7 @@ export function startRecolour() {
     mineName = '';
     lutChoice = loadLut(store());
     clearAnswers();
+    contactMade = false;
     showEmpty();
     drawUndo();
     watch?.disconnect();
@@ -1741,11 +1814,19 @@ export function startRecolour() {
     sheet.hidden = false;
     // After modal.ts has taken note of the button to come back to.
     requestAnimationFrame(() => { if (!sheet.hidden && viewer) viewer.inert = true; });
-    // Your last photo from the archive, if it is still there: as "From your archive" would.
-    if (kept.photo && archivePhotos().from.includes(kept.photo)) void choose({ id: kept.photo }, nameOf(kept.photo));
+    // Your last photo from the archive, if it is still there, else the archive's
+    // first: as "From your archive" would. The contact sheet waits till it lands.
+    const { from } = archivePhotos();
+    const start = kept.photo && from.includes(kept.photo) ? kept.photo : from[0];
+    if (!start) return;
+    const n = ++opening;
+    sheet.classList.add('is-loading');
+    void choose({ id: start }, nameOf(start)).finally(() => { if (n === opening) sheet.classList.remove('is-loading'); });
   }
   function close() {
     if (sheet.hidden) return;
+    opening++;
+    sheet.classList.remove('is-loading');
     // The small sheets over it go first.
     closeLut();
     closeLr();

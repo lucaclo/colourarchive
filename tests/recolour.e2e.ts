@@ -1,7 +1,8 @@
 /**
  * Recolour (#227): a viewer's colour bar on another photo. The Archive's ⓘ →
- * Recolour → the empty frame → From your archive → preview → hold → Before /
- * after → Strength → Save and Lightroom → Change; the picture whose colours
+ * Recolour → already a recolour, on the archive's first photo → Change → the
+ * contact sheet → From your archive → preview → hold → Before / after →
+ * Strength → Save and Lightroom → Change; the picture whose colours
  * they are, beside it; the picker's keys kept from the viewer; a Save closed
  * before its answer; the Inspiration viewer's ⓘ and bar; an import that leaves
  * nothing behind; a RAW named .jpeg previewed at full size, not its thumbnail;
@@ -27,6 +28,7 @@ import { DATA, launch, ORIGIN, SIZES } from './r13';
 import { recolourTitle } from '../src/lib/match/names';
 import { makeGrade, parseSwatches } from '../src/lib/recolour/grade';
 import { readSwatches } from '../src/lib/recolour/own';
+import { contrast } from '../src/lib/ui/photo-tint';
 import { THUMB, fixtureDng } from '../src/lib/raw-fixture';
 
 /** Where the Mac keeps an import until the sheet closes (lib/recolour/imports.ts). */
@@ -108,7 +110,25 @@ const stacked = (p: Page, viewer: string) => p.evaluate(`(() => {
   return z(${JSON.stringify(viewer)}) < z('rc-sheet') && z('rc-sheet') < z('album-picker');
 })()`) as Promise<boolean>;
 
-/** The Archive's most colourful photo in its viewer, and Recolour opened from its bar. */
+/** The archive's first photo, as the sheet opens on it with nothing kept: the page's list, or its frames by rank. */
+const firstPhoto = (p: Page) => p.evaluate(`(() => {
+  const given = document.getElementById('rc-photos');
+  if (given) { const f = JSON.parse(given.textContent)[0]; return { id: f.id, file: f.file ?? '' }; }
+  const f = [...document.querySelectorAll('.archive .frame')].sort((a, b) => Number(a.dataset.rank) - Number(b.dataset.rank))[0];
+  return { id: f.dataset.id, file: f.dataset.file ?? '' };
+})()`) as Promise<{ id: string; file: string }>;
+/** The sheet open, its photo landed (the first open is already a recolour) and drawn. */
+async function landed(p: Page) {
+  await p.waitForSelector('#rc-sheet.has-photo:not(.is-loading)', { timeout: 60_000 });
+  await p.waitForFunction('document.querySelector(".rc-canvas")?.width > 0');
+  await frames();
+}
+/** Change: back to no photo, your archive as a contact sheet. */
+async function toChange(p: Page) {
+  await p.click('#rc-change');
+  await p.locator('#rc-empty').waitFor({ state: 'visible' });
+}
+/** The Archive's most colourful photo in its viewer, and Recolour opened from its bar, its first photo landed. */
 async function archiveSheet(p: Page): Promise<string> {
   const sourceId = await p.evaluate(`(() => {
     const chroma = (f) => Number((f.dataset.oklch || '').split('C ')[1]?.split(' ')[0] || 0);
@@ -121,10 +141,13 @@ async function archiveSheet(p: Page): Promise<string> {
   await p.click('#lb-info');
   await p.locator('#lb-caption .lb-recolour').click();
   await p.waitForSelector('#rc-sheet:not([hidden])');
+  await landed(p);
   return sourceId;
 }
-/** Another colourful photo, picked in "From your archive", and drawn. Its id. */
+/** Another colourful photo, picked in "From your archive" (after Change, if a photo is there), and drawn. Its id. */
 async function pickTarget(p: Page, sourceId: string): Promise<string> {
+  await p.waitForSelector('#rc-sheet:not(.is-loading)', { timeout: 60_000 });
+  if (await p.locator('#rc-sheet.has-photo').count()) await toChange(p);
   await p.click('#rc-archive');
   await p.waitForSelector('#album-picker:not([hidden])');
   const targetId = await p.evaluate(`(() => {
@@ -179,9 +202,16 @@ after(async () => {
   sameFiles();
 });
 
-test('Archive: ⓘ, Recolour, the empty frame, From your archive, the preview, hold, Before / after, Strength, Save, Lightroom, Change', async () => {
+test('Archive: ⓘ, Recolour, already a recolour, Change, the contact sheet, From your archive, the preview, hold, Before / after, Strength, Save, Lightroom, Change', async () => {
   const p = await page('/');
+  const first = await firstPhoto(p);
+  const opened = p.waitForResponse((r) => r.url().includes('/api/recolour/source?'));
   const sourceId = await archiveSheet(p);
+  // Nothing kept: the first open is already a recolour, of the archive's first photo, as From your archive would.
+  assert.equal(new URL((await opened).url()).searchParams.get('id'), first.id, 'the archive’s first photo');
+  const drawn = await read(p, [0, 1]);
+  assert.ok(drawn && drawn.lit > 0.5, `drawn (${drawn?.lit})`);
+  for (const id of CONTROLS) assert.equal(await p.locator(`#${id}`).isEnabled(), true, `${id} on for it`);
   const button = p.locator('#lb-caption .lb-recolour');
   assert.match(await button.getAttribute('data-swatches') ?? '', /^#[0-9a-f]{6}:[\d.]+(,#[0-9a-f]{6}:[\d.]+)*$/i);
   // Right after Copy.
@@ -204,11 +234,13 @@ test('Archive: ⓘ, Recolour, the empty frame, From your archive, the preview, h
   assert.ok(frameBox.width > sourceBox.width * 1.5, 'yours the larger');
   assert.ok(barBox.y >= sourceBox.y + sourceBox.height - 1, 'its bar under it, not over it');
 
-  // The empty frame: crop marks and the two ways, the rest there but off.
-  await p.locator('#rc-empty').waitFor({ state: 'visible' });
+  // Change: your archive as a contact sheet on the stage, Import at its head, the rest there but off.
+  await toChange(p);
   await still(p);
-  assert.equal(await p.locator('#rc-empty.cropmarks #rc-archive').textContent(), 'From your archive');
-  assert.equal(await p.locator('#rc-empty.cropmarks #rc-import').textContent(), 'Import');
+  assert.equal(await p.locator('#rc-empty.is-contact .rc-empty-head #rc-import').textContent(), 'Import');
+  assert.equal(await p.locator('#rc-empty.is-contact .rc-empty-head #rc-archive').textContent(), 'From your archive');
+  assert.equal(await p.locator('#rc-contact > .rc-contact-item').count(), await p.locator('.archive .frame').count(), 'every archive photo');
+  assert.equal(await p.locator('#rc-mine').isHidden(), true, 'no empty frame');
   for (const id of CONTROLS) assert.equal(await p.locator(`#${id}`).isDisabled(), true, `${id} waits for a photo`);
   assert.equal(await p.locator('#rc-image').textContent(), 'Save');
   assert.equal(await p.locator('#rc-lr-open').textContent(), 'Lightroom');
@@ -316,9 +348,8 @@ test('Archive: ⓘ, Recolour, the empty frame, From your archive, the preview, h
   await p.keyboard.press('Escape');
   await p.waitForSelector('#rc-lr', { state: 'hidden' });
 
-  // Change: back to the empty frame.
-  await p.click('#rc-change');
-  await p.locator('#rc-empty').waitFor({ state: 'visible' });
+  // Change: back to the contact sheet.
+  await toChange(p);
   assert.equal(await p.locator('#rc-image').isDisabled(), true);
   await p.waitForFunction('document.activeElement?.id === "rc-archive"');
 
@@ -339,6 +370,7 @@ test('Archive: keys in the picker stay out of the viewer under it (#2)', async (
   const was = await photo();
   const details = () => p.locator('#lightbox').evaluate((lb) => lb.classList.contains('details'));
   const detailsWas = await details();
+  await toChange(p);
   await p.click('#rc-archive');
   await p.waitForSelector('#album-picker:not([hidden])');
   await p.locator('#pk-body .pk-item').nth(3).focus();
@@ -410,22 +442,27 @@ test('Inspiration: ⓘ shows the bar with its colours, Copy and Recolour; Recolo
   const [bar, pic] = await Promise.all([p.locator('#lb-bar').boundingBox(), p.locator('#lb-img').boundingBox()]);
   assert.ok(bar && pic && bar.y >= pic.y + pic.height - 1, `under the picture (${bar?.y} vs ${pic && pic.y + pic.height})`);
 
+  const first = await firstPhoto(p);
   await recolour.click();
   await p.waitForSelector('#rc-sheet:not([hidden])');
   assert.ok(await stacked(p, 'lb'), 'over the viewer, under the picker');
-  assert.equal(await p.locator('#rc-archive').textContent(), 'From your archive');
-  assert.equal(await p.locator('#rc-import').textContent(), 'Import');
+  await landed(p);
   // The board picture itself, beside your frame, its bar under it.
   const viewerSrc = await p.locator('#lb-img').evaluate((i) => (i as HTMLImageElement).currentSrc);
   assert.equal(await p.locator('#rc-source').getAttribute('src'), viewerSrc);
   await p.waitForFunction('document.getElementById("rc-source").naturalWidth > 0');
   assert.equal(await p.locator('#rc-bar > .rc-sw').count(), swatches.split(',').length);
-  // Its title, from the picture's file name, or none at all.
+  // Its title, from the picture's file name and the first photo's.
   const name = (await recolour.getAttribute('data-name')) ?? '';
-  const sub = recolourTitle(null, name);
+  const sub = recolourTitle(first.file, name);
   assert.equal(await p.locator('#rc-sub').isVisible(), Boolean(sub));
   if (sub) assert.equal(await p.locator('#rc-sub').textContent(), sub);
-  // The picker works here too, built from the archive's photos.
+  // Change: the contact sheet, built from the archive's photos, and the picker too.
+  await toChange(p);
+  assert.equal(await p.locator('#rc-archive').textContent(), 'From your archive');
+  assert.equal(await p.locator('#rc-import').textContent(), 'Import');
+  const given = JSON.parse(await p.locator('#rc-photos').textContent() ?? '[]') as { id: string }[];
+  assert.deepEqual(await p.locator('#rc-contact > .rc-contact-item').evaluateAll((b) => b.map((x) => (x as HTMLElement).dataset.id)), given.map((g) => g.id), 'every archive photo, in order');
   await p.click('#rc-archive');
   await p.waitForSelector('#album-picker:not([hidden])');
   assert.ok(await p.locator('#pk-body .pk-chapter').count() > 1, 'by chapter');
@@ -454,6 +491,8 @@ test('Import: a JPEG previews, and closing leaves nothing behind', async () => {
   await p.click('#lb-info');
   await p.click('#lb-bar .lb-recolour');
   await p.waitForSelector('#rc-sheet:not([hidden])');
+  await landed(p);
+  await toChange(p);
   // Import opens the file chooser at once: no step between.
   const imported = p.waitForResponse((r) => r.url().endsWith('/api/recolour/import'));
   const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('#rc-import')]);
@@ -487,6 +526,8 @@ test('Import: a RAW named .jpeg previews at full size, not its 160 px thumbnail'
   await p.click('#lb-info');
   await p.click('#lb-bar .lb-recolour');
   await p.waitForSelector('#rc-sheet:not([hidden])');
+  await landed(p);
+  await toChange(p);
   const imported = p.waitForResponse((r) => r.url().endsWith('/api/recolour/import'));
   const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('#rc-import')]);
   // The GR IV's DNG came named "….jpeg"; the chooser offers RAWs by their own names too.
@@ -518,9 +559,11 @@ test('Your own colours: from the header with no picture, changed, added, removed
   const p = await page('/inspiration');
   await p.evaluate(() => localStorage.removeItem('recolour.own'));
   // The header's Recolour: no picture, your colours as paint chips, the first picked.
+  const first = await firstPhoto(p);
   await p.click('.ph-actions [data-rc-own]');
   await p.waitForSelector('#rc-sheet.is-own:not([hidden])');
-  assert.equal(await p.locator('#rc-sub').textContent(), recolourTitle(null, '', true));
+  await landed(p);
+  assert.equal(await p.locator('#rc-sub').textContent(), recolourTitle(first.file, '', true));
   assert.equal(await p.locator('#rc-source').isVisible(), false, 'no picture');
   const count = () => p.locator('#rc-bar > .rc-sw').count();
   const start = await count();
@@ -608,6 +651,7 @@ test('Eight colours on a 375 px phone: every colour, field and action on screen,
 
 test('A picture’s colours changed: your colours; Reset gives the picture’s back', async () => {
   const p = await page('/');
+  const first = await firstPhoto(p);
   await archiveSheet(p);
   const name = (await p.locator('#lb-caption .lb-recolour').getAttribute('data-name')) ?? '';
   const swatches = (await p.locator('#lb-caption .lb-recolour').getAttribute('data-swatches')) ?? '';
@@ -618,13 +662,13 @@ test('A picture’s colours changed: your colours; Reset gives the picture’s b
   assert.equal(await p.locator('#rc-reset').isHidden(), true);
   await p.locator('#rc-bar > .rc-sw').nth(0).click();
   await p.fill('#rc-hex', '#3355aa');
-  assert.equal(await p.locator('#rc-sub').textContent(), recolourTitle(null, name, true));
+  assert.equal(await p.locator('#rc-sub').textContent(), recolourTitle(first.file, name, true));
   assert.equal(await p.locator('#rc-reset').isVisible(), true);
   assert.equal(await p.locator('#rc-source').isVisible(), true, 'the picture stays');
   await p.click('#rc-reset');
   assert.deepEqual(await labels(), then, 'the picture’s colours back');
   assert.equal(await p.locator('#rc-reset').isHidden(), true);
-  const sub = recolourTitle(null, name);
+  const sub = recolourTitle(first.file, name);
   assert.equal(await p.locator('#rc-sub').textContent(), sub);
   assert.deepEqual(problems, []);
 });
@@ -821,7 +865,7 @@ test('On the phone a finger shows the colour in the ring and sets it on release;
   assert.deepEqual(problems, []);
 });
 
-test('The session: reopened on the same photo, Strength and Light; after Change the empty frame; never an import', async () => {
+test('The session: reopened on the same photo, Strength and Light; after Change the archive’s first; never an import', async () => {
   const p = await page('/');
   const sourceId = await archiveSheet(p);
   const targetId = await pickTarget(p, sourceId);
@@ -850,16 +894,20 @@ test('The session: reopened on the same photo, Strength and Light; after Change 
   await p.waitForSelector('#rc-sheet.has-photo');
   assert.equal(await p.locator('#rc-strength').inputValue(), '40');
   // Change forgets the photo, not Strength.
-  await p.click('#rc-change');
+  await toChange(p);
   assert.deepEqual(await session(), { strength: 40, light: false });
   await p.keyboard.press('Escape');
   await p.waitForSelector('#rc-sheet', { state: 'hidden' });
+  // Opened again with nothing kept: the archive's first photo, as the first time.
+  const first = await firstPhoto(p);
+  const fresh = p.waitForResponse((r) => r.url().includes('/api/recolour/source?'));
   await p.locator('#lb-caption .lb-recolour').click();
   await p.waitForSelector('#rc-sheet:not([hidden])');
-  await p.waitForTimeout(800);
-  assert.equal(await p.locator('#rc-sheet.has-photo').count(), 0, 'the empty frame');
+  assert.equal(new URL((await fresh).url()).searchParams.get('id'), first.id, 'the photo forgotten not brought back: the first');
+  await landed(p);
   assert.equal(await p.locator('#rc-strength').inputValue(), '40');
   // An import is never kept.
+  await toChange(p);
   const jpg = fs.readdirSync(path.join(DATA, 'Inspiration')).find((n) => /\.jpe?g$/i.test(n));
   assert.ok(jpg);
   const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('#rc-import')]);
@@ -869,12 +917,176 @@ test('The session: reopened on the same photo, Strength and Light; after Change 
   const forgot = p.waitForResponse((r) => r.url().endsWith('/api/recolour/forget'));
   await p.keyboard.press('Escape');
   await forgot;
+  const back = p.waitForResponse((r) => r.url().includes('/api/recolour/source?'));
   await p.locator('#lb-caption .lb-recolour').click();
   await p.waitForSelector('#rc-sheet:not([hidden])');
-  await p.waitForTimeout(800);
-  assert.equal(await p.locator('#rc-sheet.has-photo').count(), 0, 'the import not brought back');
+  assert.equal(new URL((await back).url()).searchParams.get('id'), first.id, 'the import not brought back');
+  await landed(p);
   assert.deepEqual(problems, []);
   sameFiles();
+});
+
+/** The animations on the preview canvas as a photo lands (the sheet's is-developing), recorded from now. */
+const recordArrival = (p: Page) => p.evaluate(`(() => {
+  window.__arrival = [];
+  new MutationObserver(() => {
+    const c = document.querySelector('.rc-canvas');
+    if (!c || !document.getElementById('rc-sheet').classList.contains('is-developing')) return;
+    for (const a of c.getAnimations()) window.__arrival.push(a.animationName + ' ' + a.effect.getTiming().duration);
+  }).observe(document.getElementById('rc-sheet'), { attributes: true, attributeFilter: ['class'] });
+})()`);
+const arrival = (p: Page) => p.evaluate('[...new Set(window.__arrival)].sort()') as Promise<string[]>;
+
+test('Change: your archive as a contact sheet, prints at their own shapes; a tap or Enter chooses one as the picker does, and it develops', async () => {
+  const p = await page('/');
+  await archiveSheet(p);
+  await toChange(p);
+  const items = p.locator('#rc-contact > .rc-contact-item');
+  // The picker's list and thumbnails: every archive photo in the Archive's order, its smallest thumbnail, at its own shape.
+  const want = await p.evaluate(`[...document.querySelectorAll('.archive .frame')].sort((a, b) => Number(a.dataset.rank) - Number(b.dataset.rank))
+    .map((f) => ({ id: f.dataset.id, thumb: (f.dataset.set || '').split(' ')[0], ar: (1 / Number(f.dataset.ratio)).toFixed(3) }))`);
+  const got = await items.evaluateAll((b) => b.map((x) => ({
+    id: (x as HTMLElement).dataset.id, thumb: x.querySelector('img')?.getAttribute('src'), ar: Number((x as HTMLElement).style.getPropertyValue('--ar')).toFixed(3),
+  })));
+  assert.deepEqual(got, want);
+  assert.equal(await items.first().getAttribute('aria-label'), await p.locator(`.archive .frame[data-id="${got[0].id}"]`).getAttribute('aria-label'));
+  // Rows about 150 px tall, each row's prints filling it; inside the stage, scrolling there.
+  const rows = await items.evaluateAll((b) => b.map((x) => { const r = x.getBoundingClientRect(); return [r.y, r.height, r.x + r.width]; }));
+  assert.ok(rows.every(([, h]) => Math.abs(h - 150) < 1), 'rows 150 px tall');
+  const [list, stage] = await Promise.all([box(p, '#rc-contact'), box(p, '.rc-stage')]);
+  const inner = await p.evaluate('(() => { const c = document.getElementById("rc-contact"); return c.getBoundingClientRect().x + c.clientWidth; })()') as number;
+  const firstRow = rows.filter(([y]) => Math.abs(y - rows[0][0]) < 1);
+  assert.ok(firstRow.length > 1 && Math.abs(firstRow[firstRow.length - 1][2] - inner) < 1.5, 'a row fills the width');
+  assert.ok(list.y + list.height <= stage.y + stage.height + 0.5, 'inside the stage');
+  assert.equal(await p.evaluate('(() => { const c = document.getElementById("rc-contact"); return c.scrollHeight > c.clientHeight && getComputedStyle(c).overflowY === "auto"; })()'), true, 'scrolling there');
+
+  // A tap chooses it, kept as the picker's pick is; the focus on Change; it develops as it lands.
+  await recordArrival(p);
+  const pick = got[3].id!;
+  const source = p.waitForResponse((r) => r.url().includes(`/api/recolour/source?id=${encodeURIComponent(pick)}`));
+  await items.nth(3).click();
+  assert.equal((await source).status(), 200);
+  await landed(p);
+  assert.equal(await p.evaluate('JSON.parse(localStorage.getItem("recolour.session") || "{}").photo'), pick);
+  await p.waitForFunction('document.activeElement?.id === "rc-change"');
+  assert.deepEqual(await arrival(p), ['rcDevelop 320', 'rcFade 280'], 'the Archive’s develop, its timing');
+  // Enter on another chooses that one; with Reduce Motion it fades in, no more.
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  await toChange(p);
+  await recordArrival(p);
+  const next = got[5].id!;
+  const again = p.waitForResponse((r) => r.url().includes(`/api/recolour/source?id=${encodeURIComponent(next)}`));
+  await items.nth(5).focus();
+  await p.keyboard.press('Enter');
+  assert.equal((await again).status(), 200);
+  await landed(p);
+  assert.deepEqual(await arrival(p), ['rcFade 120'], 'a plain fade');
+  assert.deepEqual(problems, []);
+  sameFiles();
+});
+
+test('On the phone the contact sheet’s rows are 96 px, scrolling inside the stage', async () => {
+  const p = await page('/', 'phone');
+  await archiveSheet(p);
+  await p.locator('#rc-change').scrollIntoViewIfNeeded();
+  await toChange(p);
+  const one = await box(p, '#rc-contact > .rc-contact-item:first-child');
+  assert.ok(Math.abs(one.height - 96) < 1, `96 px rows (${one.height})`);
+  assert.equal(await p.evaluate('(() => { const c = document.getElementById("rc-contact"); return c.scrollHeight > c.clientHeight && getComputedStyle(c).overflowY === "auto"; })()'), true, 'scrolling there');
+  assert.equal(await p.evaluate('(() => { const s = document.getElementById("rc-sheet"); return s.scrollWidth <= s.clientWidth; })()'), true, 'no sideways scroll');
+  assert.deepEqual(problems, []);
+});
+
+/** "#rrggbb" of a computed "rgb(r, g, b)". */
+const hexOf = (rgb: string) => `#${(rgb.match(/\d+/g) ?? []).slice(0, 3).map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`;
+
+test('The ground takes the working colours: the stage on its base, the panel a step darker, no hairline; again after an edit and Undo; the band a 72 px surface saying its hexes', async () => {
+  const p = await page('/');
+  await archiveSheet(p);
+  const ground = () => p.evaluate(`(() => {
+    const s = document.getElementById('rc-sheet');
+    const panel = getComputedStyle(document.querySelector('.rc-panel'));
+    const v = (el, n) => el.style.getPropertyValue(n);
+    return {
+      tinted: 'tinted' in s.dataset, base: v(s, '--tint-base'), press: v(s, '--tint-press'),
+      lr: v(document.getElementById('rc-lr'), '--tint-base'), lut: v(document.getElementById('rc-lut'), '--tint-base'),
+      stage: getComputedStyle(s).backgroundColor, panel: panel.backgroundColor, line: panel.borderLeftWidth + ' ' + panel.boxShadow,
+      head: getComputedStyle(document.querySelector('.rc-head')).borderBottomWidth, fade: getComputedStyle(s).transitionDuration,
+    };
+  })()`) as Promise<Record<string, string | boolean>>;
+  const g0 = await ground();
+  assert.ok(g0.tinted && /^#[0-9a-f]{6}$/.test(String(g0.base)), `tinted (${g0.base})`);
+  assert.equal(hexOf(String(g0.stage)), g0.base, 'the stage on its base');
+  assert.equal(hexOf(String(g0.panel)), g0.press, 'the panel on its press');
+  assert.equal(g0.line, '0px none', 'no hairline between');
+  assert.equal(g0.head, '0px', 'no hairline under the head');
+  assert.equal(g0.fade, '0.42s');
+  assert.deepEqual([g0.lr, g0.lut], [g0.base, g0.base], 'Lightroom and LUT on it too');
+  // White text reads on it.
+  assert.ok(contrast('#ffffff', String(g0.base)) >= 12);
+  // An edit: a vivid blue now the most colourful, the ground follows; Undo puts it back.
+  await p.locator('#rc-bar > .rc-sw').first().click();
+  await p.fill('#rc-hex', '#1f4fd8');
+  const g1 = await ground();
+  assert.notEqual(g1.base, g0.base, 'the ground follows the colours');
+  const [r, , b] = [1, 3, 5].map((i) => parseInt(String(g1.base).slice(i, i + 2), 16));
+  assert.ok(b > r, `in the blue's hue (${g1.base})`);
+  await p.click('#rc-undo');
+  assert.equal((await ground()).base, g0.base, 'and back with Undo');
+
+  // The band: one surface 72 px tall, no gaps, each colour 56 px or more saying its hex in black or white, whichever reads.
+  const bar = await box(p, '#rc-bar');
+  assert.ok(Math.abs(bar.height - 72) < 0.5, `72 px (${bar.height})`);
+  const sws = await p.locator('#rc-bar > .rc-sw').evaluateAll((els) => els.map((el) => {
+    const r = el.getBoundingClientRect();
+    const say = el.querySelector('.rc-sw-hex') as HTMLElement;
+    return {
+      x: r.x, w: r.width, hex: (el.getAttribute('aria-label') ?? '').split(',')[0],
+      shown: say.checkVisibility(), text: say.textContent, ink: getComputedStyle(say).color, face: getComputedStyle(say).fontFamily,
+    };
+  }));
+  sws.forEach((sw, i) => {
+    if (i) assert.ok(Math.abs(sw.x - (sws[i - 1].x + sws[i - 1].w)) < 0.5, 'no gap');
+    assert.equal(sw.shown, sw.w >= 56, `hex shown only with room (${sw.w} px)`);
+    if (!sw.shown) return;
+    assert.equal(sw.text, sw.hex);
+    assert.ok(contrast(sw.hex, hexOf(sw.ink)) >= 4.5, `${sw.hex} reads (${hexOf(sw.ink)})`);
+  });
+  assert.ok(sws.some((sw) => sw.shown), 'one at least with room');
+  assert.match(sws[0].face, /JetBrains Mono/, 'in the data face');
+  assert.deepEqual(problems, []);
+});
+
+test('Instruments: Amount’s value over the picture, Strength’s and Lightroom’s and the LUT’s over the photo, while held', async () => {
+  const p = await page('/');
+  await archiveSheet(p);
+  await still(p);
+  /** Held part way along a drag: the readout over `boxSel`, its words; then let go. */
+  const hold = async (sel: string, boxSel: string) => {
+    const b = await box(p, sel);
+    const y = b.y + b.height / 2;
+    await p.mouse.move(b.x + b.width * 0.3, y);
+    await p.mouse.down();
+    await p.mouse.move(b.x + b.width * 0.6, y, { steps: 6 });
+    const on = await p.evaluate(`(() => {
+      const r = document.querySelector(${JSON.stringify(`${boxSel} > .instrument-readout.on`)});
+      return r ? [r.querySelector('.instrument-value').textContent, r.querySelector('.instrument-label').textContent] : null;
+    })()`) as [string, string] | null;
+    await p.mouse.up();
+    return on;
+  };
+  const amount = await hold('#rc-amount', '#rc-pic');
+  assert.deepEqual(amount, [`${await p.locator('#rc-amount').inputValue()}%`, 'Amount'], 'over the picture, in percent');
+  assert.equal(await p.locator('#rc-amount-say').isVisible(), true, 'its value beside it stays');
+  assert.deepEqual(await hold('#rc-strength', '#rc-frame'), [`${await p.locator('#rc-strength').inputValue()}%`, 'Strength']);
+  await openCard(p, 'rc-lr');
+  assert.deepEqual(await hold('#rc-lr-strength', '#rc-frame'), [`${await p.locator('#rc-lr-strength').inputValue()}%`, 'Strength']);
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('#rc-lr', { state: 'hidden' });
+  await openCard(p, 'rc-lut');
+  await p.waitForFunction('document.getElementById("rc-lut").getAnimations({ subtree: true }).every((a) => a.playState !== "running")');
+  assert.deepEqual(await hold('#rc-lut-strength', '#rc-frame'), [`${await p.locator('#rc-lut-strength').inputValue()}%`, 'Strength']);
+  assert.deepEqual(problems, []);
 });
 
 test('From Inspiration: your photo under each picture’s colours; a tap uses them and its picture; Undo goes back', async () => {
@@ -882,7 +1094,8 @@ test('From Inspiration: your photo under each picture’s colours; a tap uses th
   const sourceId = await archiveSheet(p);
   const boards = await boardsOn(p);
   assert.ok(boards.length > 1, 'the throwaway board has pictures with colours');
-  assert.equal(await p.locator('#rc-strip').isHidden(), true, 'none before a photo');
+  await toChange(p);
+  assert.equal(await p.locator('#rc-strip').isHidden(), true, 'none without a photo');
   const targetId = await pickTarget(p, sourceId);
   const strip = p.locator('#rc-strip');
   await strip.waitFor({ state: 'visible' });
