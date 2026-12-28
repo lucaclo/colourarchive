@@ -1,8 +1,16 @@
 # Progress
 
 ## Now
-- 26 Dec · `untrack-design` (from `main`, PR #233, Luca's word): `.design/` out of git and
-  ignored. Verify running. Old commits still hold the 76 shots.
+- 28 Dec · `design-pass` (from `main` after #232, Luca: "update the UI and design of every
+  page and feature using the new found information. then merge to main"): the photo tint
+  (`lib/ui/photo-tint.ts`), instruments (`lib/ui/instrument.ts`), the viewer's Colour
+  background, the system pointer over tool sheets, Insights as a picture, Compare to the edges,
+  the shared book view's openers, a never-saved zine filled from the book; Recolour and
+  Inspiration + Match by builders on `dp-recolour` and `dp-insp`. Waiting on Luca's eye on the
+  tint (low chroma, decisions 2026-12-28).
+- 28 Dec · #233 (`.design/` untracked) and #232 (the Recolour overhaul and #231) merged; the
+  app's v0.2.39 carries them. Old commits still hold the 76 `.design/` shots: rewriting
+  history is Luca's call.
 - 26 Dec · Design playbook built outside the repo (`~/.claude/skills/design-playbook/`), with
   Colour Archive's design language and a look audit; Luca's taste check is in decisions.
 - 26 Dec · Recolour overhaul (Luca, 25 Dec: "do all of these and completely overhaul the
@@ -16,11 +24,11 @@
   again by colour in `matte.ts`), and the region grade drawn by the preview shader and written
   by the Image (three tables, two maskedmerge, 16 bits). Not yet in the sheet: the Masks switch
   (masks and the region grade are ready behind it), zoom (W6), Display P3 (W9).
-- `recolour-231` (from `recolour-video`, PR #232; not committed): #231 started. Built: skin
-  keeper (1.1), separation keeper (1.2), relight on at 0.8, the LUT sheet's Tetrahedral step and
-  `lut:check -- compare`'s trilinear reading (0.2), Compare grades (0.4), and a sharper
-  share-out for quiet colours (`quietSoftness`, default unchanged at 0.1). Waiting on Luca: his
-  picks on the Compare round `quiet-share-out-2026-12-24` (today against `quietSoftness` 0.04,
+- #231 (merged with #232): skin keeper (1.1), separation keeper (1.2), relight on at 0.8, the
+  LUT sheet's Tetrahedral step and `lut:check -- compare`'s trilinear reading (0.2), Compare
+  grades (0.4), and a sharper share-out for quiet colours (`quietSoftness`, default unchanged
+  at 0.1). Waiting on Luca: his picks on the Compare round `quiet-share-out-2026-12-24` (today
+  against `quietSoftness` 0.04,
   44 pairs, in the real data folder; `npm run compare -- scores`), his eye on the phone layout
   of Compare, and the device checks in 0.2. If he picks 0.04: make it the default, after
   bringing board 10's cusp stray (3.62 against the table) under 2.5 (known-issues).
