@@ -1025,6 +1025,8 @@ test('The ground takes the working colours (none from a fleck): the stage on its
   // The biggest colour made a vivid red: the ground takes it.
   await p.locator('#rc-bar > .rc-sw').first().click();
   await p.fill('#rc-hex', '#c8341c');
+  // Past the ground's 420 ms change, so the computed colours are the tint's own.
+  await p.waitForTimeout(600);
   const g0 = await ground();
   assert.ok(g0.tinted && /^#[0-9a-f]{6}$/.test(String(g0.base)), `tinted (${g0.base})`);
   assert.equal(hexOf(String(g0.stage)), g0.base, 'the stage on its base');

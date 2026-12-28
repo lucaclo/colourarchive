@@ -755,3 +755,7 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   from the app itself isn't built: it would need the app to reach the repo on the
   Desktop (a TCC prompt after every self-update) and run its build.
 - Standing doesn't model the earth's curve: peaks 100 km off are drawn ~0.45° high.
+- Two e2e tests fail on `main`'s code as well as `design-pass` (28 Dec, a throwaway archive):
+  round5's "R5-4-E1 a low deck on the horizon marks nothing" (2 marks, 0 wanted) and
+  feedback's "while sending nothing can change" (the Sending state never shows in 30 s).
+  Not from the design pass; not looked into yet.
