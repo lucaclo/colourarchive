@@ -446,6 +446,19 @@ from this session; if you do, say which line and why. Add new ones with the date
   photo while it moves and goes 650 ms after release (`lib/ui/instrument.ts`).
 - 2026-12-28 · Tool sheets (`[data-modal]`: Recolour, Match, ⌘K, the pickers) give the system
   pointer back on the ring pages; a viewer that is only looked at keeps the ring (`data-ring`).
+- 2026-12-28 · Recolour (supersedes the 28 px band of 2026-12-25): the stage on the working
+  colours' tint, the panel a step darker with no hairline; the band one 72 px surface (56 px on
+  a phone), hexes inside segments 56 px or wider; Strength, Amount, Lightroom's and the LUT's
+  strengths are instruments. It opens on a recolour: your last photo, else the archive's first.
+  Change shows your photos as a contact sheet in the stage (Import and From your archive at
+  its head); the crop-mark frame is left only for an archive with no photos.
+- 2026-12-28 · Inspiration runs wider than the other big-title pages: from 1200 px its column
+  is min(100rem, 100% - 2 × --page-pad), head and board together. Grouped by Colour, each group
+  opens on a field of its colour (readableInk name); a group short of a row lays out as one
+  justified row, at most 62vh. Match: the reference large on the left on its tint, the drop
+  zone a tall field beside it, the strengths instruments over the preview.
+- 2026-12-28 · Insights: Colour is one band of blocks by photo count (each a way to its
+  chapter, at least 24 px wide), years are columns, Your look's photos 96 px tall.
 - 2026-12-28 · Compare keeps the app's neutral ground: it is for judging colour, and a tinted
   surround would shift both grades. Its richness is size.
 - 2026-12-28 · The shared book view opens each chapter as the Archive does (`.chapter-gap`, full
