@@ -28,6 +28,17 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
 - iOS home-screen apps can report a bottom safe-area gap that isn't there. Never move
   a control by the measured `--vgap`: the tab bar went below the screen (fixed #162).
   Only Scout's map may reach into it. Desktop emulation can't show this; a phone can.
+- Design skills save screenshots inside the repo: design-review writes `.design/<slug>/`
+  (now ignored, #233), others pick their own folder. Before any skill or script saves a shot,
+  `git check-ignore <path>` must pass: the repo is public and the shots show archive photos.
+  76 such shots sat on `main` from ffe8586 (Sept) to #233.
+- The ring cursor hides over a modal only for `dialog:modal` (`global.css` ~753, ~758).
+  Recolour's sheets are `div role="dialog" data-modal` (`Recolour.astro` 44, 140, 171), so the
+  ring stays and the pointer stays hidden over them. A half circle at a screen edge in a shot
+  is the ring, not a spinner.
+- A dev server left running for days can 504 on a Vite-optimised dependency: Scout's script
+  then never loads (`window.scout` undefined, "Nowhere yet", a black map). Restart the server
+  (or `--force`) before calling Scout broken.
 
 ## Testing safely
 - Don't test writes against the real archive (`~/Pictures/Colour Archive`, D1). Use a
@@ -365,6 +376,27 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   the server writes to the throwaway 404s until it's copied (or linked) in.
 
 ## Recolour (`lib/recolour/`)
+- Apple's DETR (semantic segmentation) is wrong at the size of regions, not only at edges: on a
+  twilight tower it called half a stone wall sky and missed the dark sky above the roof. Its
+  sky is only a prior: `matte.ts` decides the sky again by colour over the whole picture.
+- Vision's person segmentation (and its instance masks) finds nobody when people are small
+  (skiers at about 4% of the frame): people come from Vision's matte or DETR's "person" class,
+  whichever is larger. In Swift, `CIGuidedFilter` exists only by name (`CIFilter(name:)`, keys
+  inputImage, inputGuideImage, inputRadius, inputEpsilon), and `CIImage(bitmapData:)` rows are
+  already top first: flipping them turns the mattes upside down.
+- Lightroom's RGBTable (`rgbtable.ts`) runs blue fastest, the opposite of our tables; the
+  envelope must be zero-padded to 4-byte words (unpadded ones are reported to hang Camera Raw);
+  `'` stays literal in the base85 text; the id is the upper-case MD5 of the uncompressed table.
+  Adobe's identity ramp rounds up at index 15 of 32, so an identity table stores 0xFFFF there.
+- The Image with masks (`render.ts` `regionsPass`): ffmpeg's `maskedmerge` takes planar formats
+  only (gbrp16le), and a mask must be the same format: build it from the matte's plane with
+  `mergeplanes`, not a colour conversion. Widen the matte to gray16le before `scale`, or the scale
+  runs at 8 bits. In a test, `new Uint16Array(fs.readFileSync(small).buffer)` reads Node's shared
+  buffer pool, not the file: copy the bytes first.
+- A grade back from the grading worker is a copy and not in `table.ts`'s cache:
+  `bakeTable(result.grade, s)` silently remakes the parts (about 55 ms). Use
+  `tableFromParts(result.parts, result.size, s)`. Each channel keeps only the latest job and
+  rejects a replaced one with an AbortError: send the strip's tiles one at a time, and catch.
 - A RAW can come under a picture's name (a GR IV DNG as `….jpeg`). sharp opens a TIFF-based
   RAW (DNG, ARW, NEF) as a TIFF and reads page 0, the camera's 160×120 thumbnail, with no
   error: the photo is blurred and letterboxed. Check the bytes too (`isRawBytes`), wherever a
@@ -425,10 +457,12 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   the eye though it measures yellow (board 11): contrast, not the grade.
 - `node --test` skips files under `node_modules`, so a test kept beside the scripts in
   `node_modules/.cache/recolour/` never runs (and says 0 tests, not an error).
-- The scripts and Huedini's pairs live in `node_modules/.cache/recolour/` (git-ignored):
-  `bench2.mts`, `sky.mts`, `ring.mts`, `lime.mts`, `smooth-boards.mts`, `compare2.mts`,
-  `sheet4.mts`, `sunsheet.mts`; the pairs under `hd/`. A `.mts` that imports playwright or
-  sharp must sit inside the repo to find them.
+- The audit's checks are in `scripts/recolour-audit/` (`npm run recolour:audit -- <check>`, 25 Dec);
+  the older one-off scripts still sit in `node_modules/.cache/recolour/` (git-ignored), with
+  Huedini's pairs under `hd/` until `npm run recolour:audit -- keep-bench` copies them into the
+  data folder (`.archive/recolour-bench/hd/`, on Luca's OK). With no `photos.json` kept there the
+  checks pick the archive's most colourful photos, so their numbers differ from the old scripts'.
+  `git grep` skips untracked files: check a new folder for names with `--untracked`.
 - Light and shade (decisions, 23 Dec). Against Huedini's pairs by band of light (`resid.mts`),
   the share-out alone puts 1.3–2.3× Huedini's colour in the shade and less in the light; its mid
   lightness is per photo (rock +16, mountain −17), so no tone rule fits it.
@@ -474,6 +508,54 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   the photo's sample, and the two samples differ. Image and Preset carry the sheet's `bias`
   (one finite number per swatch, else ignored; `readRequest` in `source.ts`).
 
+- Skin's window (`skinness`, #231) needs wide edges. A teal board turns the hue just outside it
+  teal and the hue inside it not; over a 10° edge that is a 4–6 ΔE step between 8-bit levels.
+  The change needs about 30° of hue, and chroma out to 0.22. At the low-chroma edge the graded
+  colour can be far stronger than its own (up to 2.4 × + 0.09), so holding its graded chroma at
+  skin's hue made the 33³ table stray 3.8: the kept chroma is capped (1.3 × + 0.02) and the
+  window fades in over C 0.005–0.045. Check: `skin.mts`, `skin-steps.mts` (every 8-bit
+  neighbour in or by skin), `skin-where.mts` (where the table strays).
+- `skin.mts` counts hue drift only where the result keeps a colour (C ≥ 0.02): under the two
+  grey boards skin goes grey, and a grey's hue is noise (it read as p90 19°).
+- Separation: groups as sharp as the share-out (`sepTemper` 1) made the table stray 3.1 and an
+  8-bit step 4.6 at `sepKeep` 1, where a colour passes from one swatch's group to the next.
+  Most merging was colours given a grey swatch: gated off where the target is grey, separation
+  left 15.7% merged at any strength. `probe-sep.mts '<params>'` measures it; read its "boards
+  with room for hues" line, since on a one-hue board two hues becoming one is the look.
+- Separation handing back each colour's whole offset re-made the photo's own hues under a sepia
+  board (35% of colours more than 60° off its hue, 1% before): the offset across hues is kept
+  only as far as the board spreads round the circle. Kept along the hue as it was, a colour on
+  the far side of its group's hue went past grey to the opposite hue (14%): it shrinks toward
+  grey instead. Check: `mono.mts <grade.ts> '<params>'` (sepia and one teal).
+- "Universal" (Luca, 24 Dec) is measurable: `alloc.mts '<params>'` scores, on Huedini's 24
+  pairs, how far apart the photo's colours end (spread), how many distinct pairs merge, and
+  chroma, for Huedini and for ours. Most of our merging is the light layer (`zoneMix` 0: 21% →
+  11%), but turning it off pulls colours together (spread 1.09 → 0.84); a sharper share-out
+  (`quietSoftness`) fixes both, as the layer picks among the swatches the share-out gives.
+- A sharper share-out (`quietSoftness` 0.04) makes the table stray 3.62 at board 10's yellow
+  cusp (2.32 there today on the same sample), not through those colours' own softness (they are
+  vivid) but through the photo's shares: the lattice points on sRGB's g = 1 face come out
+  lighter (L 0.967 → 0.974) and lose chroma to the gamut. Fading the sharpness out in the
+  highlights doesn't help. `cusp-dbg.mts` prints those corners. 8-bit steps stay fine (2.39).
+- `smooth-one.mts <board> <photo>` disagreed with `smooth-boards.mts` for the same board, photo
+  and params (2.16 against 3.62; `cusp-dbg.mts` sides with smooth-boards). Use
+  `ONLY=<board> smooth-boards-only.mts '<params>'` instead.
+- Separation also handed back relight's turn (a green the light turns 4.1° turned 0.3°):
+  relight runs after it, in `gradeOklabRaw`, from what `gradeCore` keeps in `lit`. Test:
+  "relights as shipped, with the skin and separation keepers on".
+- `smooth-boards.mts` (3,000 random colours) and `steps.mts` (random 8-bit pairs) both miss
+  small regions. Board 10's brightest yellows (L 0.97, the sRGB cusp, where the table's corners
+  are clipped to C 0.08 and the colours between them aren't) stray 3.0 on a 20,000-colour sample
+  before #231; every 8-bit step there (`yellow-steps.mts`, or the reviewer's
+  `yellow.mts <grade.ts> <params>`) is 2.81 at worst, with relight on or off. Separation made it
+  3.65 until it faded out over L 0.78–0.92; now 2.81 again. Wide gamut (#231 1.6) changes that
+  region.
+- Separation grades each colour's group too, so a 33³ table takes about 66 ms to bake, not 30.
+- A Compare spec (`npm run compare -- make <spec.json>`) names archive photo ids: keep it out of
+  the repo (the scratchpad or the data folder), as nothing ignores it there. The page's
+  `data-first` and the API's `sides` name the versions, so devtools would unblind a round.
+- `probe-audit.mts preset` must run from the repo root (Match's Lightroom tables are read from
+  `public/match-lr/` relative to it). The audit scripts read `ARCHIVE` for the throwaway archive.
 - Resolve reads 3D LUTs trilinearly unless Project Settings › Color Management › 3D Lookup
   Table Interpolation says Tetrahedral; the preview, ffmpeg and `lut:check` are tetrahedral.
   On the S-Log3 LUT under all 14 boards the two readings differ by p99 0.81, worst 4.57 ΔE at

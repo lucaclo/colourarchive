@@ -166,6 +166,8 @@ async function openLut(p: Page) {
   await p.click('#rc-lut-open');
   await p.waitForSelector('#rc-lut:not([hidden])');
   await p.waitForFunction('document.getElementById("rc-lut").contains(document.activeElement)');
+  // Where it settles: the card rises in (rcRise, 260 ms).
+  await p.waitForFunction('document.getElementById("rc-lut").getAnimations({ subtree: true }).every((a) => a.playState !== "running")');
 }
 /** The word chosen in each of the LUT sheet's rows that shows. */
 const chosen = (p: Page) => p.evaluate(`(() => {
@@ -220,9 +222,9 @@ test('LUT with your frame empty: Footage shows Gamut for S-Log3 only; three file
   const p = await page('/');
   await archiveSheet(p);
   const name = (await p.locator('#lb-caption .lb-recolour').getAttribute('data-name')) || 'Your colours';
-  // After Save and Download preset, there with your frame empty.
+  // After Save and Lightroom, there with your frame empty.
   const lut = p.locator('#rc-lut-open');
-  assert.equal(await p.locator('#rc-preset + #rc-lut-open').count(), 1, 'after Download preset');
+  assert.equal(await p.locator('#rc-lr-open + #rc-lut-open').count(), 1, 'after Lightroom');
   assert.equal(await lut.textContent(), 'LUT');
   assert.equal(await lut.getAttribute('aria-haspopup'), 'dialog');
   assert.equal(await lut.isEnabled(), true, 'with your frame empty too');
@@ -235,13 +237,13 @@ test('LUT with your frame empty: Footage shows Gamut for S-Log3 only; three file
   // Over the sheet, beside it in the page, not inside it; the sheet under it inert.
   assert.equal(await p.evaluate('document.getElementById("rc-lut").parentElement === document.getElementById("rc-sheet").parentElement'), true);
   assert.equal(await p.evaluate('Number(getComputedStyle(document.getElementById("rc-lut")).zIndex) > Number(getComputedStyle(document.getElementById("rc-sheet")).zIndex)'), true);
-  const card = await box(p, '.rc-lut-card');
+  const card = await box(p, '#rc-lut .rc-card');
   assert.ok(Math.abs(card.width - 400) < 1, `25rem wide on the desk (${card.width})`);
   assert.ok(Math.abs(card.x + card.width / 2 - 720) < 1 && Math.abs(card.y + card.height / 2 - 450) < 1, 'centred');
   assert.equal(await p.evaluate(`document.elementFromPoint(${card.x + card.width / 2}, ${card.y + card.height / 2})?.closest('#rc-lut') !== null`), true, 'drawn on top');
   await p.waitForFunction('document.getElementById("rc-sheet").inert === true');
   // The words: labels, the choices, the action.
-  assert.deepEqual(await p.locator('.rc-lut-k:visible').allTextContents(), ['Footage', 'Gamut', 'Size', 'Strength']);
+  assert.deepEqual(await p.locator('#rc-lut .rc-card-k:visible').allTextContents(), ['Footage', 'Gamut', 'Size', 'Strength']);
   assert.equal(await p.locator('#rc-lut-download').textContent(), 'Download');
   // Luca's own to start with: S-Log3, S-Gamut3.Cine, 65. For only with a clip; Strength the sheet's.
   assert.deepEqual(await chosen(p), { footage: 'S-Log3', gamut: 'S-Gamut3.Cine', size: '65' });
@@ -262,8 +264,9 @@ test('LUT with your frame empty: Footage shows Gamut for S-Log3 only; three file
   assert.equal(await info.getAttribute('aria-expanded'), 'true');
   assert.deepEqual(await p.locator('#rc-lut-steps li').allTextContents(), [
     'Project Settings › Color Management › Lookup Tables › Open LUT Folder', 'Put the file in', 'Update Lists',
+    'In Resolve, set 3D LUT interpolation to Tetrahedral.',
   ]);
-  const [steps, foot] = await Promise.all([box(p, '#rc-lut-steps'), box(p, '.rc-lut-foot')]);
+  const [steps, foot] = await Promise.all([box(p, '#rc-lut-steps'), box(p, '#rc-lut .rc-card-foot')]);
   assert.ok(steps.y >= foot.y + foot.height - 1, 'under the footer');
   assert.equal(await p.evaluate('getComputedStyle(document.getElementById("rc-lut-steps")).position'), 'static', 'not floated');
 
@@ -456,9 +459,10 @@ test('Import a clip: its first frame, the scrubber, LUT for this clip whichever 
   assert.equal(await p.locator('#rc-sub').textContent(), recolourTitle('clip', picture));
   const at0 = await read(p);
   assert.ok(at0 && at0.lit > 0.5, `the frame draws (${at0?.lit})`);
-  // LUT is the export: Save and Download preset hidden.
+  // LUT is the export: Save and Lightroom hidden, and no strip.
   assert.equal(await p.locator('#rc-image').isHidden(), true);
-  assert.equal(await p.locator('#rc-preset').isHidden(), true);
+  assert.equal(await p.locator('#rc-lr-open').isHidden(), true);
+  assert.equal(await p.locator('#rc-strip').isHidden(), true);
   assert.equal(await p.locator('#rc-lut-open').evaluate((b) => b.classList.contains('btn-primary')), true);
 
   // The scrubber: one step a frame, under the caption, across the photo; the time beside it.
@@ -495,7 +499,7 @@ test('Import a clip: its first frame, the scrubber, LUT for this clip whichever 
   await openLut(p);
   assert.deepEqual(await chosen(p), { footage: 'S-Log3', gamut: 'S-Gamut3.Cine', size: '33', for: 'This clip' });
   assert.deepEqual(await p.locator('#rc-lut-for button').allTextContents(), ['This clip', 'Any footage']);
-  assert.deepEqual(await p.locator('.rc-lut-k:visible').allTextContents(), ['Footage', 'Gamut', 'Size', 'For', 'Strength']);
+  assert.deepEqual(await p.locator('#rc-lut .rc-card-k:visible').allTextContents(), ['Footage', 'Gamut', 'Size', 'For', 'Strength']);
   const atEnd = await downloadLut(p);
   assert.equal(atEnd.name, 'clip recoloured · S-Log3 Cine · 33.cube');
   checkCube(atEnd, 33);

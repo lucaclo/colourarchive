@@ -1,20 +1,21 @@
 ---
 /**
- * Recolour (#227): one picture's colours on another photo, on the Mac. Opens
- * from any `.lb-recolour` button (the Archive viewer's caption, the Inspiration
- * viewer's bar), above the open viewer. Match's sibling (decisions 2026-12-22):
- * full screen, your photo large with its caption under it, the picture whose
- * colours they are beside it with its bar as the caption, Strength and Before /
- * after, then Save, Download preset and LUT (a .cube for Resolve, made in the
- * browser, #228, from its own small sheet, `#rc-lut`). It opens on the same
- * layout with your frame empty: From your archive, Import, or a photo or clip
- * dropped anywhere (an import is preview only: the Mac deletes it when the
- * sheet closes; a clip shows one frame at a time, a scrubber under it). The
- * colours are yours to change: a tap on one in the bar picks it (colour, hex,
- * Amount), then Add, Remove, and Reset for the picture's own. A
- * `[data-rc-own]` button opens it on your own colours, with no picture: the
- * last ones you made, kept in this browser (lib/recolour/own.ts). The logic is
- * lib/ui/recolour-sheet.ts.
+ * Recolour (#227, the overhaul of 25 Dec): one picture's colours on another
+ * photo, on the Mac. Opens from any `.lb-recolour` button (the Archive viewer's
+ * caption, the Inspiration viewer's bar) or a `[data-rc-own]` one (your own
+ * colours, no picture), above the open viewer.
+ *
+ * Laid out as the rest of the app is: your photo large on the ground with its
+ * caption under it like a contact sheet and, under that, "From Inspiration"
+ * (your photo in each Inspiration picture's colours); beside it (under it on
+ * the phone) one quiet panel of sections on hairlines, each named in the
+ * notebook's italic: the picture whose colours they are (a tap on it takes a
+ * colour), "Colours" (the band, the picked colour's well, hex and Amount, then
+ * Add, Remove, Undo, Reset), "Strength", the Light / Masks / Before / after
+ * rows, and at its foot Save, Lightroom and LUT. Nothing over the photo but the
+ * wipe line. Lightroom and LUT open small sheets of their own over this one.
+ * The logic is lib/ui/recolour-sheet.ts; the layout is the plan's W4
+ * (replica/recolour-overhaul/plan.md).
  *
  * A div, not a <dialog>: the picker opens over it, and a fixed child of an open
  * dialog is placed against the dialog (known-issues). `hidden` while closed, as
@@ -22,12 +23,14 @@
  *
  * `archive`: every archive photo, for "From your archive", on a page that has
  * no `.archive .frame` of its own to build the picker from (Inspiration).
+ * `boards`: the Inspiration pictures with colours, for "From Inspiration".
  */
 import type { PickerItem } from '../lib/ui/album-picker';
 import { RAW_EXTENSIONS } from '../lib/raw-formats';
+import type { RecolourBoard } from '../lib/recolour/boards';
 
-interface Props { archive?: PickerItem[] }
-const { archive } = Astro.props;
+interface Props { archive?: PickerItem[]; boards?: RecolourBoard[] }
+const { archive, boards } = Astro.props;
 // Camera RAWs too: the Mac decodes them for the preview (lib/recolour/imports.ts).
 // And clips (#228): one frame at a time, with a scrubber.
 const accept = [
@@ -35,6 +38,7 @@ const accept = [
   ...RAW_EXTENSIONS.map((e) => `.${e}`),
   'video/mp4,video/quicktime,.mp4,.mov,.m4v',
 ].join(',');
+const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
 ---
 
 <div class="rc-sheet" id="rc-sheet" role="dialog" aria-modal="true" aria-labelledby="rc-title" data-modal hidden>
@@ -45,118 +49,184 @@ const accept = [
     </div>
     <button type="button" class="lb-close rc-close" id="rc-close" aria-label="Close">×</button>
   </header>
-  <div class="rc-stage">
-    <figure class="rc-fig rc-mine" id="rc-mine">
-      <div class="rc-print" id="rc-print">
-        <div class="rc-empty cropmarks" id="rc-empty">
-          <button type="button" class="btn" id="rc-archive" aria-haspopup="dialog">From your archive</button>
-          <button type="button" class="btn btn-ghost" id="rc-import">Import</button>
+
+  <div class="rc-body">
+    <div class="rc-stage">
+      <figure class="rc-mine" id="rc-mine">
+        <!-- The frame is the zoom's window; the print inside it moves. -->
+        <div class="rc-frame" id="rc-frame">
+          <div class="rc-print" id="rc-print">
+            <div class="rc-empty cropmarks" id="rc-empty">
+              <button type="button" class="btn" id="rc-archive" aria-haspopup="dialog">From your archive</button>
+              <button type="button" class="btn btn-ghost" id="rc-import">Import</button>
+            </div>
+            <span class="rc-line" id="rc-line" role="slider" tabindex="0" aria-label="Before / after" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" hidden></span>
+          </div>
         </div>
-        <span class="rc-line" id="rc-line" role="slider" tabindex="0" aria-label="Before / after" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" hidden></span>
-      </div>
-      <figcaption class="rc-cap">
-        <span class="rc-name">Yours, recoloured</span><span class="rc-dot" aria-hidden="true">·</span><button type="button" class="rc-change" id="rc-change">Change</button>
-        <span class="rc-holdhint" aria-hidden="true">Hold for the original</span>
-      </figcaption>
-      <div class="rc-scrubrow" id="rc-scrubrow" hidden>
-        <input type="range" class="range rc-scrub" id="rc-scrub" min="0" max="1" step="1" value="0" aria-label="Frame" />
-        <span class="rc-scrub-t" id="rc-scrub-t" aria-hidden="true"></span>
-      </div>
-    </figure>
-    <figure class="rc-fig rc-source" id="rc-source-fig">
-      <div class="rc-print">
-        <img id="rc-source" alt="" draggable="false" />
-        <div class="rc-chips" id="rc-chips" aria-hidden="true"></div>
-      </div>
-      <figcaption class="rc-cap">
-        <div class="rc-bar" id="rc-bar" role="radiogroup" aria-label="Colours"></div>
-        <div class="rc-edit" id="rc-edit">
-          <input type="color" class="rc-wheel" id="rc-wheel" value="#808080" aria-label="Colour" />
-          <input type="text" class="rc-hex" id="rc-hex" inputmode="text" spellcheck="false" autocomplete="off" maxlength="7" aria-label="Hex colour" />
-          <input type="range" class="range rc-amount" id="rc-amount" min="2" max="98" value="25" aria-label="Amount" />
-          <span class="rc-amount-say" id="rc-amount-say" aria-hidden="true"></span>
+        <figcaption class="rc-cap">
+          <span class="rc-name">Yours</span><span class="rc-dot" aria-hidden="true">·</span><button type="button" class="rc-text" id="rc-change">Change</button>
+          <span class="rc-hint" id="rc-hint" aria-hidden="true">Hold for the original</span>
+          <span class="rc-zoom-say" id="rc-zoom-say" aria-live="polite" hidden></span>
+        </figcaption>
+        <div class="rc-scrubrow" id="rc-scrubrow" hidden>
+          <input type="range" class="range rc-scrub" id="rc-scrub" min="0" max="1" step="1" value="0" aria-label="Frame" />
+          <span class="rc-scrub-t" id="rc-scrub-t" aria-hidden="true"></span>
         </div>
-        <div class="rc-acts">
-          <button type="button" class="rc-change" id="rc-add" aria-label="Add a colour">Add</button>
-          <button type="button" class="rc-change" id="rc-remove">Remove</button>
-          <button type="button" class="rc-change" id="rc-reset" hidden>Reset</button>
-        </div>
-      </figcaption>
-    </figure>
-  </div>
-  <div class="rc-controls">
-    <div class="rc-strength">
-      <span class="rc-end" aria-hidden="true">None</span>
-      <input type="range" class="range" id="rc-strength" min="0" max="100" value="75" aria-label="Strength" disabled />
-      <span class="rc-end" aria-hidden="true">Full</span>
+      </figure>
+
+      <section class="rc-strip" id="rc-strip" aria-labelledby="rc-strip-k" hidden>
+        <h3 class="rc-k" id="rc-strip-k">From Inspiration<span class="rc-count" id="rc-strip-count"></span></h3>
+        <ul class="rc-strip-list" id="rc-strip-list"></ul>
+      </section>
     </div>
-    <label class="rc-check"><input type="checkbox" class="switch" id="rc-wipe" disabled /><span>Before / after</span></label>
+
+    <aside class="rc-panel" aria-label="Colours">
+      <div class="rc-panel-in">
+        <section class="rc-sec rc-colours" aria-labelledby="rc-colours-k">
+          <h3 class="rc-k" id="rc-colours-k">Colours<span class="rc-count" id="rc-count"></span></h3>
+          <div class="rc-colours-in">
+            <figure class="rc-source" id="rc-source-fig">
+              <div class="rc-pic" id="rc-pic">
+                <img id="rc-source" alt="" draggable="false" />
+                <div class="rc-chips" id="rc-chips" aria-hidden="true"></div>
+                <span class="rc-loupe" id="rc-loupe" aria-hidden="true" hidden></span>
+              </div>
+            </figure>
+            <div class="rc-colours-ctl">
+              <div class="rc-bar" id="rc-bar" role="radiogroup" aria-label="Colours"></div>
+              <div class="rc-edit" id="rc-edit">
+                <input type="color" class="rc-wheel" id="rc-wheel" value="#808080" aria-label="Colour" />
+                <input type="text" class="rc-hex" id="rc-hex" inputmode="text" spellcheck="false" autocomplete="off" maxlength="7" aria-label="Hex colour" />
+                <input type="range" class="range rc-amount" id="rc-amount" min="2" max="98" value="25" aria-label="Amount" />
+                <span class="rc-amount-say" id="rc-amount-say" aria-hidden="true"></span>
+              </div>
+              <div class="rc-acts">
+                <button type="button" class="rc-text" id="rc-add" aria-label="Add a colour">Add</button>
+                <button type="button" class="rc-text" id="rc-remove">Remove</button>
+                <button type="button" class="rc-text" id="rc-undo" hidden>Undo</button>
+                <button type="button" class="rc-text" id="rc-reset" hidden>Reset</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="rc-sec" aria-labelledby="rc-strength-k">
+          <h3 class="rc-k" id="rc-strength-k">Strength</h3>
+          <div class="rc-strength">
+            <span class="rc-end" aria-hidden="true">None</span>
+            <input type="range" class="range" id="rc-strength" min="0" max="100" value="75" aria-labelledby="rc-strength-k" disabled />
+            <span class="rc-end" aria-hidden="true">Full</span>
+          </div>
+        </section>
+
+        <section class="rc-sec rc-rows" aria-label="Look">
+          <label class="rc-row"><span class="rc-row-k">Light</span><input type="checkbox" class="switch" id="rc-light" checked disabled /></label>
+          <label class="rc-row" id="rc-masks-row" hidden><span class="rc-row-k">Masks</span><input type="checkbox" class="switch" id="rc-masks" disabled /></label>
+          <label class="rc-row"><span class="rc-row-k">Before / after</span><input type="checkbox" class="switch" id="rc-wipe" disabled /></label>
+        </section>
+      </div>
+
+      <footer class="rc-actions">
+        <button type="button" class="btn btn-primary" id="rc-image" data-once disabled>Save</button>
+        <button type="button" class="btn" id="rc-lr-open" aria-haspopup="dialog" disabled>Lightroom</button>
+        <button type="button" class="btn" id="rc-lut-open" aria-haspopup="dialog">LUT</button>
+      </footer>
+    </aside>
   </div>
-  <footer class="rc-actions">
-    <button type="button" class="btn btn-primary" id="rc-image" data-once disabled>Save</button>
-    <button type="button" class="btn" id="rc-preset" data-once disabled>Download preset</button>
-    <button type="button" class="btn" id="rc-lut-open" aria-haspopup="dialog">LUT</button>
-    <span class="rc-word" id="rc-word" aria-live="polite"></span>
-  </footer>
   <input type="file" id="rc-file" accept={accept} tabindex="-1" hidden />
 </div>
-<!-- The LUT for Resolve (#228): over the sheet, a sibling of it, so nothing fixed is placed against it. -->
-<div class="rc-lut" id="rc-lut" role="dialog" aria-modal="true" aria-labelledby="rc-lut-title" data-modal hidden>
-  <div class="rc-lut-card">
-    <header class="rc-lut-head">
-      <h2 class="rc-lut-title" id="rc-lut-title">LUT</h2>
-      <button type="button" class="lb-close rc-lut-close" id="rc-lut-close" aria-label="Close">×</button>
+
+<!-- Lightroom (the overhaul's W2), over the sheet, a sibling of it as the LUT's. -->
+<div class="rc-card-sheet" id="rc-lr" role="dialog" aria-modal="true" aria-labelledby="rc-lr-title" data-modal hidden>
+  <div class="rc-card">
+    <header class="rc-card-head">
+      <h2 class="rc-card-title" id="rc-lr-title">Lightroom</h2>
+      <button type="button" class="lb-close rc-card-close" id="rc-lr-close" aria-label="Close">×</button>
     </header>
-    <div class="rc-lut-rows">
-      <div class="rc-lut-row">
-        <span class="rc-lut-k" id="rc-lut-footage-k">Footage</span>
-        <div class="rc-lut-seg" id="rc-lut-footage" role="group" aria-labelledby="rc-lut-footage-k" data-seg>
+    <div class="rc-card-rows">
+      <div class="rc-card-row">
+        <span class="rc-card-k" id="rc-lr-as-k">As</span>
+        <div class="rc-seg" id="rc-lr-as" role="group" aria-labelledby="rc-lr-as-k" data-seg>
+          <button type="button" data-v="sliders" aria-pressed="true">Sliders</button>
+          <button type="button" data-v="profile" aria-pressed="false">Profile</button>
+        </div>
+      </div>
+      <div class="rc-card-row">
+        <span class="rc-card-k" id="rc-lr-strength-k">Strength</span>
+        <div class="rc-strength">
+          <span class="rc-end" aria-hidden="true">None</span>
+          <input type="range" class="range" id="rc-lr-strength" min="0" max="100" value="75" aria-labelledby="rc-lr-strength-k" />
+          <span class="rc-end" aria-hidden="true">Full</span>
+        </div>
+      </div>
+    </div>
+    <footer class="rc-card-foot">
+      <button type="button" class="btn btn-primary" id="rc-lr-download" data-once>Download</button>
+      <span class="rc-word" id="rc-lr-word" aria-live="polite"></span>
+    </footer>
+  </div>
+</div>
+
+<!-- The LUT for Resolve (#228), over the sheet, a sibling of it, so nothing fixed is placed against it. -->
+<div class="rc-card-sheet" id="rc-lut" role="dialog" aria-modal="true" aria-labelledby="rc-lut-title" data-modal hidden>
+  <div class="rc-card">
+    <header class="rc-card-head">
+      <h2 class="rc-card-title" id="rc-lut-title">LUT</h2>
+      <button type="button" class="lb-close rc-card-close" id="rc-lut-close" aria-label="Close">×</button>
+    </header>
+    <div class="rc-card-rows">
+      <div class="rc-card-row">
+        <span class="rc-card-k" id="rc-lut-footage-k">Footage</span>
+        <div class="rc-seg" id="rc-lut-footage" role="group" aria-labelledby="rc-lut-footage-k" data-seg>
           <button type="button" data-v="slog3" aria-pressed="true">S-Log3</button>
           <button type="button" data-v="rec709" aria-pressed="false">Rec.709</button>
         </div>
       </div>
-      <div class="rc-lut-row" id="rc-lut-gamut-row">
-        <span class="rc-lut-k" id="rc-lut-gamut-k">Gamut</span>
-        <div class="rc-lut-seg" id="rc-lut-gamut" role="group" aria-labelledby="rc-lut-gamut-k" data-seg>
+      <div class="rc-card-row" id="rc-lut-gamut-row">
+        <span class="rc-card-k" id="rc-lut-gamut-k">Gamut</span>
+        <div class="rc-seg" id="rc-lut-gamut" role="group" aria-labelledby="rc-lut-gamut-k" data-seg>
           <button type="button" data-v="cine" aria-pressed="true">S-Gamut3.Cine</button>
           <button type="button" data-v="sgamut3" aria-pressed="false">S-Gamut3</button>
         </div>
       </div>
-      <div class="rc-lut-row">
-        <span class="rc-lut-k" id="rc-lut-size-k">Size</span>
-        <div class="rc-lut-seg" id="rc-lut-size" role="group" aria-labelledby="rc-lut-size-k" data-seg>
+      <div class="rc-card-row">
+        <span class="rc-card-k" id="rc-lut-size-k">Size</span>
+        <div class="rc-seg" id="rc-lut-size" role="group" aria-labelledby="rc-lut-size-k" data-seg>
           <button type="button" data-v="33" aria-pressed="false">33</button>
           <button type="button" data-v="65" aria-pressed="true">65</button>
         </div>
       </div>
-      <div class="rc-lut-row" id="rc-lut-for-row" hidden>
-        <span class="rc-lut-k" id="rc-lut-for-k">For</span>
-        <div class="rc-lut-seg" id="rc-lut-for" role="group" aria-labelledby="rc-lut-for-k" data-seg>
+      <div class="rc-card-row" id="rc-lut-for-row" hidden>
+        <span class="rc-card-k" id="rc-lut-for-k">For</span>
+        <div class="rc-seg" id="rc-lut-for" role="group" aria-labelledby="rc-lut-for-k" data-seg>
           <button type="button" data-v="clip" aria-pressed="true">This clip</button>
           <button type="button" data-v="any" aria-pressed="false">Any footage</button>
         </div>
       </div>
-      <div class="rc-lut-row">
-        <span class="rc-lut-k" id="rc-lut-strength-k">Strength</span>
-        <div class="rc-lut-strength">
+      <div class="rc-card-row">
+        <span class="rc-card-k" id="rc-lut-strength-k">Strength</span>
+        <div class="rc-strength">
           <span class="rc-end" aria-hidden="true">None</span>
           <input type="range" class="range" id="rc-lut-strength" min="0" max="100" value="75" aria-labelledby="rc-lut-strength-k" />
           <span class="rc-end" aria-hidden="true">Full</span>
         </div>
       </div>
     </div>
-    <footer class="rc-lut-foot">
+    <footer class="rc-card-foot">
       <button type="button" class="btn btn-primary" id="rc-lut-download" data-once>Download</button>
-      <button type="button" class="rc-lut-info" id="rc-lut-info" aria-expanded="false" aria-controls="rc-lut-steps" aria-label="How to use it in Resolve">i</button>
+      <span class="rc-word" id="rc-lut-word" aria-live="polite"></span>
+      <button type="button" class="rc-info" id="rc-lut-info" aria-expanded="false" aria-controls="rc-lut-steps" aria-label="How to use it in Resolve">i</button>
     </footer>
-    <ol class="rc-lut-steps" id="rc-lut-steps" hidden>
+    <ol class="rc-card-steps" id="rc-lut-steps" hidden>
       <li>Project Settings › Color Management › Lookup Tables › Open LUT Folder</li>
       <li>Put the file in</li>
       <li>Update Lists</li>
+      <li>In Resolve, set 3D LUT interpolation to Tetrahedral.</li>
     </ol>
   </div>
 </div>
-{archive && <script type="application/json" id="rc-photos" is:inline set:html={JSON.stringify(archive).replace(/</g, '\\u003c')} />}
+{archive && <script type="application/json" id="rc-photos" is:inline set:html={json(archive)} />}
+{boards && boards.length > 0 && <script type="application/json" id="rc-boards" is:inline set:html={json(boards)} />}
 
 <script>
   import { startRecolour } from '../lib/ui/recolour-sheet';
@@ -173,23 +243,27 @@ const accept = [
   .lb-recolour:focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; border-radius: var(--r-xs); }
   @media (max-width: 640px) { .lb-recolour { min-height: var(--hit); } }
 
-  /* Built and filled at runtime (the canvas, the bar), so global, all under .rc-.
-     Above both viewers (the Archive's 80, Inspiration's 88), under the picker
-     (90) that opens over it and the corner note (95). Full screen, as Match
-     (inspiration.astro .mx): a header, the stage, the controls, the footer,
-     each on a hairline. */
+  /* Built and filled at runtime (the canvas, the bar, the strip), so global,
+     all under .rc-. Above both viewers (the Archive's 80, Inspiration's 88),
+     under the picker (90) that opens over it, its own sheets (91) and the
+     corner note (95). */
   .rc-sheet {
+    --rc-panel: clamp(320px, 26vw, 400px);
     position: fixed; inset: 0; z-index: 89;
     display: flex; flex-direction: column; overflow: hidden; overscroll-behavior: contain;
-    background: color-mix(in oklab, var(--bg) 98%, #000); color: var(--fg);
+    background: var(--bg); color: var(--fg);
   }
   .rc-sheet[hidden] { display: none; }
   @media (prefers-reduced-motion: no-preference) {
-    .rc-sheet:not([hidden]) { animation: rcFade 200ms var(--ease) both; }
+    .rc-sheet:not([hidden]) { animation: rcFade 220ms var(--ease) both; }
+    .rc-sheet:not([hidden]) .rc-panel-in > * { animation: rcRise 420ms var(--ease) both; }
+    .rc-sheet:not([hidden]) .rc-panel-in > :nth-child(2) { animation-delay: 40ms; }
+    .rc-sheet:not([hidden]) .rc-panel-in > :nth-child(3) { animation-delay: 80ms; }
   }
   @keyframes rcFade { from { opacity: 0; } }
+  @keyframes rcRise { from { opacity: 0; translate: 0 6px; } }
 
-  /* Match's .mx-head, .mx-kicker and .mx-sub. */
+  /* Match's head: the title in the notebook's italic, its sub under it. */
   .rc-head {
     flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem;
     padding: calc(env(safe-area-inset-top, 0px) + 1rem) var(--edge) 0.85rem; border-bottom: 1px solid var(--accent-hair);
@@ -199,26 +273,39 @@ const accept = [
     margin: 0; font-family: var(--font-note); font-style: italic; font-weight: 500; font-size: 1.35rem;
     line-height: 1.25; letter-spacing: 0; color: var(--fg);
   }
-  .rc-sub { margin: 0.15rem 0 0; font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--secondary); }
-  .rc-sub[hidden] { display: none; }
+  .rc-sub {
+    margin: 0.15rem 0 0; font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--secondary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  /* Its line is kept while it's empty, so nothing under the head moves when it comes. */
+  .rc-sub { min-height: 1lh; }
+  .rc-sub[hidden] { display: block; visibility: hidden; }
   .rc-sheet .rc-head .rc-close { position: static; flex: 0 0 auto; }
 
-  /* The stage: yours large, the picture whose colours they are beside it, a
-     hairline between (Match's .mx-frames). Each picture is fitted in its own
-     shape to its cell, its caption under it at its own width; both stand on
-     the top of the stage, so their tops line up. */
-  .rc-stage { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-  .rc-fig {
-    --cap: var(--hit); --gap: 0.35rem;
-    --fit: min(100cqw, (100cqh - var(--cap) - var(--gap)) * var(--ar, 1.5));
-    margin: 0; min-width: 0; min-height: 0; padding: 1.4rem var(--edge) 1rem; container-type: size;
-    display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  /* The body: the stage, and the panel on one hairline beside it. */
+  .rc-body { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--rc-panel); }
+
+  /* ── The stage ──────────────────────────────────────────────────────── */
+  .rc-stage {
+    min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--sp-5);
+    padding: var(--sp-6) var(--edge) var(--sp-5);
   }
-  .rc-source { border-left: 1px solid var(--accent-hair); }
-  .rc-print { position: relative; flex: none; width: var(--fit); height: calc(var(--fit) / var(--ar, 1.5)); }
-  .rc-print > img, .rc-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-  .rc-print > img { object-fit: contain; -webkit-user-select: none; user-select: none; }
-  .rc-print > img:not([src]) { visibility: hidden; }
+  /* Your photo, fitted in its own shape to what the stage leaves, its caption at its width under it. */
+  .rc-mine {
+    --cap: 2.25rem; --gap: 0.5rem;
+    --fit: min(100cqw, (100cqh - var(--cap) - var(--gap)) * var(--ar, 1.5));
+    flex: 1 1 0; min-height: 12rem; margin: 0; container-type: size;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .rc-sheet.is-clip .rc-mine:has(> .rc-scrubrow:not([hidden])) { --cap: calc(2.25rem + var(--hit) + var(--gap)); }
+  .rc-frame {
+    position: relative; flex: none; width: var(--fit); height: calc(var(--fit) / var(--ar, 1.5));
+    overflow: hidden; background: var(--surface-1);
+  }
+  .rc-sheet:not(.has-photo) .rc-frame { background: none; overflow: visible; }
+  .rc-print { position: absolute; inset: 0; transform-origin: 0 0; }
+  .rc-print > canvas, .rc-print > .rc-zoomed { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+  .rc-print > .rc-zoomed { pointer-events: none; }
 
   /* The empty frame: the notebook's drop zone (crop marks), its two ways in the middle. */
   .rc-empty {
@@ -236,249 +323,317 @@ const accept = [
   @media (prefers-reduced-motion: no-preference) {
     .rc-empty { transition: background-position 420ms var(--spring-move), background-size 420ms var(--spring-move), background-color 160ms, border-color 160ms; }
   }
-  .rc-sheet.has-photo .rc-empty, .rc-sheet:not(.has-photo) .rc-canvas { display: none; }
+  .rc-sheet.has-photo .rc-empty, .rc-sheet:not(.has-photo) .rc-print > canvas { display: none; }
 
-  /* Hold for the original: the photo is the control, so no text selection or long-press callout. */
-  .rc-canvas { cursor: zoom-in; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  .rc-canvas:focus { outline: none; }
-  .rc-sheet.is-holding .rc-canvas { cursor: zoom-out; }
-  .rc-sheet.is-wiping .rc-canvas { cursor: ew-resize; touch-action: none; }
-  /* Before on the left of the line, after on the right; drag it, or the arrow keys (Match's .mx-divider). */
+  /* The photo is the control: hold for the original, drag the line, pinch to look closer. */
+  .rc-print > canvas { cursor: zoom-in; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .rc-print > canvas:focus { outline: none; }
+  .rc-sheet.is-zoomed .rc-print > canvas { cursor: grab; }
+  .rc-sheet.is-panning .rc-print > canvas { cursor: grabbing; }
+  .rc-sheet.is-holding .rc-print > canvas { cursor: zoom-out; }
+  .rc-sheet.is-wiping .rc-print > canvas { cursor: ew-resize; }
+  /* Before on the left of the line, after on the right; drag it, or the arrow keys. */
   .rc-line {
-    position: absolute; top: 0; bottom: 0; width: 2px; translate: -1px 0; cursor: ew-resize; touch-action: none;
-    background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+    position: absolute; top: 0; bottom: 0; width: 1px; translate: -0.5px 0; cursor: ew-resize; touch-action: none;
+    background: color-mix(in oklab, #fff 85%, transparent); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.3);
   }
   .rc-line[hidden] { display: none; }
   .rc-line::before { content: ''; position: absolute; inset: 0 calc(var(--hit) / -2); }
   .rc-line::after {
-    content: ''; position: absolute; top: 50%; left: 50%; width: 22px; height: 22px; translate: -50% -50%;
-    border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+    content: ''; position: absolute; top: 50%; left: 50%; width: 18px; height: 18px; translate: -50% -50%;
+    border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.45);
   }
   .rc-line:focus { outline: none; }
   .rc-line:focus-visible::after { outline: 2px solid var(--accent-mix); outline-offset: 2px; }
 
-  /* Captions under the pictures, a contact sheet's: never over them. */
+  /* The caption, as a contact sheet's: whose it is and Change, the hint or the zoom at the far end. */
   .rc-cap {
     flex: none; width: var(--fit); min-height: var(--cap); margin-top: var(--gap);
     display: flex; align-items: center; gap: 0.4rem; min-width: 0;
     font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--fg);
   }
   .rc-sheet:not(.has-photo) .rc-mine .rc-cap { visibility: hidden; }
-  /* A clip: the scrubber is a second row under the caption, across the
-     photo's width, and the photo's fit keeps room for both. */
-  .rc-sheet.is-clip .rc-mine:has(> .rc-scrubrow:not([hidden])) { --cap: calc(var(--hit) * 2 + var(--gap)); }
-  .rc-sheet.is-clip .rc-mine .rc-cap { min-height: var(--hit); }
+  .rc-name { white-space: nowrap; }
+  .rc-dot { color: var(--muted); }
+  .rc-hint, .rc-zoom-say {
+    margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: var(--t-caption); color: var(--secondary); transition: opacity 160ms;
+  }
+  .rc-zoom-say { font-family: var(--font-data); color: var(--muted); }
+  .rc-zoom-say[hidden] { display: none; }
+  .rc-sheet.is-holding .rc-hint, .rc-sheet.is-wiping .rc-hint, .rc-sheet.is-zoomed .rc-hint { opacity: 0; }
+  @media (pointer: coarse) { .rc-hint { display: none; } }
+
+  /* Text buttons: Change, Add, Remove, Undo, Reset. */
+  .rc-text {
+    appearance: none; border: 0; background: none; cursor: pointer; padding: 0 0.2rem; margin: 0 -0.2rem;
+    min-height: var(--hit); font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--secondary);
+    text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px;
+  }
+  .rc-text:hover { color: var(--fg); text-decoration-color: currentColor; }
+  .rc-text:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: 2px; border-radius: var(--r-xs); }
+  .rc-text[hidden] { display: none; }
+  .rc-text:disabled { color: var(--muted); text-decoration: none; cursor: default; opacity: 0.6; }
+
+  /* A clip: the scrubber, a second row under the caption, at the photo's width. */
   .rc-scrubrow {
     flex: none; width: var(--fit); min-height: var(--hit); margin-top: var(--gap);
     display: flex; align-items: center; gap: 0.8rem; min-width: 0;
   }
   .rc-scrubrow[hidden] { display: none; }
   .rc-scrub { flex: 1 1 0; min-width: 0; height: var(--hit); }
-  .rc-scrub-t {
-    flex: none; min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums;
-    font-family: var(--font-note); font-style: italic; font-size: var(--t-footnote); color: var(--muted);
+  .rc-scrub-t { flex: none; min-width: 3.4em; text-align: right; font-family: var(--font-data); font-size: var(--t-caption); color: var(--muted); }
+
+  /* Section labels: the notebook's italic, a count in the data face, a hairline to the edge (Inspiration's "Photographers"). */
+  .rc-k {
+    display: flex; align-items: baseline; gap: 0.5rem; margin: 0 0 var(--sp-3);
+    font-family: var(--font-note); font-style: italic; font-weight: 500; font-size: var(--t-note); line-height: 1.2;
+    letter-spacing: 0; color: var(--fg);
   }
-  .rc-name { white-space: nowrap; }
-  .rc-dot { color: var(--muted); }
-  .rc-change {
-    appearance: none; border: 0; background: none; cursor: pointer; padding: 0 0.2rem; margin: 0 -0.2rem;
-    min-height: var(--hit); font: inherit; color: var(--secondary);
-    text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px;
+  .rc-k::after { content: ''; flex: 1 1 0; min-width: 1rem; align-self: center; height: 1px; background: var(--hair); }
+  .rc-count { font-family: var(--font-data); font-style: normal; font-size: var(--t-caption-2); color: var(--muted); }
+  .rc-count:empty { display: none; }
+
+  /* From Inspiration: your photo in each picture's colours, a row of small prints, each with its band. */
+  .rc-strip { flex: none; min-width: 0; }
+  .rc-strip[hidden] { display: none; }
+  .rc-strip-list {
+    display: flex; gap: 10px; margin: 0; padding: 0 0 6px; list-style: none;
+    overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 2.5rem), transparent);
   }
-  .rc-change:hover { color: var(--fg); text-decoration-color: currentColor; }
-  .rc-change:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: 2px; border-radius: var(--r-xs); }
-  .rc-holdhint {
-    margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    font-size: var(--t-caption); color: var(--secondary); transition: opacity 160ms;
+  .rc-strip-list::-webkit-scrollbar { display: none; }
+  .rc-strip-list > li { flex: none; scroll-snap-align: start; }
+  .rc-tile {
+    appearance: none; display: flex; flex-direction: column; gap: 4px; padding: 0; margin: 0; border: 0; background: none; cursor: pointer;
   }
-  .rc-sheet.is-holding .rc-holdhint, .rc-sheet.is-wiping .rc-holdhint { opacity: 0; }
-  /* The colours, under the picture: its bar (the viewer's .lb-palette, widths
-     by share), each a tap to pick it; under it the one picked: its colour, hex
-     and Amount; then Add, Remove and Reset. Room for the three rows is kept in
-     the picture's fit (--cap); each row fits 14rem, so none spills. */
-  .rc-source { --cap: calc(28px + var(--hit) * 2 + 0.5rem); }
-  .rc-source .rc-cap { flex-direction: column; align-items: stretch; gap: 0.25rem; min-width: min(100cqw, 14rem); }
-  .rc-edit, .rc-acts { display: flex; align-items: center; gap: 0.45rem; min-width: 0; min-height: var(--hit); }
-  .rc-acts { gap: 1.1rem; }
-  .rc-bar { flex: none; width: 100%; min-width: 0; display: flex; height: 28px; border-radius: var(--r-xs); overflow: hidden; }
+  .rc-tile-print { position: relative; display: block; height: 64px; aspect-ratio: var(--ar, 1.5); background: var(--surface-1); overflow: hidden; }
+  .rc-tile-print > canvas, .rc-tile-print > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
+  .rc-tile-band { display: flex; height: 3px; gap: 1px; }
+  .rc-tile-band > i { flex: var(--share, 1) 1 0; background: var(--sw); }
+  /* The one in use: a hairline under its band. */
+  .rc-tile::after { content: ''; height: 1px; margin-top: 2px; background: transparent; transition: background 160ms; }
+  .rc-tile[aria-pressed='true']::after { background: var(--fg); }
+  .rc-tile:hover .rc-tile-print { outline: 1px solid var(--rule); outline-offset: 2px; }
+  .rc-tile:focus-visible { outline: none; }
+  .rc-tile:focus-visible .rc-tile-print { outline: 2px solid var(--accent-mix); outline-offset: 2px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .rc-tile-print > canvas { animation: rcFade 300ms var(--ease) both; }
+  }
+
+  /* ── The panel ──────────────────────────────────────────────────────── */
+  .rc-panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--accent-hair); }
+  .rc-panel-in {
+    flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+    display: flex; flex-direction: column; gap: var(--sp-6);
+    padding: var(--sp-6) var(--sp-5) var(--sp-5);
+  }
+  .rc-sec { min-width: 0; }
+
+  /* The picture whose colours they are, at the panel's width; a tap on it takes a colour. */
+  .rc-source { margin: 0 0 var(--sp-4); }
+  .rc-pic {
+    position: relative; width: min(100%, 34vh * var(--ar, 1.5)); aspect-ratio: var(--ar, 1.5);
+    background: var(--surface-1); cursor: crosshair; touch-action: none;
+  }
+  .rc-pic > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .rc-pic > img:not([src]) { visibility: hidden; }
+  .rc-sheet.is-own .rc-pic { cursor: default; touch-action: auto; }
+  /* Taking a colour wants the exact point: the crosshair, not the app's ring (as Match's wipe hides it). */
+  @media (hover: hover) and (pointer: fine) {
+    body.ring-pointer:not(:has(dialog:modal)) .rc-sheet:not(.is-own) .rc-pic,
+    body.ring-pointer:not(:has(dialog:modal)) .rc-sheet:not(.is-own) .rc-pic * { cursor: crosshair !important; }
+    body:has(.rc-sheet:not(.is-own) .rc-pic:hover) .cursor-ring { opacity: 0 !important; }
+  }
+  /* Your own colours, with no picture: the colours large, as paint chips, widths by share. */
+  .rc-chips { position: absolute; inset: 0; display: none; gap: 2px; }
+  .rc-sheet.is-own .rc-chips { display: flex; }
+  .rc-sheet.is-own .rc-pic > img { display: none; }
+  .rc-chip { flex: var(--share, 1) 1 0; min-width: 3px; background: var(--sw); cursor: pointer; }
+  .rc-chip.is-on { box-shadow: inset 0 -3px 0 var(--fg); }
+  /* Under a finger: the colour it will take, in a ring above the touch. */
+  .rc-loupe {
+    position: absolute; z-index: 1; width: 44px; height: 44px; margin: -64px 0 0 -22px; border-radius: 50%; pointer-events: none;
+    background: var(--sw, transparent); box-shadow: 0 0 0 2px #fff, 0 2px 10px rgb(0 0 0 / 0.5);
+  }
+  .rc-loupe[hidden] { display: none; }
+
+  /* The band: one bar of the colours, widths by share, square ends; the picked one ruled under. */
+  .rc-bar { display: flex; gap: 2px; height: 28px; min-width: 0; }
   .rc-sw {
-    appearance: none; border: 0; padding: 0; margin: 0; min-width: 24px; height: 100%; cursor: pointer;
+    position: relative; appearance: none; border: 0; padding: 0; margin: 0; min-width: 16px; height: 100%; cursor: pointer;
     background: var(--sw); flex: var(--share, 1) 1 0;
   }
-  .rc-sw[aria-checked='true'] { box-shadow: inset 0 0 0 2px var(--fg), inset 0 0 0 3.5px var(--bg); }
-  .rc-sw:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: -2px; }
-  .rc-change[hidden] { display: none; }
-  .rc-change:disabled { color: var(--muted); text-decoration: none; cursor: default; }
+  .rc-sw::after { content: ''; position: absolute; left: 0; right: 0; bottom: -7px; height: 2px; background: transparent; transition: background 140ms; }
+  .rc-sw[aria-checked='true']::after { background: var(--fg); }
+  .rc-sw:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: 2px; }
+
+  /* The picked colour: its well, its hex in the data face, its Amount and percent. */
+  .rc-edit { display: flex; align-items: center; gap: 0.7rem; min-width: 0; min-height: var(--hit); margin-top: var(--sp-4); }
   .rc-wheel {
-    flex: none; width: var(--hit); height: var(--hit); padding: 0; border: 1px solid var(--separator); border-radius: var(--r-xs);
+    flex: none; width: 28px; height: 28px; padding: 0; border: 1px solid var(--separator); border-radius: 2px;
     background: none; cursor: pointer;
   }
-  .rc-wheel::-webkit-color-swatch-wrapper { padding: 3px; }
-  .rc-wheel::-webkit-color-swatch { border: 0; border-radius: 2px; }
-  .rc-wheel::-moz-color-swatch { border: 0; border-radius: 2px; }
+  .rc-wheel::-webkit-color-swatch-wrapper { padding: 2px; }
+  .rc-wheel::-webkit-color-swatch { border: 0; border-radius: 1px; }
+  .rc-wheel::-moz-color-swatch { border: 0; border-radius: 1px; }
   .rc-hex {
-    flex: none; width: calc(7ch + 1.1rem + 2px); height: var(--hit); padding: 0 0.5rem; border: 1px solid var(--separator); border-radius: var(--r-xs);
-    background: transparent; color: var(--fg); font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--t-footnote);
+    flex: none; width: 8ch; height: 28px; padding: 0; border: 0; border-bottom: 1px solid transparent; border-radius: 0;
+    background: transparent; color: var(--fg); font-family: var(--font-data); font-size: var(--t-footnote);
   }
-  .rc-hex:focus-visible, .rc-wheel:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: 1px; }
+  .rc-hex:hover { border-bottom-color: var(--rule); }
+  .rc-hex:focus { outline: none; border-bottom-color: var(--fg); }
+  .rc-wheel:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: 2px; }
   .rc-amount { flex: 1 1 4rem; min-width: 2.5rem; height: var(--hit); }
-  .rc-amount-say { flex: none; min-width: 2.6em; text-align: right; font-family: var(--font-note); font-style: italic; font-size: var(--t-footnote); color: var(--muted); }
+  .rc-amount-say { flex: none; min-width: 3.2ch; text-align: right; font-family: var(--font-data); font-size: var(--t-caption); color: var(--muted); }
   .rc-amount:disabled + .rc-amount-say { opacity: 0.5; }
+  .rc-acts { display: flex; align-items: center; gap: 1.2rem; min-height: var(--hit); }
 
-  /* Your own colours, with no picture: the colours large, as paint chips, widths by share. */
-  .rc-chips { position: absolute; inset: 0; display: none; border-radius: 2px; overflow: hidden; }
-  .rc-sheet.is-own .rc-chips { display: flex; }
-  .rc-sheet.is-own .rc-source .rc-print > img { display: none; }
-  .rc-chip { flex: var(--share, 1) 1 0; min-width: 3px; background: var(--sw); cursor: pointer; }
-  .rc-chip.is-on { box-shadow: inset 0 -4px 0 var(--fg); }
-
-  /* Match's .mx-bar: Strength None to Full, then Before / after. */
-  .rc-controls {
-    flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.4rem 1.6rem;
-    padding: 0.6rem var(--edge); border-top: 1px solid var(--accent-hair);
-  }
-  .rc-strength { display: flex; align-items: center; gap: 0.8rem; flex: 1 1 18rem; max-width: 30rem; }
-  .rc-strength input { flex: 1; min-width: 0; height: var(--hit); }
+  /* Strength: None to Full, Match's ends. */
+  .rc-strength { display: flex; align-items: center; gap: 0.8rem; min-width: 0; }
+  .rc-strength input { flex: 1 1 0; min-width: 0; height: var(--hit); }
   .rc-end { flex: none; font-family: var(--font-note); font-style: italic; font-size: var(--t-footnote); color: var(--muted); }
-  .rc-check {
-    display: flex; align-items: center; gap: 0.55rem; min-height: var(--hit); cursor: pointer;
-    font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--muted);
-  }
-  .rc-check:hover { color: var(--fg); }
-  .rc-check:has(input:disabled) { cursor: default; color: var(--muted); }
 
-  /* Match's .mx-actions: the one filled action first, then the preset, then how close Lightroom gets. */
+  /* Light, Masks, Before / after: a name, a dotted leader, its switch. */
+  .rc-rows { display: flex; flex-direction: column; border-top: 1px solid var(--hair); padding-top: var(--sp-2); }
+  .rc-row {
+    display: flex; align-items: center; gap: 0.6rem; min-height: var(--hit); cursor: pointer;
+    font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--fg);
+  }
+  .rc-row[hidden] { display: none; }
+  .rc-row::after { content: ''; order: 1; flex: 1 1 1.5rem; min-width: 1.5rem; border-bottom: 1px dotted var(--leader); transform: translateY(0.2em); }
+  .rc-row-k { order: 0; }
+  .rc-row .switch { order: 2; }
+  .rc-row:has(input:disabled) { cursor: default; color: var(--muted); }
+
+  /* The foot: Save, Lightroom, LUT; an off button reads as off, not pressed. */
   .rc-actions {
-    flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem;
-    padding: 0.85rem var(--edge) calc(0.85rem + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--accent-hair);
-    background: color-mix(in oklab, var(--bg) 96%, #000);
+    flex: none; display: flex; align-items: center; gap: 0.5rem;
+    padding: var(--sp-4) var(--sp-5) calc(var(--sp-4) + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--accent-hair);
   }
-  .rc-actions .btn { min-width: 6.5rem; }
-  .rc-word { font-family: var(--font-ui); font-size: var(--t-caption); color: var(--secondary); }
-  .rc-word:empty { display: none; }
+  .rc-actions .btn { flex: 1 1 0; min-width: 0; padding-inline: 0.6rem; }
+  .rc-sheet .btn-primary:disabled { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--separator); opacity: 1; }
+  .rc-sheet.is-clip #rc-image, .rc-sheet.is-clip #rc-lr-open { display: none; }
 
-  /* The LUT sheet (#228): a card over the Recolour sheet (89), above the
-     picker (90), under the corner note (95). On the footer's ground, with
-     the sheet's hairlines between its header, rows and footer. */
-  .rc-lut {
+  /* ── The small sheets: Lightroom and LUT ─────────────────────────────── */
+  .rc-card-sheet {
     position: fixed; inset: 0; z-index: 91;
     display: flex; align-items: center; justify-content: center; padding: 1rem;
-    background: rgb(0 0 0 / 0.45); overscroll-behavior: contain;
+    background: rgb(0 0 0 / 0.5); overscroll-behavior: contain;
   }
-  .rc-lut[hidden] { display: none; }
+  .rc-card-sheet[hidden] { display: none; }
   @media (prefers-reduced-motion: no-preference) {
-    .rc-lut:not([hidden]) { animation: rcFade 160ms var(--ease) both; }
+    .rc-card-sheet:not([hidden]) { animation: rcFade 160ms var(--ease) both; }
+    .rc-card-sheet:not([hidden]) .rc-card { animation: rcRise 260ms var(--ease) both; }
   }
-  .rc-lut-card {
+  .rc-card {
     width: min(25rem, 100vw - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain;
     display: flex; flex-direction: column;
-    background: color-mix(in oklab, var(--bg) 96%, #000); color: var(--fg);
+    background: var(--bg); color: var(--fg);
     border: 1px solid var(--accent-hair); border-radius: var(--r-md);
+    box-shadow: 0 24px 60px rgb(0 0 0 / 0.5);
   }
-  .rc-lut-head {
+  .rc-card-head {
     flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
-    padding: 0.7rem 0.7rem 0.7rem 1.1rem; border-bottom: 1px solid var(--accent-hair);
+    padding: 0.7rem 0.7rem 0.7rem 1.25rem; border-bottom: 1px solid var(--accent-hair);
   }
-  .rc-lut-title {
+  .rc-card-title {
     margin: 0; font-family: var(--font-note); font-style: italic; font-weight: 500; font-size: 1.15rem;
     line-height: 1.25; letter-spacing: 0; color: var(--fg);
   }
-  .rc-lut .rc-lut-head .rc-lut-close { position: static; flex: 0 0 auto; }
+  .rc-card-sheet .rc-card-head .rc-card-close { position: static; flex: 0 0 auto; }
   /* Each row a label and its control, the labels in one column. */
-  .rc-lut-rows {
+  .rc-card-rows {
     display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 0.55rem 1.1rem;
-    padding: 0.9rem 1.1rem;
+    padding: 1rem 1.25rem;
   }
-  .rc-lut-row { display: contents; }
-  .rc-lut-row[hidden] { display: none; }
-  .rc-lut-k { font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--secondary); }
-  .rc-lut-seg { justify-self: start; max-width: 100%; }
+  .rc-card-row { display: contents; }
+  .rc-card-row[hidden] { display: none; }
+  .rc-card-k { font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--secondary); }
+  .rc-seg { justify-self: start; max-width: 100%; }
   /* Inspiration's .insp-groupby buttons. */
-  .rc-lut-seg button {
+  .rc-seg button {
     appearance: none; background: transparent; border: 0; color: var(--secondary); white-space: nowrap;
     font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500;
     cursor: pointer; min-height: calc(var(--hit) - 6px); padding: 0 1rem; border-radius: 999px;
     transition: color 140ms var(--ease);
   }
-  .rc-lut-seg button:hover, .rc-lut-seg button[aria-pressed='true'] { color: var(--fg); }
-  .rc-lut-seg button:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: 1px; }
-  .rc-lut-strength { display: flex; align-items: center; gap: 0.8rem; min-width: 0; }
-  .rc-lut-strength input { flex: 1 1 0; min-width: 0; height: var(--hit); }
-  .rc-lut-foot {
+  .rc-seg button:hover, .rc-seg button[aria-pressed='true'] { color: var(--fg); }
+  .rc-seg button:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: 1px; }
+  .rc-card-foot {
     flex: none; display: flex; align-items: center; gap: 0.9rem;
-    padding: 0.85rem 1.1rem; border-top: 1px solid var(--accent-hair);
+    padding: 0.9rem 1.25rem; border-top: 1px solid var(--accent-hair);
   }
-  .rc-lut-foot .btn { min-width: 6.5rem; }
+  .rc-card-foot .btn { min-width: 7rem; }
+  .rc-word { min-width: 0; font-family: var(--font-note); font-style: italic; font-size: var(--t-footnote); color: var(--secondary); }
+  .rc-word:empty { display: none; }
   /* Scout's .infotip: a small circle, its target 24 px, 44 on touch. */
-  .rc-lut-info {
-    position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  .rc-info {
+    position: relative; flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center;
     width: 24px; height: 24px; padding: 0 0 1px; border: 1px solid var(--muted); border-radius: 50%;
     background: transparent; color: var(--secondary); cursor: pointer;
     font-family: var(--font-note); font-style: italic; font-size: var(--t-footnote); line-height: 1;
     transition: border-color 140ms, color 140ms, background 140ms;
   }
-  .rc-lut-info:hover, .rc-lut-info[aria-expanded='true'] {
-    border-color: var(--fg); color: var(--fg); background: color-mix(in oklab, var(--fg) 12%, transparent);
-  }
-  .rc-lut-info:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: 2px; }
-  @media (pointer: coarse) { .rc-lut-info::before { content: ''; position: absolute; inset: -11px; border-radius: 50%; } }
-  /* The three steps in Resolve, inline under the footer (never floated in a sheet). */
-  .rc-lut-steps {
-    margin: 0; padding: 0 1.1rem 1rem 2.45rem;
+  .rc-info:hover, .rc-info[aria-expanded='true'] { border-color: var(--fg); color: var(--fg); background: color-mix(in oklab, var(--fg) 12%, transparent); }
+  .rc-info:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: 2px; }
+  @media (pointer: coarse) { .rc-info::before { content: ''; position: absolute; inset: -11px; border-radius: 50%; } }
+  .rc-card-steps {
+    margin: 0; padding: 0 1.25rem 1.1rem 2.6rem;
     font-family: var(--font-ui); font-size: var(--t-footnote); line-height: 1.45; color: var(--secondary);
   }
-  .rc-lut-steps[hidden] { display: none; }
-  .rc-lut-steps li + li { margin-top: 0.2rem; }
-  .rc-lut-steps li::marker { font-family: var(--font-note); font-style: italic; color: var(--muted); }
-  /* The phone: a bottom sheet, its top corners rounded, clear of the home indicator. */
-  @media (max-width: 640px) {
-    .rc-lut { align-items: flex-end; padding: 0; }
-    .rc-lut-card {
-      width: 100%; max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 1rem);
-      border-width: 1px 0 0; border-radius: var(--r-lg) var(--r-lg) 0 0;
-      padding-bottom: env(safe-area-inset-bottom, 0px);
+  .rc-card-steps[hidden] { display: none; }
+  .rc-card-steps li + li { margin-top: 0.2rem; }
+  .rc-card-steps li::marker { font-family: var(--font-note); font-style: italic; color: var(--muted); }
+
+  /* ── iPad portrait and narrow windows: the stage over the panel ─────── */
+  @media (max-width: 1023.98px) {
+    .rc-body { display: flex; flex-direction: column; }
+    .rc-stage { flex: 1 1 0; min-height: 0; padding: var(--sp-5) var(--edge) var(--sp-3); gap: var(--sp-4); }
+    .rc-panel { flex: none; max-height: 52dvh; border-left: 0; border-top: 1px solid var(--accent-hair); }
+    .rc-panel-in {
+      flex: 0 1 auto; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-content: start;
+      gap: var(--sp-4) var(--sp-6); padding: var(--sp-5) var(--edge) var(--sp-4);
     }
+    .rc-colours { grid-row: span 2; }
+    .rc-colours-in { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+    .rc-source { margin: 0; }
+    .rc-pic { width: min(17vw, 12vh * var(--ar, 1.5)); }
+    .rc-actions { padding-inline: var(--edge); }
+    .rc-actions .btn { flex: 0 1 9rem; }
   }
 
-  /* Phone and narrow windows: your photo full width, its caption, then the
-     picture as a small row (its thumbnail and bar), the controls, and the
-     footer on the bottom edge. */
-  @media (max-width: 819.98px) {
+  /* ── Phone: your photo, the strip, then the panel's sections, the foot pinned ─ */
+  @media (max-width: 640px) {
     .rc-sheet { overflow-y: auto; }
     .rc-head { padding: calc(env(safe-area-inset-top, 0px) + 0.8rem) 1.1rem 0.7rem; }
     .rc-sub { font-size: var(--t-caption); }
-    /* The stage is the one fitted here: your photo as large as leaves room for
-       its caption and the picture's row, straight under the header, the three
-       kept together; any height to spare goes under the picture's row. */
-    .rc-stage { flex: 1 1 0; min-height: 17rem; container-type: size; display: flex; flex-direction: column; justify-content: flex-start; }
-    .rc-mine {
-      --rest: calc(1rem + var(--cap) + var(--gap) + 56px + var(--hit) * 2 + 0.4rem + 1.2rem);
-      --fit: min(100cqw - 2.2rem, (100cqh - var(--rest)) * var(--ar, 1.5));
-      flex: none; container-type: normal; padding: 0.75rem 1.1rem 0.25rem;
-    }
-    .rc-source {
-      flex: none; container-type: normal; flex-direction: row; justify-content: flex-start; gap: 0.75rem;
-      padding: 0.6rem 1.1rem; border-left: 0;
-    }
-    /* The picture's thumbnail with the bar beside it, then the picked colour's row and the actions, full width. */
-    .rc-source { flex-wrap: wrap; row-gap: 0.2rem; }
-    .rc-source .rc-print { width: auto; height: 56px; aspect-ratio: var(--ar, 1.5); }
-    .rc-source .rc-cap { display: contents; }
-    .rc-source .rc-bar { flex: 1 1 0; width: auto; align-self: center; }
-    .rc-source .rc-edit, .rc-source .rc-acts { flex: 1 1 100%; }
-    .rc-controls { padding: 0.35rem 1.1rem; gap: 0 1rem; }
-    .rc-strength { flex: 1 1 11rem; max-width: none; }
+    .rc-body { flex: 1 0 auto; min-height: auto; }
+    .rc-stage { flex: none; padding: var(--sp-4) 1.1rem var(--sp-2); }
+    .rc-mine { flex: none; min-height: 0; container-type: inline-size; }
+    .rc-mine { --fit: min(100cqw, (62dvh - var(--cap)) * var(--ar, 1.5)); }
+    .rc-tile-print { height: 56px; }
+    .rc-panel { max-height: none; flex: 1 0 auto; border-top: 0; }
+    .rc-panel-in { display: flex; overflow: visible; gap: var(--sp-5); padding: var(--sp-3) 1.1rem var(--sp-5); }
+    .rc-colours-in { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-3); align-items: start; }
+    .rc-pic { width: auto; height: 64px; }
+    .rc-edit { margin-top: var(--sp-3); }
+    .rc-bar { height: var(--hit); }
     .rc-actions {
-      position: sticky; bottom: 0; gap: 0.45rem;
-      padding: 0.75rem 1.1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+      position: sticky; bottom: 0; gap: 0.45rem; padding: 0.75rem 1.1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+      background: var(--glass-bg-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
     }
-    .rc-actions .btn { flex: 1 1 0; min-width: 0; }
-    /* LUT is one short word: it takes its own width, so Download preset keeps its own; alone (a clip) it fills the row. */
-    .rc-actions #rc-lut-open { flex: 0 0 auto; }
-    .rc-sheet.is-clip .rc-actions #rc-lut-open { flex: 1 1 0; }
+    .rc-actions .btn { flex: 1 1 0; }
+    .rc-card-sheet { align-items: flex-end; padding: 0; }
+    .rc-card {
+      width: 100%; max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 1rem);
+      border-width: 1px 0 0; border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: none;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     .rc-sheet, .rc-sheet *, .rc-sheet *::before, .rc-sheet *::after,
-    .rc-lut, .rc-lut *, .rc-lut *::before, .rc-lut *::after { animation: none !important; transition: none !important; }
+    .rc-card-sheet, .rc-card-sheet *, .rc-card-sheet *::before, .rc-card-sheet *::after { animation: none !important; transition: none !important; }
   }
 </style>

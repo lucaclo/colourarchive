@@ -1,11 +1,14 @@
 /**
  * Recolour (#227): a viewer's colour bar on another photo. The Archive's ⓘ →
  * Recolour → the empty frame → From your archive → preview → hold → Before /
- * after → Strength → Save and Download preset → Change; the picture whose
- * colours they are, beside it; the picker's keys kept from the viewer; a Save
- * closed before its answer; the Inspiration viewer's ⓘ and bar; an import that
- * leaves nothing behind; a RAW named .jpeg previewed at full size, not its
- * thumbnail; and the preview shader against `lookup` (table.ts).
+ * after → Strength → Save and Lightroom → Change; the picture whose colours
+ * they are, beside it; the picker's keys kept from the viewer; a Save closed
+ * before its answer; the Inspiration viewer's ⓘ and bar; an import that leaves
+ * nothing behind; a RAW named .jpeg previewed at full size, not its thumbnail;
+ * and the preview shader against `lookup` (table.ts). The overhaul (25 Dec):
+ * undo and redo, a colour taken from the picture (click and touch), the
+ * session kept, From Inspiration, Light, Lightroom's word before Download, and
+ * no long task while a colour is dragged (the grade is the worker's).
  *
  * Against a throwaway server only. Every write to /api but Recolour's own is
  * answered here, so opening photos writes nothing; the data folder's files are
@@ -23,6 +26,7 @@ import type { Browser, BrowserContext, Page } from 'playwright';
 import { DATA, launch, ORIGIN, SIZES } from './r13';
 import { recolourTitle } from '../src/lib/match/names';
 import { makeGrade, parseSwatches } from '../src/lib/recolour/grade';
+import { readSwatches } from '../src/lib/recolour/own';
 import { THUMB, fixtureDng } from '../src/lib/raw-fixture';
 
 /** Where the Mac keeps an import until the sheet closes (lib/recolour/imports.ts). */
@@ -119,8 +123,8 @@ async function archiveSheet(p: Page): Promise<string> {
   await p.waitForSelector('#rc-sheet:not([hidden])');
   return sourceId;
 }
-/** Another colourful photo, picked in "From your archive", and drawn. */
-async function pickTarget(p: Page, sourceId: string) {
+/** Another colourful photo, picked in "From your archive", and drawn. Its id. */
+async function pickTarget(p: Page, sourceId: string): Promise<string> {
   await p.click('#rc-archive');
   await p.waitForSelector('#album-picker:not([hidden])');
   const targetId = await p.evaluate(`(() => {
@@ -134,12 +138,32 @@ async function pickTarget(p: Page, sourceId: string) {
   await p.waitForSelector('#rc-sheet.has-photo');
   await p.waitForFunction('document.querySelector(".rc-canvas")?.width > 0');
   await frames();
+  return targetId;
 }
 const box = async (p: Page, selector: string) => {
   const b = await p.locator(selector).boundingBox();
   assert.ok(b, `${selector} is laid out`);
   return b;
 };
+/** What waits for a photo: Strength, Light, Before / after, Save, Lightroom. */
+const CONTROLS = ['rc-strength', 'rc-light', 'rc-wipe', 'rc-image', 'rc-lr-open'];
+/** The preview's grade is here: no job on its way to the worker (the sheet's `data-grading`), and a frame drawn. */
+async function graded(p: Page) {
+  await p.waitForFunction('!("grading" in document.getElementById("rc-sheet").dataset)', undefined, { timeout: 30_000 });
+  await frames();
+}
+/** The sheet's entrance over (its panel rises 6 px), so a point measured is where it stays. */
+const still = (p: Page) => p.waitForFunction('document.getElementById("rc-sheet").getAnimations({ subtree: true }).every((a) => a.playState !== "running")');
+/** Lightroom or LUT, opened from the sheet's foot, the focus inside it. */
+async function openCard(p: Page, id: 'rc-lr' | 'rc-lut') {
+  await p.click(`#${id}-open`);
+  await p.waitForSelector(`#${id}:not([hidden])`);
+  await p.waitForFunction(`document.getElementById(${JSON.stringify(id)}).contains(document.activeElement)`);
+}
+/** The bar's colours, as their radios name them ("#rrggbb, 24%"). */
+const labels = (p: Page) => p.locator('#rc-bar > .rc-sw').evaluateAll((b) => b.map((x) => x.getAttribute('aria-label') ?? ''));
+/** The page's Inspiration pictures with colours, as Recolour was given them. */
+const boardsOn = (p: Page) => p.evaluate('JSON.parse(document.getElementById("rc-boards")?.textContent || "[]")') as Promise<{ id: string; name: string; swatches: string; thumb: string; ar: number }[]>;
 
 before(async () => {
   assert.ok(DATA && fs.existsSync(DATA), 'E2E_DATA names the throwaway data folder');
@@ -155,7 +179,7 @@ after(async () => {
   sameFiles();
 });
 
-test('Archive: ⓘ, Recolour, the empty frame, From your archive, the preview, hold, Before / after, Strength, Save, Download preset, Change', async () => {
+test('Archive: ⓘ, Recolour, the empty frame, From your archive, the preview, hold, Before / after, Strength, Save, Lightroom, Change', async () => {
   const p = await page('/');
   const sourceId = await archiveSheet(p);
   const button = p.locator('#lb-caption .lb-recolour');
@@ -182,12 +206,19 @@ test('Archive: ⓘ, Recolour, the empty frame, From your archive, the preview, h
 
   // The empty frame: crop marks and the two ways, the rest there but off.
   await p.locator('#rc-empty').waitFor({ state: 'visible' });
+  await still(p);
   assert.equal(await p.locator('#rc-empty.cropmarks #rc-archive').textContent(), 'From your archive');
   assert.equal(await p.locator('#rc-empty.cropmarks #rc-import').textContent(), 'Import');
-  for (const id of ['rc-strength', 'rc-wipe', 'rc-image', 'rc-preset']) assert.equal(await p.locator(`#${id}`).isDisabled(), true, `${id} waits for a photo`);
+  for (const id of CONTROLS) assert.equal(await p.locator(`#${id}`).isDisabled(), true, `${id} waits for a photo`);
   assert.equal(await p.locator('#rc-image').textContent(), 'Save');
-  assert.equal(await p.locator('#rc-preset').textContent(), 'Download preset');
-  const controlsThen = await box(p, '.rc-controls');
+  assert.equal(await p.locator('#rc-lr-open').textContent(), 'Lightroom');
+  assert.equal(await p.locator('#rc-strip').isHidden(), true, 'no strip without a photo');
+  // The panel's own layout: where its controls sit in it (the head over it may grow by its sub's line).
+  const inPanel = async () => {
+    const [panel, strength] = await Promise.all([box(p, '.rc-panel'), box(p, '#rc-strength')]);
+    return { x: panel.x, width: panel.width, strength: [strength.x - panel.x, strength.y - panel.y, strength.width] };
+  };
+  const controlsThen = await inPanel();
 
   await p.click('#rc-archive');
   await p.waitForSelector('#album-picker:not([hidden])');
@@ -199,14 +230,14 @@ test('Archive: ⓘ, Recolour, the empty frame, From your archive, the preview, h
   await pickTarget(p, sourceId);
   assert.equal(await p.locator('#album-picker').isHidden(), true);
   assert.equal(await p.locator('#rc-empty').isHidden(), true);
-  assert.deepEqual(await box(p, '.rc-controls'), controlsThen, 'no layout jump');
-  for (const id of ['rc-strength', 'rc-wipe', 'rc-image', 'rc-preset']) assert.equal(await p.locator(`#${id}`).isEnabled(), true);
+  assert.deepEqual(await inPanel(), controlsThen, 'no layout jump');
+  for (const id of CONTROLS) assert.equal(await p.locator(`#${id}`).isEnabled(), true);
   const whole = await read(p, [0, 1]);
   assert.ok(whole && whole.lit > 0.5, `the preview draws (${whole?.lit})`);
   // Its caption under it, Change in it; nothing on the photo.
   const [canvas, cap] = await Promise.all([box(p, '.rc-canvas'), box(p, '.rc-mine .rc-cap')]);
   assert.ok(cap.y >= canvas.y + canvas.height - 1, 'the caption under the photo');
-  assert.match(await p.locator('.rc-mine .rc-cap').textContent() ?? '', /^\s*Yours, recoloured\s*·\s*Change\s*Hold for the original\s*$/);
+  assert.match(await p.locator('.rc-mine .rc-cap').textContent() ?? '', /^\s*Yours\s*·\s*Change\s*Hold for the original\s*$/);
   assert.equal(await p.evaluate(`(() => { const r = document.querySelector('.rc-canvas').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.className; })()`), 'rc-canvas');
   await p.waitForFunction('document.activeElement?.id === "rc-change"');
 
@@ -269,21 +300,21 @@ test('Archive: ⓘ, Recolour, the empty frame, From your archive, the preview, h
   assert.equal(body.light?.length, 65, 'the light map');
   assert.deepEqual([body.light[0], body.light[64]], [0, 1]);
   assert.ok(body.light.every((v: number, i: number, a: number[]) => Number.isFinite(v) && (i === 0 || v >= a[i - 1])), 'in order');
+  // And its group centres, made from this photo: two per swatch.
+  assert.equal(body.centres?.length, 2 * parseSwatches(body.swatches).length, 'the group centres');
+  assert.ok(body.centres.every(Number.isFinite));
   const bare = makeGrade(parseSwatches(body.swatches)).light;
   assert.ok(body.light.some((v: number, i: number) => Math.abs(v - bare[i]) > 0.01), 'made from the photo, not the colours alone');
   assert.match(image.suggestedFilename(), /^.+ recoloured\.jpg$/);
   const jpeg = fs.readFileSync(await image.path());
   assert.deepEqual([...jpeg.subarray(0, 3)], [0xff, 0xd8, 0xff], 'a JPEG');
-  // Download preset: the .xmp, and how close it gets after the button.
-  const [preset] = await Promise.all([p.waitForEvent('download', { timeout: 120_000 }), p.click('#rc-preset')]);
+  // Lightroom: its card, and Download there gives the .xmp.
+  await openCard(p, 'rc-lr');
+  const [preset] = await Promise.all([p.waitForEvent('download', { timeout: 120_000 }), p.click('#rc-lr-download')]);
   assert.match(preset.suggestedFilename(), /^.+ recoloured\.xmp$/);
   assert.match(fs.readFileSync(await preset.path(), 'utf8'), /<x:xmpmeta/);
-  await p.waitForFunction('document.getElementById("rc-word")?.textContent');
-  assert.match(await p.locator('#rc-word').textContent() ?? '', /^(Same grade|Near it)$/);
-  assert.equal(await p.locator('#rc-preset').textContent(), 'Download preset', 'not inside the button');
-  // A change to Strength clears it.
-  await p.locator('#rc-strength').fill('40');
-  assert.equal(await p.locator('#rc-word').textContent(), '');
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('#rc-lr', { state: 'hidden' });
 
   // Change: back to the empty frame.
   await p.click('#rc-change');
@@ -595,6 +626,504 @@ test('A picture’s colours changed: your colours; Reset gives the picture’s b
   assert.equal(await p.locator('#rc-reset').isHidden(), true);
   const sub = recolourTitle(null, name);
   assert.equal(await p.locator('#rc-sub').textContent(), sub);
+  assert.deepEqual(problems, []);
+});
+
+/**
+ * The panel's picture's own 5 × 5 pixels' mean under a point on screen, worked
+ * out apart from the sheet (pick.ts): the `object-fit: contain` scale, the
+ * block kept inside the picture.
+ */
+const MEAN_AT = `(at) => {
+  const img = document.getElementById('rc-source');
+  const r = img.getBoundingClientRect();
+  const W = img.naturalWidth, H = img.naturalHeight;
+  const k = Math.min(r.width / W, r.height / H);
+  const px = Math.min(W - 1, Math.floor((at[0] - r.left - (r.width - W * k) / 2) / k));
+  const py = Math.min(H - 1, Math.floor((at[1] - r.top - (r.height - H * k) / 2) / k));
+  const x0 = Math.max(0, Math.min(W - 5, px - 2)), y0 = Math.max(0, Math.min(H - 5, py - 2));
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0);
+  const d = g.getImageData(x0, y0, 5, 5).data;
+  const s = [0, 0, 0];
+  for (let i = 0; i < d.length; i += 4) { s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; }
+  return s.map((v) => v / 25);
+}`;
+/** Where on screen a point of the panel's picture is (fractions of the picture as drawn). */
+const pointOn = (p: Page, f: [number, number]) => p.evaluate(`(() => {
+  const img = document.getElementById('rc-source');
+  const r = img.getBoundingClientRect();
+  const k = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight);
+  const w = img.naturalWidth * k, h = img.naturalHeight * k;
+  return { x: r.left + (r.width - w) / 2 + w * ${f[0]}, y: r.top + (r.height - h) / 2 + h * ${f[1]} };
+})()`) as Promise<{ x: number; y: number }>;
+/**
+ * The picture's colour under each pointer event on it, as the page got the
+ * event (not as asked), worked out in the event itself, before what the
+ * sheet does with it moves anything.
+ */
+const recordPointer = (p: Page) => p.evaluate(`(() => {
+  const mean = ${MEAN_AT};
+  const keep = (e) => { window.__want = mean([e.clientX, e.clientY]); };
+  for (const ev of ['pointerdown', 'pointermove', 'pointerup']) document.getElementById('rc-pic').addEventListener(ev, keep, true);
+})()`);
+/** The picture's colour where the last pointer event was. */
+const meanAtPointer = (p: Page) => p.evaluate('window.__want') as Promise<number[]>;
+const rgbOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const near = (hex: string, rgb: number[], tol = 3) => rgbOf(hex).every((v, i) => Math.abs(v - rgb[i]) <= tol);
+/** The first tile's canvas, as [mean level, share not black] and its levels, or null before it is drawn. */
+const TILE = `(i) => {
+  const cv = document.querySelectorAll('#rc-strip-list > li')[i]?.querySelector('.rc-tile-print > canvas');
+  if (!cv || !cv.width) return null;
+  const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+  const levels = [];
+  let lit = 0;
+  for (let j = 0; j < d.length; j += 4) { levels.push(d[j], d[j + 1], d[j + 2]); if (d[j] + d[j + 1] + d[j + 2] > 30) lit++; }
+  return { levels, lit: lit / (d.length / 4), width: cv.width, height: cv.height };
+}`;
+type TileRead = { levels: number[]; lit: number; width: number; height: number } | null;
+const tile = (p: Page, i: number) => p.evaluate(`(${TILE})(${i})`) as Promise<TileRead>;
+const sentTo = (p: Page, end: string) => p.waitForRequest((r) => r.url().endsWith(end)).then((r) => JSON.parse(r.postData() ?? '{}'));
+
+test('Undo and redo: by Undo, ⌘Z and ⇧⌘Z; a drag of Amount is one step; the hex field keeps its own', async () => {
+  const p = await page('/');
+  const sourceId = await archiveSheet(p);
+  await pickTarget(p, sourceId);
+  await graded(p);
+  const undo = p.locator('#rc-undo');
+  assert.equal(await undo.isHidden(), true, 'nothing to undo yet');
+  const start = await labels(p);
+  const before = await read(p, [0, 1]);
+  // A hex: one step.
+  await p.locator('#rc-bar > .rc-sw').first().click();
+  await p.fill('#rc-hex', '#3355aa');
+  await p.locator('#rc-hex').press('Enter');
+  const blue = await labels(p);
+  assert.equal(blue[0].split(',')[0], '#3355aa');
+  assert.equal(await undo.isVisible(), true, 'Undo once there is something to undo');
+  assert.equal(await undo.textContent(), 'Undo');
+  // Add: another.
+  await p.click('#rc-add');
+  assert.equal((await labels(p)).length, start.length + 1);
+  // Undo, Undo: back where it began, the preview too; Undo goes, Reset too.
+  await undo.click();
+  assert.deepEqual(await labels(p), blue);
+  await undo.click();
+  assert.deepEqual(await labels(p), start);
+  assert.equal(await undo.isHidden(), true);
+  assert.equal(await p.locator('#rc-reset').isHidden(), true, 'the picture’s own colours again');
+  assert.equal(await p.evaluate('document.getElementById("rc-sheet").contains(document.activeElement)'), true, 'the focus stays in the sheet');
+  await graded(p);
+  assert.equal(meanDiff(before, await read(p, [0, 1])), 0, 'the preview as it was');
+  // ⇧⌘Z redoes both, ⌘Z undoes one, from anywhere in the sheet but a text field.
+  await p.locator('#rc-bar > .rc-sw').first().focus();
+  await p.keyboard.press('Meta+Shift+z');
+  assert.deepEqual(await labels(p), blue);
+  await p.keyboard.press('Meta+Shift+z');
+  assert.equal((await labels(p)).length, start.length + 1);
+  await p.keyboard.press('Meta+z');
+  assert.deepEqual(await labels(p), blue);
+  // In the hex field ⌘Z is the field's own.
+  await p.locator('#rc-hex').focus();
+  await p.keyboard.press('Meta+z');
+  assert.deepEqual(await labels(p), blue, 'the hex field keeps its own undo');
+  // A drag of Amount: one step however many inputs it sends.
+  const amount = await box(p, '#rc-amount');
+  const y = amount.y + amount.height / 2;
+  await p.mouse.move(amount.x + amount.width * 0.3, y);
+  await p.mouse.down();
+  await p.mouse.move(amount.x + amount.width * 0.7, y, { steps: 12 });
+  await p.mouse.up();
+  const dragged = await labels(p);
+  assert.notDeepEqual(dragged, blue, 'the drag moved it');
+  await p.keyboard.press('Meta+z');
+  assert.deepEqual(await labels(p), blue, 'one step');
+  await p.keyboard.press('Meta+Shift+z');
+  assert.deepEqual(await labels(p), dragged, 'and back');
+  // Closed and opened again: nothing to undo.
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('#rc-sheet', { state: 'hidden' });
+  await p.locator('#lb-caption .lb-recolour').click();
+  await p.waitForSelector('#rc-sheet:not([hidden])');
+  assert.equal(await undo.isHidden(), true, 'cleared on close');
+  assert.deepEqual(problems, []);
+});
+
+test('A click on the picture takes its colour there, 5 × 5 of its own pixels: one step', async () => {
+  const p = await page('/');
+  await archiveSheet(p);
+  await p.waitForFunction('document.getElementById("rc-source").naturalWidth > 0');
+  await still(p);
+  await recordPointer(p);
+  const start = await labels(p);
+  await p.locator('#rc-bar > .rc-sw').nth(1).click();
+  const at = await pointOn(p, [0.31, 0.62]);
+  await p.mouse.click(at.x, at.y);
+  const hex = await p.locator('#rc-wheel').inputValue();
+  const want = await meanAtPointer(p);
+  assert.ok(near(hex, want), `the picture's colour there (${hex} for ${want.map(Math.round)})`);
+  const now = await labels(p);
+  assert.equal(now[1].split(',')[0], hex, 'on the colour picked');
+  assert.deepEqual(now.filter((_, i) => i !== 1), start.filter((_, i) => i !== 1), 'the others as they were');
+  assert.equal(await p.locator('#rc-reset').isVisible(), true, 'your colours now');
+  // Another place: another colour; Undo, Undo: the picture's own again.
+  const other = await pointOn(p, [0.8, 0.15]);
+  await p.mouse.click(other.x, other.y);
+  assert.ok(near(await p.locator('#rc-wheel').inputValue(), await meanAtPointer(p)));
+  await p.click('#rc-undo');
+  assert.equal((await labels(p))[1].split(',')[0], hex);
+  await p.click('#rc-undo');
+  assert.deepEqual(await labels(p), start);
+  assert.deepEqual(problems, []);
+});
+
+test('On the phone a finger shows the colour in the ring and sets it on release; a cancelled touch sets nothing', async () => {
+  const p = await page('/', 'phone');
+  await archiveSheet(p);
+  await p.waitForFunction('document.getElementById("rc-source").naturalWidth > 0');
+  await still(p);
+  await recordPointer(p);
+  const cdp = await ctx!.newCDPSession(p);
+  const touch = (type: string, pt?: { x: number; y: number }) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: pt ? [{ x: pt.x, y: pt.y }] : [] });
+  const loupe = p.locator('#rc-loupe');
+  const ringColour = () => loupe.evaluate((el) => (el as HTMLElement).style.getPropertyValue('--sw'));
+  const was = await p.locator('#rc-wheel').inputValue();
+  const at = await pointOn(p, [0.5, 0.5]);
+  await touch('touchStart', at);
+  await frames();
+  assert.equal(await loupe.isVisible(), true, 'the ring under the finger');
+  const ring = await ringColour();
+  const there = await meanAtPointer(p);
+  assert.ok(near(ring, there), `the colour there in it (${ring} for ${there.map(Math.round)})`);
+  const [ringBox, picBox] = await Promise.all([box(p, '#rc-loupe'), box(p, '#rc-pic')]);
+  assert.ok(ringBox.y + ringBox.height < at.y, 'above the finger, not under it');
+  assert.ok(Math.abs(ringBox.x + ringBox.width / 2 - at.x) < 1.5 && picBox.width > 0, 'over where it is');
+  assert.equal(await p.locator('#rc-wheel').inputValue(), was, 'nothing set while pressed');
+  const moved = await pointOn(p, [0.2, 0.3]);
+  await touch('touchMove', moved);
+  await frames();
+  const followed = await meanAtPointer(p);
+  assert.ok(near(await ringColour(), followed), 'it follows the finger');
+  await touch('touchEnd');
+  await frames();
+  assert.equal(await loupe.isVisible(), false);
+  const set = await p.locator('#rc-wheel').inputValue();
+  assert.ok(near(set, followed), `set on release (${set} for ${followed.map(Math.round)})`);
+  // Cancelled: nothing.
+  await touch('touchStart', at);
+  await frames();
+  await touch('touchCancel');
+  await frames();
+  assert.equal(await loupe.isVisible(), false);
+  assert.equal(await p.locator('#rc-wheel').inputValue(), set, 'a cancelled touch sets nothing');
+  assert.deepEqual(problems, []);
+});
+
+test('The session: reopened on the same photo, Strength and Light; after Change the empty frame; never an import', async () => {
+  const p = await page('/');
+  const sourceId = await archiveSheet(p);
+  const targetId = await pickTarget(p, sourceId);
+  await p.locator('#rc-strength').fill('40');
+  await p.locator('#rc-light').click();
+  assert.equal(await p.locator('#rc-light').isChecked(), false);
+  const session = () => p.evaluate('JSON.parse(localStorage.getItem("recolour.session") || "null")') as Promise<Record<string, unknown> | null>;
+  assert.deepEqual(await session(), { photo: targetId, strength: 40, light: false });
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('#rc-sheet', { state: 'hidden' });
+  // Opened again: straight on that photo, as you left it.
+  const again = p.waitForResponse((r) => r.url().includes(`/api/recolour/source?id=${encodeURIComponent(targetId)}`));
+  await p.locator('#lb-caption .lb-recolour').click();
+  await p.waitForSelector('#rc-sheet:not([hidden])');
+  assert.equal((await again).status(), 200);
+  await p.waitForSelector('#rc-sheet.has-photo');
+  assert.equal(await p.locator('#rc-strength').inputValue(), '40');
+  assert.equal(await p.locator('#rc-light').isChecked(), false);
+  const whole = await read(p, [0, 1]);
+  assert.ok(whole && whole.lit > 0.5, 'drawn');
+  // And after the page is loaded again.
+  await p.goto(`${ORIGIN}/`, { waitUntil: 'load', timeout: 60_000 });
+  await p.waitForTimeout(1200);
+  await p.addStyleTag({ content: 'astro-dev-toolbar{display:none!important}' }).catch(() => {});
+  await archiveSheet(p);
+  await p.waitForSelector('#rc-sheet.has-photo');
+  assert.equal(await p.locator('#rc-strength').inputValue(), '40');
+  // Change forgets the photo, not Strength.
+  await p.click('#rc-change');
+  assert.deepEqual(await session(), { strength: 40, light: false });
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('#rc-sheet', { state: 'hidden' });
+  await p.locator('#lb-caption .lb-recolour').click();
+  await p.waitForSelector('#rc-sheet:not([hidden])');
+  await p.waitForTimeout(800);
+  assert.equal(await p.locator('#rc-sheet.has-photo').count(), 0, 'the empty frame');
+  assert.equal(await p.locator('#rc-strength').inputValue(), '40');
+  // An import is never kept.
+  const jpg = fs.readdirSync(path.join(DATA, 'Inspiration')).find((n) => /\.jpe?g$/i.test(n));
+  assert.ok(jpg);
+  const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('#rc-import')]);
+  await chooser.setFiles(path.join(DATA, 'Inspiration', jpg));
+  await p.waitForSelector('#rc-sheet.has-photo', { timeout: 60_000 });
+  assert.equal((await session())?.photo, undefined);
+  const forgot = p.waitForResponse((r) => r.url().endsWith('/api/recolour/forget'));
+  await p.keyboard.press('Escape');
+  await forgot;
+  await p.locator('#lb-caption .lb-recolour').click();
+  await p.waitForSelector('#rc-sheet:not([hidden])');
+  await p.waitForTimeout(800);
+  assert.equal(await p.locator('#rc-sheet.has-photo').count(), 0, 'the import not brought back');
+  assert.deepEqual(problems, []);
+  sameFiles();
+});
+
+test('From Inspiration: your photo under each picture’s colours; a tap uses them and its picture; Undo goes back', async () => {
+  const p = await page('/');
+  const sourceId = await archiveSheet(p);
+  const boards = await boardsOn(p);
+  assert.ok(boards.length > 1, 'the throwaway board has pictures with colours');
+  assert.equal(await p.locator('#rc-strip').isHidden(), true, 'none before a photo');
+  const targetId = await pickTarget(p, sourceId);
+  const strip = p.locator('#rc-strip');
+  await strip.waitFor({ state: 'visible' });
+  // Under your photo, on the stage.
+  const [mine, row] = await Promise.all([box(p, '.rc-mine'), box(p, '#rc-strip')]);
+  assert.ok(row.y >= mine.y + mine.height - 1, 'under your photo');
+  assert.equal(await p.locator('#rc-strip-k').evaluate((h) => h.firstChild?.textContent), 'From Inspiration');
+  assert.equal(await p.locator('#rc-strip-count').textContent(), String(boards.length));
+  const tiles = p.locator('#rc-strip-list > li > button.rc-tile');
+  assert.equal(await tiles.count(), boards.length);
+  const first = tiles.first();
+  assert.equal(await first.getAttribute('type'), 'button');
+  assert.equal(await first.getAttribute('aria-label'), boards[0].name);
+  assert.equal(await first.locator('.rc-tile-band > i').count(), readSwatches(boards[0].swatches).length, 'its band, a colour each');
+  const ar = await p.locator('#rc-mine').evaluate((f) => Number((f as HTMLElement).style.getPropertyValue('--ar')));
+  assert.equal(await first.locator('.rc-tile-print').evaluate((s) => Number((s as HTMLElement).style.getPropertyValue('--ar'))), ar, 'in your photo’s shape');
+  const print = await box(p, '#rc-strip-list > li:first-child .rc-tile-print');
+  assert.ok(Math.abs(print.height - 64) < 1, `64 px tall (${print.height})`);
+  // Drawn as they come into view: your photo, graded under each picture's colours.
+  await p.waitForFunction(`(${TILE})(0) && (${TILE})(1)`, undefined, { timeout: 30_000 });
+  const [t0, t1] = await Promise.all([tile(p, 0), tile(p, 1)]);
+  assert.ok(t0 && t0.lit > 0.5, `drawn (${t0?.lit})`);
+  assert.ok(t0 && t0.height <= 128 && t0.height >= 64, `about 128 px tall (${t0?.height})`);
+  assert.ok(t0 && t1 && t0.levels.length === t1.levels.length, 'the same photo');
+  let gap = 0;
+  for (let i = 0; i < t0!.levels.length; i++) gap += Math.abs(t0!.levels[i] - t1!.levels[i]);
+  assert.ok(gap / t0!.levels.length > 1, `in different colours (${gap / t0!.levels.length})`);
+  assert.equal(await p.locator('.rc-tile[aria-pressed="true"]').count(), 0, 'an archive photo’s colours are no board’s');
+
+  // A tap: that picture's colours, and the picture in the panel.
+  const was = { labels: await labels(p), src: await p.locator('#rc-source').getAttribute('src'), sub: await p.locator('#rc-sub').textContent() };
+  await graded(p);
+  const before = await read(p, [0, 1]);
+  const b = boards[1];
+  await tiles.nth(1).click();
+  assert.deepEqual((await labels(p)).map((l) => l.split(',')[0]), readSwatches(b.swatches).map((s) => s.hex));
+  assert.equal(await p.locator('#rc-source').getAttribute('src'), b.thumb);
+  assert.equal(await p.locator('#rc-source-fig').evaluate((f) => Number((f as HTMLElement).style.getPropertyValue('--ar'))), b.ar);
+  assert.equal(await tiles.nth(1).getAttribute('aria-pressed'), 'true');
+  assert.equal(await p.locator('.rc-tile[aria-pressed="true"]').count(), 1);
+  const file = (await p.locator(`.archive .frame[data-id="${targetId}"]`).getAttribute('data-file')) ?? '';
+  assert.equal(await p.locator('#rc-sub').textContent(), recolourTitle(file, b.name));
+  assert.equal(await p.locator('#rc-reset').isHidden(), true, 'its own colours, nothing to reset');
+  await p.waitForFunction('document.getElementById("rc-source").naturalWidth > 0');
+  await graded(p);
+  assert.ok(meanDiff(before, await read(p, [0, 1])) > 1, 'the preview in its colours');
+  // Changed, Reset gives that picture's colours back.
+  await p.locator('#rc-bar > .rc-sw').first().click();
+  await p.fill('#rc-hex', '#aa3322');
+  assert.equal(await tiles.nth(1).getAttribute('aria-pressed'), 'false');
+  await p.click('#rc-reset');
+  assert.deepEqual((await labels(p)).map((l) => l.split(',')[0]), readSwatches(b.swatches).map((s) => s.hex));
+  // Undo, three times: the picture's colours, and the viewer's picture, as they were.
+  for (let i = 0; i < 3; i++) await p.click('#rc-undo');
+  assert.deepEqual(await labels(p), was.labels);
+  assert.equal(await p.locator('#rc-source').getAttribute('src'), was.src);
+  assert.equal(await p.locator('#rc-sub').textContent(), was.sub);
+  assert.equal(await p.locator('.rc-tile[aria-pressed="true"]').count(), 0);
+  assert.equal(await p.locator('#rc-undo').isHidden(), true);
+  assert.deepEqual(problems, []);
+});
+
+test('From Inspiration on the board: opened from a picture, its tile is the one marked', async () => {
+  const p = await page('/inspiration');
+  const frame = p.locator('.insp-frame[data-swatches*="#"]').first();
+  const id = await frame.getAttribute('data-id');
+  await frame.locator('img.photo').click();
+  await p.waitForSelector('#lb.show');
+  await p.click('#lb-info');
+  await p.click('#lb-bar .lb-recolour');
+  await p.waitForSelector('#rc-sheet:not([hidden])');
+  await pickTarget(p, '');
+  await p.locator('#rc-strip').waitFor({ state: 'visible' });
+  const boards = await boardsOn(p);
+  const at = boards.findIndex((b) => b.id === id);
+  assert.ok(at >= 0, 'the picture is on the strip');
+  assert.equal(await p.locator('#rc-strip-list > li').nth(at).locator('.rc-tile').getAttribute('aria-pressed'), 'true');
+  assert.equal(await p.locator('.rc-tile[aria-pressed="true"]').count(), 1);
+  assert.deepEqual(problems, []);
+});
+
+test('Light off: the photo keeps its own light, in the preview, the strip and what Save and Lightroom send', async () => {
+  const p = await page('/');
+  const sourceId = await archiveSheet(p);
+  await pickTarget(p, sourceId);
+  const light = p.locator('#rc-light');
+  assert.equal(await light.isChecked(), true, 'on to start with: the board’s light');
+  await graded(p);
+  await p.waitForFunction(`(${TILE})(0)`, undefined, { timeout: 30_000 });
+  const on = await read(p, [0, 1]);
+  const tileOn = await tile(p, 0);
+  await light.click();
+  await graded(p);
+  assert.ok(meanDiff(on, await read(p, [0, 1])) > 0.2, 'the preview changes');
+  await p.waitForFunction(`(() => { const t = (${TILE})(0); return t && t.levels.join() !== ${JSON.stringify(tileOn!.levels.join())}; })()`, undefined, { timeout: 30_000 });
+  // Save sends it.
+  const sent = sentTo(p, '/api/recolour/image');
+  await Promise.all([p.waitForEvent('download', { timeout: 120_000 }), p.click('#rc-image')]);
+  assert.equal((await sent).ownLight, true);
+  // So does Lightroom's word.
+  const dry = sentTo(p, '/api/recolour/preset');
+  await openCard(p, 'rc-lr');
+  const asked = await dry;
+  assert.equal(asked.dry, true);
+  assert.equal(asked.ownLight, true);
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('#rc-lr', { state: 'hidden' });
+  // On again: the board's light, nothing sent for it.
+  await light.click();
+  await graded(p);
+  assert.equal(meanDiff(on, await read(p, [0, 1])), 0, 'the preview as it was');
+  await p.waitForTimeout(650);
+  const sentOn = sentTo(p, '/api/recolour/image');
+  await Promise.all([p.waitForEvent('download', { timeout: 120_000 }), p.click('#rc-image')]);
+  assert.equal((await sentOn).ownLight, undefined);
+  assert.deepEqual(problems, []);
+  sameFiles();
+});
+
+test('Lightroom: its card over the sheet; the word before Download and again after a change; Sliders or Profile, kept', async () => {
+  const p = await page('/');
+  const sourceId = await archiveSheet(p);
+  await pickTarget(p, sourceId);
+  const asked: Record<string, unknown>[] = [];
+  p.on('request', (r) => { if (r.url().endsWith('/api/recolour/preset')) asked.push(JSON.parse(r.postData() ?? '{}')); });
+  const downloads: string[] = [];
+  p.on('download', (d) => downloads.push(d.suggestedFilename()));
+  await openCard(p, 'rc-lr');
+  assert.equal(await p.locator('#rc-lr-title').textContent(), 'Lightroom');
+  assert.equal(await p.locator('#rc-lr-close.lb-close').getAttribute('aria-label'), 'Close');
+  await p.waitForFunction('document.getElementById("rc-sheet").inert === true');
+  const card = await box(p, '#rc-lr .rc-card');
+  assert.equal(await p.evaluate(`document.elementFromPoint(${card.x + card.width / 2}, ${card.y + card.height / 2})?.closest('#rc-lr') !== null`), true, 'drawn on top');
+  assert.deepEqual(await p.locator('#rc-lr .rc-card-k').allTextContents(), ['As', 'Strength']);
+  assert.deepEqual(await p.locator('#rc-lr-as button').allTextContents(), ['Sliders', 'Profile']);
+  assert.equal(await p.locator('#rc-lr-as button[aria-pressed="true"]').textContent(), 'Sliders');
+  assert.equal(await p.locator('#rc-lr-strength').inputValue(), await p.locator('#rc-strength').inputValue(), 'Strength the sheet’s');
+  // The word, before anything is downloaded.
+  const word = p.locator('#rc-lr-word');
+  await p.waitForFunction('document.getElementById("rc-lr-word").textContent', undefined, { timeout: 60_000 });
+  assert.match(await word.textContent() ?? '', /^(Same grade|Near it)$/);
+  assert.deepEqual(downloads, [], 'nothing downloaded');
+  assert.equal(asked[0]?.dry, true);
+  assert.equal(asked[0]?.kind, 'sliders');
+  assert.equal(asked[0]?.strength, 0.75);
+  assert.equal((asked[0]?.bias as number[] | undefined)?.length, parseSwatches(String(asked[0]?.swatches)).length, 'the preview’s own grade');
+  // A change: the word goes, and comes back for the new Strength.
+  await p.locator('#rc-lr-strength').fill('30');
+  assert.equal(await word.textContent(), '');
+  await p.waitForFunction('document.getElementById("rc-lr-word").textContent', undefined, { timeout: 60_000 });
+  assert.match(await word.textContent() ?? '', /^(Same grade|Near it)$/);
+  assert.equal(asked[asked.length - 1].strength, 0.3);
+  assert.equal(await p.locator('#rc-strength').inputValue(), '75', 'the sheet’s own Strength stays');
+  // Download: the .xmp, the word as it was.
+  const [xmp] = await Promise.all([p.waitForEvent('download', { timeout: 120_000 }), p.click('#rc-lr-download')]);
+  assert.match(xmp.suggestedFilename(), /^.+ recoloured\.xmp$/);
+  assert.match(fs.readFileSync(await xmp.path(), 'utf8'), /<x:xmpmeta/);
+  assert.equal(asked[asked.length - 1].dry, undefined, 'the file, not a dry run');
+  assert.match(await word.textContent() ?? '', /^(Same grade|Near it)$/);
+  // Profile: nothing to fit, no word; kept in this browser.
+  const n = asked.length;
+  await p.click('#rc-lr-as button[data-v="profile"]');
+  assert.equal(await p.locator('#rc-lr-as button[aria-pressed="true"]').textContent(), 'Profile');
+  await p.waitForFunction(`document.querySelectorAll('#rc-lr-as button[aria-pressed="true"]').length === 1`);
+  await p.waitForTimeout(800);
+  assert.ok(asked.slice(n).some((b) => b.kind === 'profile' && b.dry === true), 'asked as a profile');
+  assert.equal(await word.textContent(), '');
+  assert.deepEqual(await p.evaluate('JSON.parse(localStorage.getItem("recolour.lr"))'), { as: 'profile' });
+  const [profile] = await Promise.all([p.waitForEvent('download', { timeout: 120_000 }), p.click('#rc-lr-download')]);
+  assert.match(profile.suggestedFilename(), /^.+ recoloured profile\.xmp$/);
+  // Escape closes it alone; the focus goes back to Lightroom.
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('#rc-lr', { state: 'hidden' });
+  assert.equal(await p.locator('#rc-sheet').isVisible(), true);
+  await p.waitForFunction('document.activeElement?.id === "rc-lr-open"');
+  assert.equal(await p.evaluate('document.getElementById("rc-sheet").inert'), false);
+  // Opened again: Profile, as left; Strength the sheet's again; a press on the scrim closes it.
+  await openCard(p, 'rc-lr');
+  assert.equal(await p.locator('#rc-lr-as button[aria-pressed="true"]').textContent(), 'Profile');
+  assert.equal(await p.locator('#rc-lr-strength').inputValue(), '75');
+  await p.mouse.click(Math.max(4, card.x / 2), Math.max(4, card.y / 2));
+  await p.waitForSelector('#rc-lr', { state: 'hidden' });
+  // The viewer's keys stay with the viewer while it is open.
+  const photo = await p.locator('#lb-img').getAttribute('data-id');
+  await openCard(p, 'rc-lr');
+  await p.locator('#rc-lr-strength').focus();
+  for (const key of ['ArrowRight', 'ArrowLeft', 'i']) await p.keyboard.press(key);
+  assert.equal(await p.locator('#lb-img').getAttribute('data-id'), photo);
+  // Closing Recolour takes it with it.
+  await p.evaluate('document.getElementById("rc-close").click()');
+  await p.waitForSelector('#rc-sheet', { state: 'hidden' });
+  assert.equal(await p.locator('#rc-lr').isHidden(), true);
+  assert.deepEqual(problems, []);
+  sameFiles();
+});
+
+test('A colour dragged holds the page for no task over 50 ms: the grade is made in the worker', async () => {
+  const p = await page('/');
+  const sourceId = await archiveSheet(p);
+  await pickTarget(p, sourceId);
+  await graded(p);
+  await p.waitForFunction(`(${TILE})(0)`, undefined, { timeout: 30_000 });
+  await p.waitForTimeout(500);
+  assert.equal(await p.evaluate('PerformanceObserver.supportedEntryTypes.includes("longtask")'), true);
+  await p.evaluate(`(() => {
+    window.__long = [];
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(Math.round(e.duration)); }).observe({ type: 'longtask' });
+  })()`);
+  const before = await read(p, [0, 1]);
+  // The colour well, as its panel sends it: an input a frame for about two thirds of a second, then its change.
+  const hexes = Array.from({ length: 40 }, (_, i) => {
+    const t = i / 39;
+    return `#${[0.2 + 0.7 * t, 0.5, 0.9 - 0.7 * t].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`;
+  });
+  await p.locator('#rc-bar > .rc-sw').first().click();
+  await p.evaluate(`(async () => {
+    const w = document.getElementById('rc-wheel');
+    for (const hex of ${JSON.stringify(hexes)}) {
+      w.value = hex;
+      w.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 16));
+    }
+    w.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  // And Amount, dragged with the mouse.
+  const amount = await box(p, '#rc-amount');
+  const y = amount.y + amount.height / 2;
+  await p.mouse.move(amount.x + amount.width * 0.2, y);
+  await p.mouse.down();
+  await p.mouse.move(amount.x + amount.width * 0.8, y, { steps: 30 });
+  await p.mouse.up();
+  await graded(p);
+  await p.waitForTimeout(300);
+  const long = await p.evaluate('window.__long') as number[];
+  assert.deepEqual(long.filter((d) => d > 50), [], `long tasks: ${long.join(', ') || 'none'}`);
+  assert.equal((await labels(p))[0].split(',')[0], hexes[hexes.length - 1], 'the last colour of the drag');
+  assert.ok(meanDiff(before, await read(p, [0, 1])) > 1, 'the preview followed');
+  // Each drag is one step.
+  await p.click('#rc-undo');
+  await p.click('#rc-undo');
+  assert.equal(await p.locator('#rc-undo').isHidden(), true, 'two steps, two drags');
   assert.deepEqual(problems, []);
 });
 

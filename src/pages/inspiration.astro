@@ -12,6 +12,7 @@ import { encodePalette, oklchToHex, searchPalette } from '../lib/colour-search';
 import ColourFilter from '../components/ColourFilter.astro';
 import AlbumPicker from '../components/AlbumPicker.astro';
 import Recolour from '../components/Recolour.astro';
+import { boardsOf } from '../lib/recolour/boards';
 import type { PickerItem } from '../lib/ui/album-picker';
 import Photographers from '../components/Photographers.astro';
 import { creditLabel } from '../lib/photographers/kinds';
@@ -549,7 +550,7 @@ const accent = manifest.chapters[0]
   </div>
 
   {/* Recolour (#227), over the viewer; "From your archive" opens the picker over it. */}
-  <Recolour archive={recolourArchive} />
+  <Recolour archive={recolourArchive} boards={boardsOf(manifest)} />
   <AlbumPicker />
 <script>
   // Colour search on the board (components/ColourFilter.astro). Frames move

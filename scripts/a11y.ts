@@ -113,6 +113,8 @@ const STEPS: Step[] = [
   { name: 'Magazine', path: '/book/zine' },
   { name: 'Add & remove', path: '/upload' },
   { name: 'Add & remove · selected', path: '/upload', expect: '#bulk-album', open: press(() => (document.querySelector('#grid .cell > img') as HTMLElement)?.click()) },
+  // Compare grades (#231, 0.4): the newest round's next pair, or "Nothing to compare".
+  { name: 'Compare grades', path: '/compare' },
   { name: 'Get the app', path: '/get' },
   { name: 'Not found', path: '/no-such-page' },
 ];

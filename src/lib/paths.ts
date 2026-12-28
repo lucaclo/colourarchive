@@ -107,6 +107,10 @@ export const NOTES_WORDS_PATH = kept('notes-words.json');
 // pictures. `npm run feedback` lists them. Git-ignored: the pictures show the
 // archive and places.
 export const FEEDBACK_DIR = kept('feedback');
+// Blind A/B rounds of Recolour grades (lib/compare/rounds.ts, #231 0.4): one
+// folder per round, with its renders and the picks made. Renders of the
+// archive's photos and one person's taste, so git-ignored.
+export const COMPARE_DIR = kept('compare');
 // Hand-picked albums (lib/albums.ts): names and photo ids. Private until an
 // album is switched to Public, so git-ignored.
 export const ALBUMS_PATH = kept('albums.json');

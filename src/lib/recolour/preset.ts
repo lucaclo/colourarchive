@@ -1,12 +1,17 @@
+import { randomBytes } from 'node:crypto';
 import sharp from 'sharp';
 import { clampAdjustments, identityAdjustments, type Adjustments, type PointColorSwatch } from '../match/adjustments';
 import { atPointStage, POINT_NEUTRAL, prepareLr, proHsv, renderLinear, type LrTables } from '../match/lr-model';
+import { lrTables } from '../match/lr-tables-node';
 import { HSL_BANDS } from '../match/types';
 import { closeness, simulate, type SimTarget } from '../match/simulate';
 import { measureSample, type DecodedSample } from '../match/stats-core';
-import { toXmp } from '../match/xmp';
-import { linearToOklab, makeGrade, srgbDecode, srgbEncode, type Grade, type PaletteSwatch } from './grade';
-import { lookup, type Table } from './table';
+import { CRS_NS, CRS_VERSION, esc, PROCESS_VERSION, toXmp } from '../match/xmp';
+import { centresFor, linearToOklab, makeGrade, parseSwatches, srgbDecode, srgbEncode, type Grade, type PaletteSwatch } from './grade';
+import { regionParams } from './region-grade';
+import { RGB_TABLE_POINTS, rgbTable } from './rgbtable';
+import { bakeTable, lookup, type Table } from './table';
+import { paramsOf, type RecolourRequest, type RegionsRequest } from './source';
 
 // The Recolour preset (#227): Lightroom's own sliders fitted to the recoloured
 // photo. The target is exact and pixel-aligned (the same photo through the
@@ -43,23 +48,68 @@ export async function samplePhoto(input: Buffer | string, pixels = 16384): Promi
 }
 
 /**
- * The grade a request means: the sheet's own (its `bias` and `light`, so the
- * file is the preview), else made for this photo from a sample of it.
+ * The sheet's own numbers (`bias`, `light` and `centres`: what the photo's
+ * sample made in the preview) set on a grade made from the same swatches and
+ * params, so the Mac's grade is the preview's. False, the grade untouched,
+ * when they don't fit it. Centres sent empty: the preview made none (no sample
+ * of the photo), so none here.
  */
-export async function requestGrade(req: { swatches: PaletteSwatch[]; bias?: number[]; light?: number[] }, file: string, sample?: RecolourSample): Promise<Grade> {
-  const g = makeGrade(req.swatches);
-  if (req.bias && req.bias.length === g.bias.length && req.light && req.light.length === g.light.length) {
-    g.bias.set(req.bias);
-    g.light.set(req.light);
-    return g;
-  }
+export function setSent(g: Grade, n: { bias?: number[]; light?: number[]; centres?: number[] }): boolean {
+  if (!(n.bias && n.bias.length === g.bias.length && n.light && n.light.length === g.light.length)) return false;
+  if (!(n.centres && (n.centres.length === g.bias.length * 2 || n.centres.length === 0))) return false;
+  g.bias.set(n.bias);
+  g.light.set(n.light);
+  g.centres = Float64Array.from(n.centres);
+  return true;
+}
+
+/**
+ * The grade a request means: the sheet's own (its `bias`, `light` and
+ * `centres`, so the file is the preview), else made for this photo from a
+ * sample of it.
+ */
+export async function requestGrade(
+  req: { swatches: PaletteSwatch[]; bias?: number[]; light?: number[]; centres?: number[]; ownLight?: boolean },
+  file: string,
+  sample?: RecolourSample,
+): Promise<Grade> {
+  const params = paramsOf(req);
+  const g = makeGrade(req.swatches, params);
+  if (setSent(g, req)) return g;
+  const sent = req.bias && req.bias.length === g.bias.length && req.light && req.light.length === g.light.length;
   const s = sample ?? (await samplePhoto(file, 4096));
   const encoded = new Float32Array(s.n * 3);
   for (let i = 0; i < encoded.length; i++) encoded[i] = srgbEncode(s.linear[i]);
-  const own = makeGrade(req.swatches, {}, encoded);
-  // A sheet from before the light map: its sharing-out still, the light from here.
-  if (req.bias && req.bias.length === own.bias.length) own.bias.set(req.bias);
+  const own = makeGrade(req.swatches, params, encoded);
+  // A sheet from before the light map or the group centres: what it sent, the
+  // rest from here, the centres grouped by the bias it sent.
+  if (req.bias && req.bias.length === own.bias.length) {
+    own.bias.set(req.bias);
+    own.centres = centresFor(own, encoded);
+  }
+  if (sent) own.light.set(req.light!);
   return own;
+}
+
+/**
+ * The Image's region grades (W8) a request means: each made from its swatches
+ * with its region's params (`regionParams`), the sheet's own numbers set, so
+ * each is the preview's. readRequest has checked that the numbers fit.
+ */
+export function requestRegions(req: { swatches: PaletteSwatch[]; ownLight?: boolean; regions: RegionsRequest }): { rest: Grade; people: Grade; sky: Grade | null } {
+  const params = paramsOf(req);
+  const { rest, people, sky } = req.regions;
+  const soft = sky?.soft ?? false;
+  const made = (swatches: PaletteSwatch[], kind: 'rest' | 'people' | 'sky', n: RegionsRequest['rest']) => {
+    const g = makeGrade(swatches, regionParams(kind, params, soft));
+    if (!setSent(g, n)) throw new RangeError(`The ${kind}’s numbers don’t fit its colours`);
+    return g;
+  };
+  return {
+    rest: made(req.swatches, 'rest', rest),
+    people: made(req.swatches, 'people', people),
+    sky: sky && made(parseSwatches(sky.swatches), 'sky', sky),
+  };
 }
 
 /** The sample through the table: the target, linear sRGB. */
@@ -398,4 +448,98 @@ export function fitPreset(sample: RecolourSample, table: Table, tables: LrTables
 export function presetXmp(adj: Adjustments, photoName: string): string {
   const name = `${photoName} recoloured`;
   return toXmp(adj, { name, group: 'Colour Archive', seed: `recolour:${name}`, includeMasks: false, colourOnly: true });
+}
+
+/** A fresh id, as Lightroom writes them: 32 upper-case hex digits. */
+const freshId = (): string => randomBytes(16).toString('hex').toUpperCase();
+
+/**
+ * The Profile (W2): a Normal preset whose `crs:Look` carries `table` itself
+ * (rgbtable.ts), so Lightroom applies the exact colours, not a slider fit.
+ * Named and grouped as the Sliders preset, and colours only like it
+ * (decisions, 2026-12-21): the Look and nothing else. Its table text keeps
+ * `'` as it is (`esc` leaves it): escaped, the table reportedly breaks.
+ */
+export function profileXmp(table: Table, photoName: string): string {
+  // Its own name, as its file's: beside the Sliders preset in Lightroom's list, not a twin of it.
+  const name = esc(`${photoName} recoloured profile`);
+  const group = esc('Colour Archive');
+  const { id, text } = rgbTable(table);
+  const alt = (tag: string, value: string, pad: string) => `${pad}<crs:${tag}>
+${pad} <rdf:Alt>
+${pad}  <rdf:li xml:lang="x-default">${value}</rdf:li>
+${pad} </rdf:Alt>
+${pad}</crs:${tag}>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Colour Archive">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+    xmlns:crs="${CRS_NS}"
+    crs:PresetType="Normal"
+    crs:Cluster=""
+    crs:UUID="${freshId()}"
+    crs:SupportsAmount="True"
+    crs:SupportsColor="True"
+    crs:SupportsMonochrome="False"
+    crs:SupportsHighDynamicRange="True"
+    crs:SupportsNormalDynamicRange="True"
+    crs:SupportsSceneReferred="True"
+    crs:SupportsOutputReferred="True"
+    crs:CameraModelRestriction=""
+    crs:Copyright=""
+    crs:ContactInfo=""
+    crs:Version="${CRS_VERSION}"
+    crs:ProcessVersion="${PROCESS_VERSION}"
+    crs:HasSettings="True"
+    crs:ShowInPresets="True">
+${alt('Name', name, '   ')}
+${alt('ShortName', name, '   ')}
+${alt('SortName', name.toLowerCase(), '   ')}
+${alt('Group', group, '   ')}
+   <crs:Look>
+    <rdf:Description
+     crs:Name="${name}"
+     crs:Amount="1"
+     crs:UUID="${freshId()}"
+     crs:SupportsAmount="true">
+${alt('Group', group, '     ')}
+     <crs:Parameters>
+      <rdf:Description
+       crs:Version="${CRS_VERSION}"
+       crs:ProcessVersion="${PROCESS_VERSION}"
+       crs:ConvertToGrayscale="False"
+       crs:CameraProfile="Adobe Standard"
+       crs:RGBTable="${id}"
+       crs:Table_${id}="${esc(text)}"/>
+     </crs:Parameters>
+    </rdf:Description>
+   </crs:Look>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>
+`;
+}
+
+/**
+ * What the Preset route answers. Sliders (kind absent or "sliders"): the fit,
+ * `{ ok, filename, xmp, distance, word }`; dry, its word alone `{ ok, word }`.
+ * Profile: the grade baked at the request's strength, 32 points a side,
+ * `{ ok, xmp, filename, word: '' }`; dry, `{ ok, word: '' }` (nothing to fit).
+ */
+export async function presetAnswer(req: RecolourRequest, source: { file: string; name: string }): Promise<Record<string, unknown>> {
+  if (req.kind === 'profile') {
+    if (req.dry) return { ok: true, word: '' };
+    const table = bakeTable(await requestGrade(req, source.file), req.strength, RGB_TABLE_POINTS);
+    return { ok: true, xmp: profileXmp(table, source.name), filename: `${source.name} recoloured profile.xmp`, word: '' };
+  }
+  const sample = await samplePhoto(source.file);
+  const fit = fitPreset(sample, bakeTable(await requestGrade(req, source.file, sample), req.strength), await lrTables());
+  if (req.dry) return { ok: true, word: fit.word };
+  return {
+    ok: true,
+    filename: `${source.name} recoloured.xmp`,
+    xmp: presetXmp(fit.adj, source.name),
+    distance: fit.distance,
+    word: fit.word,
+  };
 }

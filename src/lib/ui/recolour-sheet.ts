@@ -2,37 +2,55 @@
 // another photo. One delegated listener opens it from any `.lb-recolour`, which
 // carries the bar's own `data-swatches` ("#rrggbb:share,…") and the picture's
 // file name (`data-name`, for the title); the picture itself is the viewer's
-// own `#lb-img`, shown beside your photo.
+// own `#lb-img`, shown in the panel.
 //
-// The colours are yours to change (lib/recolour/own.ts): the bar is a row of
-// radios, the one picked has its colour, hex, Amount and Remove under it, +
-// adds one and Reset gives the picture's back. A `[data-rc-own]` button opens
-// the sheet on your own colours with no picture: the last ones you made.
-// Every change makes the grade again (once a frame at most) and is what Save
-// and the preset send.
+// The colours are yours to change (lib/recolour/own.ts): the band is a row of
+// radios, the one picked has its colour, hex and Amount under it, Add adds
+// one, Remove takes it away and Reset gives the picture's back. A tap on the
+// picture takes its colour there (lib/recolour/pick.ts). Every change is a
+// step to undo (lib/recolour/history.ts: Undo, ⌘Z, ⇧⌘Z). A `[data-rc-own]`
+// button opens the sheet on your own colours with no picture: the last ones
+// you made.
 //
 // The photo is one from the archive (`id`) or one imported for the occasion
 // (`token`: the Mac holds it until the sheet closes, never in the archive). Its
 // preview is drawn by RecolourPreview through the same table the Mac's Image
-// export uses; Strength is baked into that table, once a frame at most.
-// Everything the Mac answers with goes through /api/recolour/*.
+// export uses. The grade is made in a worker (lib/recolour/grade-client.ts,
+// the overhaul's W3): coarse (17 points) while a colour is dragged, 33 once
+// it rests; Strength is only a blend of its parts, here. Save, Lightroom and
+// the LUT wait for the grade of the colours as they stand. Light (on: the
+// board's light; off: the photo's own) goes into every grade and request.
+// Your last archive photo, Strength and Light are kept in this browser
+// (lib/recolour/session.ts) and the sheet opens on them.
 //
-// LUT (#228) opens a small sheet of its own, `#rc-lut`, over this one: the
-// grade baked here in the browser for the footage it will be applied to
-// (lib/recolour/footage.ts) and downloaded as a .cube for Resolve. An imported
-// clip is your photo one frame at a time (the Mac shows each as Rec.709), a
-// scrubber under it; its grade is made for its colours pooled over every
-// frame, so it doesn't change with the frame.
+// "From Inspiration" (W7) is your photo under each Inspiration picture's
+// colours, graded in the worker as the tiles come into view; a tap uses that
+// picture's colours.
+//
+// Lightroom and LUT open small sheets of their own over this one. Lightroom
+// says how close its preset gets before you download it (a dry run of
+// /api/recolour/preset). LUT (#228): the grade baked for the footage it will
+// be applied to (lib/recolour/footage.ts) and downloaded as a .cube for
+// Resolve. An imported clip is your photo one frame at a time (the Mac shows
+// each as Rec.709), a scrubber under it; its grade is made for its colours
+// pooled over every frame, so it doesn't change with the frame.
+// Everything the Mac answers with goes through /api/recolour/*.
 
-import { makeGrade, parseSwatches, type Grade, type PaletteSwatch } from '../recolour/grade';
+import { parseSwatches, type Grade, type PaletteSwatch } from '../recolour/grade';
 import {
-  bakeLut, DEFAULT_LUT_SIZE, DEFAULT_SPACE, LUT_SIZES, lutName, type Footage, type FootageSpace, type Gamut, type LutSize,
+  DEFAULT_LUT_SIZE, DEFAULT_SPACE, LUT_SIZES, lutName, type Footage, type FootageSpace, type Gamut, type LutSize,
 } from '../recolour/footage';
 import {
   addColour, amountOf, loadOwn, MAX_COLOURS, readSwatches, removeColour, saveOwn, setAmount, setHex,
   writeSwatches, type OwnSwatch,
 } from '../recolour/own';
-import { bakeTable, toCube } from '../recolour/table';
+import { lookup, TABLE_SIZE, tableFromParts, toCube } from '../recolour/table';
+import { createGradeClient, type GradeClient } from '../recolour/grade-client';
+import type { GradeJob, GradeResult } from '../recolour/grade-work';
+import { createHistory, type ColoursState, type PictureShown } from '../recolour/history';
+import { readSession, writeSession } from '../recolour/session';
+import { blockAround, containedPixel, meanHex } from '../recolour/pick';
+import type { RecolourBoard } from '../recolour/boards';
 import { RecolourPreview } from '../recolour/preview-gl';
 import { recolourTitle } from '../match/names';
 import { isIOS } from '../install';
@@ -49,11 +67,20 @@ const REFUSED = 'Can’t open this file';
 const CLIP_REFUSED = 'Can’t open this clip';
 const LUT_FAILED = 'Couldn’t make the LUT';
 const NO_GL = 'This browser can’t draw the preview';
-const DEFAULT_STRENGTH = '75';
 /** Decoded frames of a clip kept for the scrubber. */
 const KEEP_FRAMES = 6;
 /** The LUT's last footage, gamut and size, kept in this browser. */
 const LUT_KEY = 'recolour.lut';
+/** Lightroom's last As (Sliders or Profile), kept in this browser. */
+const LR_KEY = 'recolour.lr';
+/** Lattice points a side while a colour is dragged, and in the strip's tiles. */
+const COARSE = 17;
+/** A drag rests this long before the fine grade. */
+const REST_MS = 150;
+/** Lightroom asks for its word this long after a change in it. */
+const WORD_MS = 250;
+/** The strip's copy of your photo, in pixels tall: its tiles are 64 px, at 2×. */
+const STRIP_H = 128;
 
 /** The Mac turned it down, in its own words (the reason behind a tap). */
 class Refusal extends Error {}
@@ -65,6 +92,10 @@ const post = (body: unknown): RequestInit => ({
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify(body),
 });
+
+/** Work let go on purpose: a newer job took its place, the photo changed, the sheet closed. */
+const isAbort = (err: unknown) => (err as Error | null)?.name === 'AbortError';
+const gone = () => new DOMException('No longer wanted', 'AbortError');
 
 async function refusal(res: Response): Promise<Refusal> {
   const data = await res.json().catch(() => ({}));
@@ -143,6 +174,38 @@ function saveLut(s: Pick<Storage, 'setItem'> | null, c: LutChoice) {
   }
 }
 
+type LrKind = 'sliders' | 'profile';
+/** Lightroom's last As, or Sliders. */
+function loadLr(s: Pick<Storage, 'getItem'> | null): LrKind {
+  try {
+    const v: unknown = JSON.parse(s?.getItem(LR_KEY) ?? 'null');
+    if (v && typeof v === 'object' && (v as Record<string, unknown>).as === 'profile') return 'profile';
+  } catch {
+    // Private browsing, storage off, or not ours: Sliders.
+  }
+  return 'sliders';
+}
+function saveLr(s: Pick<Storage, 'setItem'> | null, as: LrKind) {
+  try {
+    s?.setItem(LR_KEY, JSON.stringify({ as }));
+  } catch {
+    // Full, or off: it is only a convenience.
+  }
+}
+
+/** The pages' list of Inspiration pictures with colours (`#rc-boards`), whatever of it is well formed. */
+function readBoards(): RecolourBoard[] {
+  let list: unknown;
+  try {
+    list = JSON.parse(document.getElementById('rc-boards')?.textContent ?? '[]');
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(list)) return [];
+  return list.filter((b): b is RecolourBoard => Boolean(b) && typeof b.id === 'string' && typeof b.name === 'string'
+    && typeof b.swatches === 'string' && typeof b.thumb === 'string' && typeof b.ar === 'number' && b.ar > 0);
+}
+
 /** A small copy of a photo for the grade: encoded sRGB triplets, 0–1, about 4,096 of them. */
 function photoSample(img: HTMLImageElement): Float32Array {
   const k = Math.min(1, Math.sqrt(4096 / Math.max(1, img.naturalWidth * img.naturalHeight)));
@@ -164,6 +227,20 @@ function photoSample(img: HTMLImageElement): Float32Array {
   return out;
 }
 
+/** The photo about STRIP_H pixels tall, for the strip's tiles. */
+function stripCopy(img: HTMLImageElement): ImageData | null {
+  if (!img.naturalWidth || !img.naturalHeight) return null;
+  const h = Math.min(STRIP_H, img.naturalHeight);
+  const w = Math.max(1, Math.round((h * img.naturalWidth) / img.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(img, 0, 0, w, h);
+  return ctx.getImageData(0, 0, w, h);
+}
+
 const store = () => {
   try {
     return localStorage;
@@ -171,6 +248,23 @@ const store = () => {
     return null;
   }
 };
+
+/** One picture in "From Inspiration". */
+interface Tile {
+  board: RecolourBoard;
+  li: HTMLLIElement;
+  button: HTMLButtonElement;
+  print: HTMLElement;
+  canvas: HTMLCanvasElement | null;
+  /** Its colours as the sheet writes them, to know when they are the ones in use. */
+  norm: string;
+  palette: PaletteSwatch[];
+  /** Its grade's parts for your photo, and the strip's generation they were made in. */
+  made: GradeResult | null;
+  gen: number;
+  /** The Strength its canvas was drawn at. */
+  blended: number;
+}
 
 export function startRecolour() {
   const found = document.getElementById('rc-sheet');
@@ -185,26 +279,38 @@ export function startRecolour() {
   const file = $<HTMLInputElement>('rc-file');
   const line = $('rc-line');
   const changeBtn = $<HTMLButtonElement>('rc-change');
+  const stripSec = $('rc-strip');
+  const stripList = $('rc-strip-list');
+  const stripCount = $('rc-strip-count');
   const sourceFig = $('rc-source-fig');
+  const pic = $('rc-pic');
   const sourceImg = $<HTMLImageElement>('rc-source');
+  const loupe = $('rc-loupe');
+  const count = $('rc-count');
   const bar = $('rc-bar');
   const chips = $('rc-chips');
   const addBtn = $<HTMLButtonElement>('rc-add');
+  const removeBtn = $<HTMLButtonElement>('rc-remove');
+  const undoBtn = $<HTMLButtonElement>('rc-undo');
   const resetBtn = $<HTMLButtonElement>('rc-reset');
   const wheelIn = $<HTMLInputElement>('rc-wheel');
   const hexIn = $<HTMLInputElement>('rc-hex');
   const amountIn = $<HTMLInputElement>('rc-amount');
   const amountSay = $('rc-amount-say');
-  const removeBtn = $<HTMLButtonElement>('rc-remove');
   const strength = $<HTMLInputElement>('rc-strength');
+  const lightBox = $<HTMLInputElement>('rc-light');
   const wipeBox = $<HTMLInputElement>('rc-wipe');
   const imageBtn = $<HTMLButtonElement>('rc-image');
-  const presetBtn = $<HTMLButtonElement>('rc-preset');
+  const lrBtn = $<HTMLButtonElement>('rc-lr-open');
   const lutBtn = $<HTMLButtonElement>('rc-lut-open');
-  const word = $('rc-word');
   const scrubRow = $('rc-scrubrow');
   const scrub = $<HTMLInputElement>('rc-scrub');
   const scrubSay = $('rc-scrub-t');
+  const lr = $('rc-lr');
+  const lrAs = $('rc-lr-as');
+  const lrStrength = $<HTMLInputElement>('rc-lr-strength');
+  const lrDownload = $<HTMLButtonElement>('rc-lr-download');
+  const lrWord = $('rc-lr-word');
   const lut = $('rc-lut');
   const lutFootage = $('rc-lut-footage');
   const lutGamutRow = $('rc-lut-gamut-row');
@@ -216,6 +322,7 @@ export function startRecolour() {
   const lutDownload = $<HTMLButtonElement>('rc-lut-download');
   const lutInfo = $<HTMLButtonElement>('rc-lut-info');
   const lutSteps = $('rc-lut-steps');
+  const boards = readBoards();
 
   let swatches = '';
   let palette: PaletteSwatch[] = [];
@@ -229,12 +336,12 @@ export function startRecolour() {
   let own = false;
   /** Your photo's colours, about 4,096 of them, that the grade is made for. */
   let sample: Float32Array | null = null;
-  /** The colours changed since the grade was made. */
-  let stale = false;
   /** The file names the title is made from: the picture's, and your photo's. */
   let sourceName = '';
   let mineName = '';
-  let grade: Grade | null = null;
+  /** The panel's picture's width over its height, and your photo's. */
+  let sourceAr = 1.5;
+  let mineAr = 1.5;
   let photo: Photo | null = null;
   let preview: RecolourPreview | null = null;
   let canvas: HTMLCanvasElement | null = null;
@@ -242,8 +349,6 @@ export function startRecolour() {
   let wipe: number | null = null;
   /** Held down (the photo, or `\`): the original, whole. */
   let holding = false;
-  /** The strength the table on the GPU was baked at; -1 for none yet. */
-  let baked = -1;
   let frame = 0;
   /** Bumped by every new photo, Change and every close: a late answer for an old one is dropped. */
   let seq = 0;
@@ -268,11 +373,99 @@ export function startRecolour() {
   let lutChoice = loadLut(store());
   /** For: a clip's own colours ("This clip"), or none ("Any footage"). */
   let forClip = true;
+  /** Every change of the colours, to undo. */
+  const history = createHistory<ColoursState>();
 
-  const key = () => `${photo && ('id' in photo ? photo.id : photo.token)}|${strength.value}|${swatches}`;
+  const key = () => `${photo && ('id' in photo ? photo.id : photo.token)}|${strength.value}|${swatches}|${lightBox.checked}`;
   const shown = () => sheet.classList.contains('has-photo');
   /** An answer to work started at `mine` that still has somewhere to go. */
   const current = (mine: number) => mine === seq && !sheet.hidden;
+  const pickerOpen = () => document.getElementById('album-picker')?.hidden === false;
+
+  // ── The grade, in the worker ────────────────────────────────────────────
+  let client: GradeClient | null = null;
+  const grader = () => (client ??= createGradeClient());
+  /** Bumped by every change the grade depends on: the colours, Light, the photo's colours. */
+  let ask = 0;
+  /** The latest grade here, and the change it was asked for. */
+  let made: { ask: number; res: GradeResult } | null = null;
+  /** The preview's latest job, so an export can wait for it. */
+  let latest: { ask: number; done: Promise<void> } | null = null;
+  /** The fine grade after a drag rests. */
+  let rest = 0;
+  /** Jobs on their way, for `data-grading` on the sheet. */
+  let grading = 0;
+  /** What the table on the GPU was made from, and at what strength; -1 for none yet. */
+  let bakedFrom: GradeResult | null = null;
+  let baked = -1;
+
+  /** Light off: the photo keeps its own lightness. */
+  const ownLight = () => !lightBox.checked;
+  const params = (): GradeJob['params'] => (ownLight() ? { ownLight: 1 } : {});
+
+  /** The preview's grade at `size` points, shown once it comes unless something newer already has. */
+  function askPreview(size: number): Promise<void> {
+    const want = ask;
+    const mine = seq;
+    grading++;
+    sheet.dataset.grading = '';
+    const done: Promise<void> = grader().grade('preview', { palette, params: params(), sample, size }).then(
+      (res) => {
+        if (mine !== seq || sheet.hidden) return;
+        // Answers come in the order asked: a newer change's, or a finer one for this, may be here already.
+        if (made && (made.ask > want || (made.ask === want && made.res.size >= res.size))) return;
+        made = { ask: want, res };
+        schedule();
+      },
+      (err) => {
+        if (latest?.done === done) latest = null;
+        if (!isAbort(err)) throw err;
+      },
+    ).finally(() => {
+      if (--grading <= 0) {
+        grading = 0;
+        delete sheet.dataset.grading;
+      }
+    });
+    latest = { ask: want, done };
+    return done;
+  }
+  function gradeFailed(err: unknown) {
+    if (isAbort(err) || sheet.hidden) return;
+    console.warn('[recolour] grade', err);
+    failed(err);
+  }
+  /** The colours, Light or the photo's colours changed: the preview's grade again, coarse while a colour is dragged. */
+  function regrade(dragged = false) {
+    ask++;
+    clearTimeout(rest);
+    clearAnswers();
+    if (!shown() || !preview) return;
+    if (dragged) {
+      askPreview(COARSE).catch(gradeFailed);
+      rest = window.setTimeout(() => askPreview(TABLE_SIZE).catch(gradeFailed), REST_MS);
+    } else {
+      askPreview(TABLE_SIZE).catch(gradeFailed);
+    }
+  }
+  /**
+   * The grade of the colours as they stand, waiting for one on its way: what
+   * Save, Lightroom and the LUT send. An AbortError once `mine` is let go.
+   */
+  async function settledGrade(mine: number): Promise<Grade | null> {
+    for (;;) {
+      if (!current(mine)) throw gone();
+      if (!palette.length) return null;
+      if (made && made.ask === ask) return made.res.grade;
+      if (latest && latest.ask === ask) await latest.done;
+      else await askPreview(TABLE_SIZE);
+    }
+  }
+  /** With your frame empty, the LUT is the colours' own grade. */
+  async function coloursAlone(): Promise<Grade | null> {
+    if (!palette.length) return null;
+    return (await grader().grade('lut', { palette, params: params(), sample: null, size: 2 })).grade;
+  }
 
   // ── Forgetting an import ────────────────────────────────────────────────
   function release(token: string, beacon = false) {
@@ -294,21 +487,15 @@ export function startRecolour() {
     line.style.left = `${wipe * 100}%`;
     line.setAttribute('aria-valuenow', String(Math.round(wipe * 100)));
   }
-  /** The grade for the colours as they stand: made again after a change. */
-  function currentGrade(): Grade | null {
-    if (stale) {
-      grade = palette.length ? makeGrade(palette, {}, sample ?? undefined) : null;
-      stale = false;
-      baked = -1;
-    }
-    return grade;
-  }
   function paint() {
     frame = 0;
-    if (!preview || !currentGrade() || !grade) return;
+    const res = made?.res;
+    if (!preview || !res) return;
     const s = Number(strength.value);
-    if (s !== baked) {
-      preview.setTable(bakeTable(grade, s / 100));
+    // Strength is a blend of the grade's parts: no worker.
+    if (res !== bakedFrom || s !== baked) {
+      preview.setTable(tableFromParts(res.parts, res.size, s / 100));
+      bakedFrom = res;
       baked = s;
     }
     // Held: the whole photo left of the line, as it was.
@@ -325,6 +512,7 @@ export function startRecolour() {
     const c = canvas;
     preview = null;
     canvas = null;
+    bakedFrom = null;
     baked = -1;
     c?.remove();
     // Lets its context go, which says webglcontextlost: no longer the live canvas's.
@@ -347,6 +535,7 @@ export function startRecolour() {
       throw err;
     }
     canvas = c;
+    bakedFrom = null;
     baked = -1;
     return preview;
   }
@@ -356,6 +545,7 @@ export function startRecolour() {
     forget();
     photo = null;
     clearAnswers();
+    clearStrip();
     dropPreview();
     showEmpty();
     if (inside) archiveBtn.focus({ preventScroll: true });
@@ -419,14 +609,24 @@ export function startRecolour() {
     schedule();
   });
 
-  // ── Strength, and what it makes stale ───────────────────────────────────
+  // ── Strength and Light, and what they make stale ────────────────────────
   function clearAnswers() {
-    word.textContent = '';
+    lrAsked++;
+    lrWord.textContent = '';
     if (ready) setReady(null);
   }
   strength.addEventListener('input', () => {
     clearAnswers();
     schedule();
+  });
+  strength.addEventListener('change', () => {
+    writeSession(store(), { strength: Number(strength.value) });
+    reblendStrip();
+  });
+  lightBox.addEventListener('change', () => {
+    writeSession(store(), { light: lightBox.checked });
+    regrade();
+    restrip(false);
   });
 
   // ── The two states: your frame empty, or your photo in it ───────────────
@@ -436,7 +636,7 @@ export function startRecolour() {
     sub.hidden = !t;
   }
   function setControls(on: boolean) {
-    for (const el of [strength, wipeBox, imageBtn, presetBtn]) el.disabled = !on;
+    for (const el of [strength, lightBox, wipeBox, imageBtn, lrBtn]) el.disabled = !on;
   }
   function showEmpty() {
     sheet.classList.remove('has-photo', 'is-holding');
@@ -457,9 +657,9 @@ export function startRecolour() {
     setSub();
   }
   /**
-   * A clip as your photo, or none: LUT is the export (Save and the preset
-   * hidden), the scrubber under it, and the LUT made for the clip's own
-   * footage and colours while it is there.
+   * A clip as your photo, or none: LUT is the export (Save and Lightroom
+   * hidden, no strip), the scrubber under it, and the LUT made for the clip's
+   * own footage and colours while it is there.
    */
   function setClip(next: { token: string; clip: Clip } | null) {
     const was = onScreen;
@@ -477,7 +677,7 @@ export function startRecolour() {
     const on = Boolean(next);
     sheet.classList.toggle('is-clip', on);
     imageBtn.hidden = on;
-    presetBtn.hidden = on;
+    lrBtn.hidden = on;
     lutBtn.classList.toggle('btn-primary', on);
     const n = next?.clip.times.length ?? 0;
     scrubRow.hidden = n < 2;
@@ -486,6 +686,7 @@ export function startRecolour() {
       scrub.value = '0';
       sayTime(0);
     }
+    setStrip();
     if (!lut.hidden) drawLut();
   }
 
@@ -529,17 +730,25 @@ export function startRecolour() {
         showSaveNote(NO_GL, FAILED);
         return;
       }
-      p.setImage(img);
       // The grade is made for this photo: its colours shared out over the
       // swatches. A clip's are pooled over every frame, so no frame changes it.
+      // Shown once its grade is here, so the photo never shows ungraded.
       sample = clip ? clip.clip.sample : photoSample(img);
-      stale = true;
+      ask++;
+      await settledGrade(mine);
+      if (!current(mine)) return;
+      p.setImage(img);
       mineName = name;
-      showPhoto(img.naturalWidth / img.naturalHeight || 1.5, clip);
+      mineAr = img.naturalWidth / img.naturalHeight || 1.5;
+      showPhoto(mineAr, clip);
       if (clip) {
         keepFrame(0, img);
         frameShown = 0;
+      } else {
+        newStrip(img);
       }
+      // Kept for next time: a photo from the archive, never an import (D1).
+      if ('id' in next) writeSession(store(), { photo: next.id });
       paint();
       requestAnimationFrame(() => {
         const at = document.activeElement;
@@ -547,7 +756,7 @@ export function startRecolour() {
         if (current(mine) && shown() && (!sheet.contains(at) || empty.contains(at))) changeBtn.focus({ preventScroll: true });
       });
     } catch (err) {
-      if (mine !== seq) return;
+      if (mine !== seq || isAbort(err)) return;
       console.warn('[recolour] source', err);
       forget();
       photo = null;
@@ -668,7 +877,9 @@ export function startRecolour() {
     forget();
     photo = null;
     sample = null;
+    writeSession(store(), { photo: null });
     clearAnswers();
+    clearStrip();
     showEmpty();
     archiveBtn.focus({ preventScroll: true });
   });
@@ -732,16 +943,19 @@ export function startRecolour() {
   });
 
   // ── Exports ─────────────────────────────────────────────────────────────
-  const what = () => {
-    const g = currentGrade();
+  /** What Save and Lightroom send: the colours as they stand, with the preview's own grade for them. */
+  async function what(mine: number) {
+    const g = await settledGrade(mine);
     return {
       ...(photo && 'id' in photo ? { id: photo.id } : { token: photo && 'token' in photo ? photo.token : '' }),
       swatches,
       strength: Number(strength.value) / 100,
       // The preview's own grade, so the file is what was on screen.
-      ...(g ? { bias: Array.from(g.bias), light: Array.from(g.light) } : {}),
+      // Its group centres too, empty when the preview made none, so the Mac keeps none either.
+      ...(g ? { bias: Array.from(g.bias), light: Array.from(g.light), centres: Array.from(g.centres) } : {}),
+      ...(ownLight() ? { ownLight: true } : {}),
     };
-  };
+  }
   function setReady(now: typeof ready) {
     ready = now;
     imageBtn.textContent = now ? 'Share' : 'Save';
@@ -767,7 +981,7 @@ export function startRecolour() {
     try {
       let f = ready?.key === k ? ready.file : null;
       if (!f) {
-        const res = await fetch('/api/recolour/image', post(what()));
+        const res = await fetch('/api/recolour/image', post(await what(mine)));
         if (!res.ok) throw await refusal(res);
         const blob = await res.blob();
         f = new File([blob], fileName(res, 'Photo recoloured.jpg'), { type: blob.type || 'image/jpeg' });
@@ -790,7 +1004,7 @@ export function startRecolour() {
       // Changed while it was made: the next tap makes it again.
       if (key() === k) setReady({ key: k, file: f });
     } catch (err) {
-      if (!current(mine)) return;
+      if (!current(mine) || isAbort(err)) return;
       console.warn('[recolour] image', err);
       if (ready) setReady(null);
       failed(err);
@@ -800,33 +1014,127 @@ export function startRecolour() {
     }
   });
 
-  presetBtn.addEventListener('click', async () => {
-    if (!photo || isBusy(presetBtn)) return;
-    const k = key();
-    const mine = seq;
-    setBusy(presetBtn, true);
-    try {
-      const res = await fetch('/api/recolour/preset', post(what()));
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok || typeof data.xmp !== 'string') throw new Refusal(typeof data.error === 'string' ? data.error : '');
-      if (!current(mine)) return;
-      download(new File([data.xmp], typeof data.filename === 'string' ? data.filename : 'Photo recoloured.xmp', { type: 'application/rdf+xml' }));
-      // How close Lightroom gets, until the photo or the strength changes.
-      if (key() === k && typeof data.word === 'string') word.textContent = data.word;
-    } catch (err) {
-      if (!current(mine)) return;
-      console.warn('[recolour] preset', err);
-      failed(err);
-    } finally {
-      setBusy(presetBtn, false);
-    }
-  });
-
-  // ── The LUT, for Resolve ────────────────────────────────────────────────
+  // ── The small sheets over this one: Lightroom and LUT ──────────────────
   function pressIn(seg: HTMLElement, v: string) {
     for (const b of seg.querySelectorAll<HTMLButtonElement>('button[data-v]')) b.setAttribute('aria-pressed', String(b.dataset.v === v));
   }
   const chosenIn = (e: Event) => (e.target as Element).closest<HTMLButtonElement>('button[data-v]')?.dataset.v;
+  /** Open a small sheet: the sheet under it inert once modal.ts has taken note of its button, to give the focus back to. */
+  function openCard(card: HTMLElement) {
+    card.hidden = false;
+    requestAnimationFrame(() => { if (!card.hidden) sheet.inert = true; });
+  }
+  /** Close it: the sheet first, so modal.ts can put the focus back on its button. */
+  function closeCard(card: HTMLElement) {
+    if (card.hidden) return;
+    sheet.inert = false;
+    card.hidden = true;
+  }
+  /** A small sheet's scrim, drops and keys, as the app's other sheets. */
+  function wireCard(card: HTMLElement, close: () => void) {
+    // A press on the scrim, begun and ended there, closes it (backdrop.ts).
+    let onScrim = false;
+    card.addEventListener('pointerdown', (e) => { onScrim = e.target === card; });
+    card.addEventListener('click', (e) => {
+      const was = onScrim;
+      onScrim = false;
+      if (was && e.target === card) close();
+    });
+    // A file dropped here would open in the tab: the small sheets take none.
+    for (const ev of ['dragover', 'drop'] as const) card.addEventListener(ev, (e) => { if (hasFiles(e)) e.preventDefault(); });
+    // The viewers' own keys stay with the viewer, as from the sheet; Escape is the capture listener's.
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') return;
+      if ((e.key === ' ' || e.key === 'Enter') && (e.target as Element).closest('button, input, [role="button"]')) return;
+      e.stopPropagation();
+    });
+  }
+
+  // ── Lightroom: Sliders or a Profile, its word before the download ──────
+  let lrKind: LrKind = loadLr(store());
+  let lrTimer = 0;
+  /** Bumped by every change in it and every close: a late word for an older state is dropped. */
+  let lrAsked = 0;
+  const lrKey = () => JSON.stringify([key(), lrStrength.value, lrKind]);
+  async function lrBody(mine: number, dry: boolean) {
+    return { ...(await what(mine)), strength: Number(lrStrength.value) / 100, kind: lrKind, ...(dry ? { dry: true } : {}) };
+  }
+  /** How close the preset gets, asked before it is downloaded. */
+  async function askWord() {
+    clearTimeout(lrTimer);
+    if (lr.hidden || !photo) return;
+    const n = ++lrAsked;
+    const mine = seq;
+    const k = lrKey();
+    try {
+      const res = await fetch('/api/recolour/preset', post(await lrBody(mine, true)));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Refusal(typeof data.error === 'string' ? data.error : '');
+      if (n !== lrAsked || lrKey() !== k || !current(mine) || lr.hidden) return;
+      lrWord.textContent = typeof data.word === 'string' ? data.word : '';
+    } catch (err) {
+      // No word is said then; Download says what went wrong, if it does.
+      if (!isAbort(err) && n === lrAsked && current(mine)) console.warn('[recolour] word', err);
+    }
+  }
+  function lrChanged() {
+    lrAsked++;
+    lrWord.textContent = '';
+    clearTimeout(lrTimer);
+    lrTimer = window.setTimeout(() => void askWord(), WORD_MS);
+  }
+  function openLr() {
+    if (sheet.hidden || !lr.hidden || !lut.hidden || !photo || lrBtn.disabled) return;
+    // Its own Strength, starting at the preview's.
+    lrStrength.value = strength.value;
+    lrKind = loadLr(store());
+    pressIn(lrAs, lrKind);
+    lrWord.textContent = '';
+    openCard(lr);
+    void askWord();
+  }
+  function closeLr() {
+    clearTimeout(lrTimer);
+    lrAsked++;
+    closeCard(lr);
+  }
+  lrBtn.addEventListener('click', openLr);
+  $('rc-lr-close').addEventListener('click', closeLr);
+  wireCard(lr, closeLr);
+  lrAs.addEventListener('click', (e) => {
+    const v = chosenIn(e);
+    if ((v !== 'sliders' && v !== 'profile') || v === lrKind) return;
+    lrKind = v;
+    saveLr(store(), v);
+    pressIn(lrAs, v);
+    lrChanged();
+  });
+  lrStrength.addEventListener('input', lrChanged);
+  lrDownload.addEventListener('click', async () => {
+    if (lr.hidden || !photo || isBusy(lrDownload)) return;
+    const mine = seq;
+    const k = lrKey();
+    setBusy(lrDownload, true);
+    try {
+      const res = await fetch('/api/recolour/preset', post(await lrBody(mine, false)));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok || typeof data.xmp !== 'string') throw new Refusal(typeof data.error === 'string' ? data.error : '');
+      if (!current(mine)) return;
+      download(new File([data.xmp], typeof data.filename === 'string' ? data.filename : 'Photo recoloured.xmp', { type: 'application/rdf+xml' }));
+      if (lrKey() === k && !lr.hidden && typeof data.word === 'string') {
+        lrAsked++;
+        lrWord.textContent = data.word;
+      }
+    } catch (err) {
+      if (!current(mine) || isAbort(err)) return;
+      console.warn('[recolour] preset', err);
+      failed(err);
+    } finally {
+      setBusy(lrDownload, false);
+    }
+  });
+
+  // ── The LUT, for Resolve ────────────────────────────────────────────────
   /** The LUT sheet's choices as they stand; Gamut only for S-Log3, For only for a clip. */
   function drawLut() {
     pressIn(lutFootage, lutChoice.footage);
@@ -841,30 +1149,19 @@ export function startRecolour() {
     lutSteps.hidden = !open;
   }
   function openLut() {
-    if (sheet.hidden || !lut.hidden) return;
+    if (sheet.hidden || !lut.hidden || !lr.hidden) return;
     // Its own Strength, starting at the preview's.
     lutStrength.value = strength.value;
     setSteps(false);
     drawLut();
-    lut.hidden = false;
-    // After modal.ts has taken note of LUT, to give the focus back to.
-    requestAnimationFrame(() => { if (!lut.hidden) sheet.inert = true; });
+    openCard(lut);
   }
-  function closeLut() {
-    if (lut.hidden) return;
-    // The sheet first, so modal.ts can put the focus back on LUT.
-    sheet.inert = false;
-    lut.hidden = true;
-  }
-  /** The grade the LUT bakes: the preview's own, or with your frame empty the colours' alone. */
-  function lutGrade(): Grade | null {
-    if (shown()) return currentGrade();
-    return palette.length ? makeGrade(palette) : null;
-  }
+  const closeLut = () => closeCard(lut);
   /** What you chose, kept; a clip's own footage and gamut only while it is your photo. */
   const keepLut = (change: Partial<LutChoice>) => saveLut(store(), { ...loadLut(store()), ...change });
   lutBtn.addEventListener('click', openLut);
   $('rc-lut-close').addEventListener('click', closeLut);
+  wireCard(lut, closeLut);
   lutFootage.addEventListener('click', (e) => {
     const v = chosenIn(e);
     if (v !== 'slog3' && v !== 'rec709') return;
@@ -892,9 +1189,7 @@ export function startRecolour() {
     if ((v !== 'clip' && v !== 'any') || !onScreen || forClip === (v === 'clip')) return;
     forClip = v === 'clip';
     sample = forClip ? onScreen.clip.sample : null;
-    stale = true;
-    clearAnswers();
-    schedule();
+    regrade();
     drawLut();
   });
   lutInfo.addEventListener('click', () => setSteps(lutInfo.getAttribute('aria-expanded') !== 'true'));
@@ -903,41 +1198,26 @@ export function startRecolour() {
     const mine = seq;
     setBusy(lutDownload, true);
     try {
-      // A frame for the busy state to show before the table holds the page.
-      await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-      if (!current(mine) || lut.hidden) return;
       const space: FootageSpace = { footage: lutChoice.footage, gamut: lutChoice.gamut };
       const { size } = lutChoice;
-      const table = bakeLut(lutGrade(), Number(lutStrength.value) / 100, space, size);
+      // The preview's own grade, or with your frame empty the colours' alone; baked in the worker.
+      const g = shown() ? await settledGrade(mine) : await coloursAlone();
+      const table = await grader().lut({ grade: g, strength: Number(lutStrength.value) / 100, space, size });
+      if (!current(mine) || lut.hidden) return;
       const title = lutName((shown() && mineName) || sourceName || 'Your colours', space, size);
       download(new File([toCube(table, title)], `${title}.cube`, { type: 'text/plain' }));
     } catch (err) {
+      if (!current(mine) || isAbort(err)) return;
       console.warn('[recolour] lut', err);
       failed(err, LUT_FAILED);
     } finally {
       setBusy(lutDownload, false);
     }
   });
-  // A press on the scrim, begun and ended there, closes it, as the app's other sheets (backdrop.ts).
-  let onScrim = false;
-  lut.addEventListener('pointerdown', (e) => { onScrim = e.target === lut; });
-  // A file dropped here would open in the tab: the LUT sheet takes none.
-  for (const ev of ['dragover', 'drop'] as const) lut.addEventListener(ev, (e) => { if (hasFiles(e)) e.preventDefault(); });
-  lut.addEventListener('click', (e) => {
-    const was = onScrim;
-    onScrim = false;
-    if (was && e.target === lut) closeLut();
-  });
-  // The viewers' own keys stay with the viewer, as from the sheet; Escape is the capture listener's.
-  lut.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab') return;
-    if ((e.key === ' ' || e.key === 'Enter') && (e.target as Element).closest('button, input, [role="button"]')) return;
-    e.stopPropagation();
-  });
 
   // ── The colours ─────────────────────────────────────────────────────────
   const radios = () => [...bar.querySelectorAll<HTMLButtonElement>('.rc-sw')];
-  /** The bar, the chips and the picked colour's row, as the colours stand. */
+  /** The bar, the chips, the count and the picked colour's row, as the colours stand. */
   function drawColours() {
     picked = Math.min(Math.max(0, picked), colours.length - 1);
     // The radios are kept while their number stays, so the one with the focus keeps it.
@@ -966,6 +1246,7 @@ export function startRecolour() {
       d.style.setProperty('--share', String(c.share));
       return d;
     }));
+    count.textContent = String(colours.length);
     const c = colours[picked];
     if (c) {
       wheelIn.value = c.hex;
@@ -980,21 +1261,20 @@ export function startRecolour() {
     removeBtn.disabled = colours.length < 2;
     addBtn.disabled = colours.length >= MAX_COLOURS;
     resetBtn.hidden = !pictures || !own;
+    markBoards();
   }
-  /** The colours changed: the bar, the heading, the grade and what Save sends. */
-  function changed(next: OwnSwatch[], save = true) {
+  /** The colours changed: the bar, the heading, the grade and what Save sends. `dragged`: an input of the well or Amount. */
+  function changed(next: OwnSwatch[], dragged = false) {
     colours = next;
     swatches = writeSwatches(colours);
     palette = parseSwatches(swatches);
-    stale = true;
     if (!own) {
       own = true;
       setSub();
     }
-    if (save) saveOwn(store(), colours);
-    clearAnswers();
+    saveOwn(store(), colours);
     drawColours();
-    schedule();
+    regrade(dragged);
   }
   /** Colours to start from: a picture's (`from` its string) or your own. */
   function useColours(next: OwnSwatch[], from: string) {
@@ -1004,7 +1284,6 @@ export function startRecolour() {
     picked = 0;
     swatches = writeSwatches(colours);
     palette = parseSwatches(swatches);
-    stale = true;
     drawColours();
   }
   function pick(i: number, focus = false) {
@@ -1012,6 +1291,71 @@ export function startRecolour() {
     drawColours();
     if (focus) radios()[picked]?.focus();
   }
+
+  // ── Undo and redo ───────────────────────────────────────────────────────
+  /** The panel's picture as it stands. */
+  const pictureNow = (): PictureShown => ({
+    src: sourceImg.getAttribute('src') ?? '', name: sourceName, ar: sourceAr, chips: sheet.classList.contains('is-own'),
+  });
+  const snapshot = (): ColoursState => ({ colours: colours.map((c) => ({ ...c })), picked, pictures, own, picture: pictureNow() });
+  const drawUndo = () => { undoBtn.hidden = !history.canUndo; };
+  /** One step to undo: the state before `change`, kept if it changed anything. */
+  function step(change: () => void) {
+    const before = snapshot();
+    change();
+    if (JSON.stringify(snapshot()) !== JSON.stringify(before)) history.record(before);
+    drawUndo();
+  }
+  /** A drag of the well or Amount: one step, from its first input to its change. */
+  const dragStarts = () => { history.begin(snapshot()); drawUndo(); };
+  const dragEnds = () => { history.end(snapshot()); drawUndo(); };
+  function setSourceAr(ar: number) {
+    sourceAr = ar;
+    sourceFig.style.setProperty('--ar', String(ar));
+    pic.style.setProperty('--ar', String(ar));
+  }
+  /** The picture in the panel: whose colours they are (or your own colours' chips). */
+  function showPicture(p: PictureShown) {
+    sourceName = p.name;
+    sheet.classList.toggle('is-own', p.chips);
+    if ((sourceImg.getAttribute('src') ?? '') !== p.src) {
+      if (p.src) sourceImg.src = p.src;
+      else sourceImg.removeAttribute('src');
+    }
+    setSourceAr(p.ar);
+  }
+  function restore(s: ColoursState) {
+    colours = s.colours.map((c) => ({ ...c }));
+    picked = s.picked;
+    pictures = s.pictures;
+    own = s.own;
+    swatches = writeSwatches(colours);
+    palette = parseSwatches(swatches);
+    if (own) saveOwn(store(), colours);
+    showPicture(s.picture);
+    setSub();
+    drawColours();
+    regrade();
+  }
+  function undoRedo(redo: boolean) {
+    const had = document.activeElement === undoBtn;
+    const s = redo ? history.redo(snapshot()) : history.undo(snapshot());
+    if (s) restore(s);
+    drawUndo();
+    // Nothing more to undo: the focus stays in the colours, not on a button gone.
+    if (had && undoBtn.hidden) radios()[picked]?.focus();
+  }
+  undoBtn.addEventListener('click', () => undoRedo(false));
+  // ⌘Z and ⇧⌘Z (Ctrl on others), anywhere in the sheet but a text field, which keeps its own.
+  addEventListener('keydown', (e) => {
+    if (sheet.hidden || e.defaultPrevented || !lut.hidden || !lr.hidden || pickerOpen()) return;
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== 'z') return;
+    if ((e.target as Element | null)?.closest?.('input[type="text"], input:not([type]), textarea, [contenteditable]:not([contenteditable="false"])')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    undoRedo(e.shiftKey);
+  }, true);
+
   bar.addEventListener('click', (e) => {
     const i = radios().indexOf((e.target as Element).closest('.rc-sw') as HTMLButtonElement);
     if (i >= 0) pick(i, true);
@@ -1029,11 +1373,15 @@ export function startRecolour() {
     // The chips take no focus: it goes to the colour's radio, inside the sheet.
     if (Number.isInteger(i)) pick(i, true);
   });
-  wheelIn.addEventListener('input', () => changed(setHex(colours, picked, wheelIn.value)));
+  wheelIn.addEventListener('input', () => {
+    dragStarts();
+    changed(setHex(colours, picked, wheelIn.value), true);
+  });
+  wheelIn.addEventListener('change', dragEnds);
   hexIn.addEventListener('input', () => {
     const v = hexIn.value.trim();
     const hex = (v.startsWith('#') ? v : `#${v}`).toLowerCase();
-    if (/^#[0-9a-f]{6}$/.test(hex) && hex !== colours[picked]?.hex) changed(setHex(colours, picked, hex));
+    if (/^#[0-9a-f]{6}$/.test(hex) && hex !== colours[picked]?.hex) step(() => changed(setHex(colours, picked, hex)));
   });
   hexIn.addEventListener('blur', () => { hexIn.value = colours[picked]?.hex ?? ''; });
   // Enter settles the field on the colour as it stands, the focus staying in it.
@@ -1042,12 +1390,18 @@ export function startRecolour() {
     e.preventDefault();
     hexIn.value = colours[picked]?.hex ?? '';
   });
-  amountIn.addEventListener('input', () => changed(setAmount(colours, picked, Number(amountIn.value))));
+  amountIn.addEventListener('input', () => {
+    dragStarts();
+    changed(setAmount(colours, picked, Number(amountIn.value)), true);
+  });
+  amountIn.addEventListener('change', dragEnds);
   addBtn.addEventListener('click', () => {
     const r = addColour(colours, picked);
     if (!r) return;
-    picked = r.at;
-    changed(r.list);
+    step(() => {
+      picked = r.at;
+      changed(r.list);
+    });
     // Straight on to choosing it: the colour well has the focus (Add may now be
     // off, at the most), and the browser's picker opens where it lets a page.
     wheelIn.focus();
@@ -1059,44 +1413,316 @@ export function startRecolour() {
   });
   removeBtn.addEventListener('click', () => {
     if (colours.length < 2) return;
-    changed(removeColour(colours, picked));
+    step(() => changed(removeColour(colours, picked)));
     radios()[picked]?.focus();
   });
   resetBtn.addEventListener('click', () => {
-    useColours(readSwatches(pictures), pictures);
-    setSub();
-    clearAnswers();
-    schedule();
+    step(() => {
+      useColours(readSwatches(pictures), pictures);
+      setSub();
+      regrade();
+    });
     radios()[0]?.focus();
   });
 
+  // ── A colour taken from the picture ─────────────────────────────────────
+  /** The panel's picture at its own size, read once a picture. */
+  let pickFrom: { src: string; ctx: CanvasRenderingContext2D; width: number; height: number } | null = null;
+  function pickSource() {
+    const src = sourceImg.currentSrc || sourceImg.src;
+    const { naturalWidth: width, naturalHeight: height } = sourceImg;
+    if (!src || !sourceImg.complete || !width || !height) return null;
+    if (pickFrom?.src === src) return pickFrom;
+    const c = document.createElement('canvas');
+    c.width = width;
+    c.height = height;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(sourceImg, 0, 0);
+    pickFrom = { src, ctx, width, height };
+    return pickFrom;
+  }
+  /** The picture's colour under a point on screen: 5 × 5 of its own pixels; null off it, or with none. */
+  function colourAt(x: number, y: number): string | null {
+    if (sheet.classList.contains('is-own')) return null;
+    const p = pickSource();
+    if (!p) return null;
+    const r = sourceImg.getBoundingClientRect();
+    const at = containedPixel({ width: r.width, height: r.height }, p, x - r.left, y - r.top);
+    if (!at) return null;
+    const b = blockAround(at.x, at.y, p.width, p.height);
+    try {
+      return meanHex(p.ctx.getImageData(b.x, b.y, b.w, b.h).data);
+    } catch {
+      // A picture from another site can't be read.
+      return null;
+    }
+  }
+  const take = (hex: string) => {
+    if (hex !== colours[picked]?.hex) step(() => changed(setHex(colours, picked, hex)));
+  };
+  // A click sets the picked colour, where the button came up (a click event's
+  // own coordinates are whole pixels, several of the picture's); a finger or a
+  // pen shows it in the ring first and sets it on release.
+  let clicking: number | null = null;
+  let touching: number | null = null;
+  function showLoupe(x: number, y: number) {
+    const hex = colourAt(x, y);
+    const r = pic.getBoundingClientRect();
+    loupe.style.left = `${x - r.left}px`;
+    loupe.style.top = `${y - r.top}px`;
+    if (hex) loupe.style.setProperty('--sw', hex);
+    loupe.hidden = !hex;
+  }
+  pic.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary || touching !== null || sheet.classList.contains('is-own') || !pickSource()) return;
+    if (e.pointerType === 'mouse') {
+      clicking = e.button === 0 ? e.pointerId : null;
+      return;
+    }
+    e.preventDefault();
+    touching = e.pointerId;
+    pic.setPointerCapture(e.pointerId);
+    showLoupe(e.clientX, e.clientY);
+  });
+  pic.addEventListener('pointermove', (e) => { if (e.pointerId === touching) showLoupe(e.clientX, e.clientY); });
+  pic.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'mouse') {
+      const was = clicking;
+      clicking = null;
+      const hex = was === e.pointerId ? colourAt(e.clientX, e.clientY) : null;
+      if (hex) take(hex);
+      return;
+    }
+    if (e.pointerId !== touching) return;
+    touching = null;
+    loupe.hidden = true;
+    const hex = colourAt(e.clientX, e.clientY);
+    if (hex) take(hex);
+  });
+  for (const ev of ['pointercancel', 'lostpointercapture'] as const) {
+    pic.addEventListener(ev, (e) => {
+      if (ev === 'pointercancel' && e.pointerId === clicking) clicking = null;
+      if (e.pointerId !== touching) return;
+      touching = null;
+      loupe.hidden = true;
+    });
+  }
+
+  // ── From Inspiration: your photo under each picture's colours ───────────
+  let tiles: Tile[] = [];
+  const byLi = new Map<Element, Tile>();
+  /** Bumped by a new photo and by Light: tiles made before are made again. */
+  let stripGen = 0;
+  /** Your photo, small, as the tiles draw it. */
+  let stripPixels: ImageData | null = null;
+  let stripQueue: Tile[] = [];
+  let stripBusy = false;
+  let blendFrame = 0;
+  /** The tiles in view, or nearly. */
+  const seen = new Set<Tile>();
+  const io = typeof IntersectionObserver === 'function'
+    ? new IntersectionObserver((entries) => {
+      for (const en of entries) {
+        const t = byLi.get(en.target);
+        if (!t) continue;
+        if (en.isIntersecting) {
+          seen.add(t);
+          enqueue(t);
+        } else {
+          seen.delete(t);
+        }
+      }
+    }, { root: stripList, rootMargin: '0px 240px' })
+    : null;
+  function buildTiles() {
+    if (tiles.length || !boards.length) return;
+    tiles = boards.flatMap((board) => {
+      const sw = readSwatches(board.swatches);
+      if (!sw.length) return [];
+      const li = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'rc-tile';
+      button.setAttribute('aria-pressed', 'false');
+      button.setAttribute('aria-label', board.name);
+      const printEl = document.createElement('span');
+      printEl.className = 'rc-tile-print';
+      const band = document.createElement('span');
+      band.className = 'rc-tile-band';
+      band.replaceChildren(...sw.map((s) => {
+        const i = document.createElement('i');
+        i.style.setProperty('--sw', s.hex);
+        i.style.setProperty('--share', String(s.share));
+        return i;
+      }));
+      button.append(printEl, band);
+      li.append(button);
+      const norm = writeSwatches(sw);
+      const t: Tile = { board, li, button, print: printEl, canvas: null, norm, palette: parseSwatches(norm), made: null, gen: -1, blended: -1 };
+      button.addEventListener('click', () => useBoard(t));
+      byLi.set(li, t);
+      return [t];
+    });
+    stripList.replaceChildren(...tiles.map((t) => t.li));
+    stripCount.textContent = tiles.length ? String(tiles.length) : '';
+    for (const t of tiles) io?.observe(t.li);
+    markBoards();
+  }
+  /** Shown with a photo (not a clip) and a picture with colours to show it under. */
+  function setStrip() {
+    stripSec.hidden = !(shown() && !onScreen && tiles.length > 0 && stripPixels);
+  }
+  /** The tile whose colours are the ones in use. */
+  function markBoards() {
+    for (const t of tiles) t.button.setAttribute('aria-pressed', String(t.norm === swatches));
+  }
+  function enqueue(t: Tile) {
+    if (t.gen === stripGen || stripQueue.includes(t)) return;
+    stripQueue.push(t);
+    void pump();
+  }
+  /** One tile at a time, each awaited: the strip's channel drops a job left waiting. */
+  async function pump() {
+    if (stripBusy) return;
+    stripBusy = true;
+    try {
+      while (stripQueue.length && !sheet.hidden) {
+        const t = stripQueue.shift() as Tile;
+        if (t.gen === stripGen || !seen.has(t) || stripSec.hidden || !stripPixels) continue;
+        const gen = stripGen;
+        const mine = seq;
+        try {
+          const res = await grader().grade('strip', { palette: t.palette, params: params(), sample, size: COARSE });
+          // A new photo or Light meanwhile: the tile is asked for again.
+          if (gen !== stripGen || mine !== seq || sheet.hidden) continue;
+          t.made = res;
+          t.gen = gen;
+          drawTile(t, true);
+        } catch (err) {
+          if (!isAbort(err)) console.warn('[recolour] strip', err);
+        }
+      }
+    } finally {
+      stripBusy = false;
+    }
+  }
+  /** A tile through its table at the sheet's Strength; `fresh`, a new canvas (it fades in). */
+  function drawTile(t: Tile, fresh: boolean) {
+    const src = stripPixels;
+    if (!src || !t.made) return;
+    const s = Number(strength.value);
+    const table = tableFromParts(t.made.parts, t.made.size, s / 100);
+    const out = new ImageData(src.width, src.height);
+    const d = src.data;
+    const o = out.data;
+    const c = new Float64Array(3);
+    for (let i = 0; i < d.length; i += 4) {
+      lookup(table, d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, c);
+      o[i] = c[0] * 255;
+      o[i + 1] = c[1] * 255;
+      o[i + 2] = c[2] * 255;
+      o[i + 3] = 255;
+    }
+    let cv = t.canvas;
+    if (fresh || !cv) {
+      cv = document.createElement('canvas');
+      cv.width = src.width;
+      cv.height = src.height;
+      t.print.replaceChildren(cv);
+      t.canvas = cv;
+    }
+    cv.getContext('2d')?.putImageData(out, 0, 0);
+    t.blended = s;
+  }
+  /** A new photo (`clear`: the old tiles go) or Light: every tile made again as it is seen. */
+  function restrip(clear: boolean) {
+    stripGen++;
+    stripQueue = [];
+    cancelAnimationFrame(blendFrame);
+    for (const t of tiles) {
+      t.made = null;
+      if (clear) {
+        t.canvas = null;
+        t.print.replaceChildren();
+      }
+    }
+    if (stripPixels) for (const t of seen) enqueue(t);
+  }
+  function newStrip(img: HTMLImageElement) {
+    buildTiles();
+    stripPixels = stripCopy(img);
+    for (const t of tiles) t.print.style.setProperty('--ar', String(mineAr));
+    setStrip();
+    restrip(true);
+  }
+  function clearStrip() {
+    stripPixels = null;
+    restrip(true);
+    setStrip();
+  }
+  /** Strength changed: each tile blended again from its parts, two a frame. */
+  function reblendStrip() {
+    cancelAnimationFrame(blendFrame);
+    const s = Number(strength.value);
+    const todo = tiles.filter((t) => t.made && t.gen === stripGen && t.blended !== s);
+    const next = () => {
+      for (let n = 0; n < 2; n++) {
+        const t = todo.shift();
+        if (!t) {
+          blendFrame = 0;
+          return;
+        }
+        if (t.made && t.gen === stripGen) drawTile(t, false);
+      }
+      blendFrame = requestAnimationFrame(next);
+    };
+    blendFrame = requestAnimationFrame(next);
+  }
+  /** A tap on a tile: that picture's colours, and the panel's picture becomes it. */
+  function useBoard(t: Tile) {
+    const sw = readSwatches(t.board.swatches);
+    if (!sw.length) return;
+    step(() => {
+      useColours(sw, writeSwatches(sw));
+      showPicture({ src: t.board.thumb, name: t.board.name, ar: t.board.ar, chips: false });
+      setSub();
+      regrade();
+    });
+  }
+  buildTiles();
+
   // ── Opening and closing ─────────────────────────────────────────────────
   sourceImg.addEventListener('load', () => {
-    if (sourceImg.naturalWidth && !sheet.classList.contains('is-own')) sourceFig.style.setProperty('--ar', String(sourceImg.naturalWidth / sourceImg.naturalHeight));
+    if (sourceImg.naturalWidth && !sheet.classList.contains('is-own')) setSourceAr(sourceImg.naturalWidth / sourceImg.naturalHeight);
   });
   async function open(btn: HTMLElement) {
     // Your own colours, or the picture's bar.
-    const mine = btn.hasAttribute('data-rc-own');
-    const text = mine ? '' : btn.dataset.swatches ?? '';
-    const sw = mine ? loadOwn(store()) : readSwatches(text);
+    const yours = btn.hasAttribute('data-rc-own');
+    const text = yours ? '' : btn.dataset.swatches ?? '';
+    const sw = yours ? loadOwn(store()) : readSwatches(text);
     if (!sw.length) return;
     // A fullscreen viewer is in the top layer, over everything else: the sheet
     // is a full-screen task of its own, so leave fullscreen first.
     if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
     if (!sheet.hidden || !btn.isConnected) return;
-    sourceName = mine ? '' : btn.dataset.name ?? '';
     sample = null;
-    useColours(sw, mine ? '' : writeSwatches(sw));
-    sheet.classList.toggle('is-own', mine);
+    history.clear();
+    useColours(sw, yours ? '' : writeSwatches(sw));
     // The viewer underneath: its picture is the one whose colours these are, and closing it closes this too.
     viewer = btn.closest<HTMLElement>('[role="dialog"]');
-    const pic = mine ? null : viewer?.querySelector<HTMLImageElement>('#lb-img');
-    const src = pic?.currentSrc || pic?.getAttribute('src') || '';
+    const viewImg = yours ? null : viewer?.querySelector<HTMLImageElement>('#lb-img');
     // Your own colours stand as a square of paint chips.
-    sourceFig.style.setProperty('--ar', String(mine ? 1 : pic?.naturalWidth ? pic.naturalWidth / pic.naturalHeight : 1.5));
-    if (src) sourceImg.src = src;
-    else sourceImg.removeAttribute('src');
-    strength.value = DEFAULT_STRENGTH;
+    showPicture({
+      src: viewImg?.currentSrc || viewImg?.getAttribute('src') || '',
+      name: yours ? '' : btn.dataset.name ?? '',
+      ar: yours ? 1 : viewImg?.naturalWidth ? viewImg.naturalWidth / viewImg.naturalHeight : 1.5,
+      chips: yours,
+    });
+    // Strength and Light as you left them.
+    const kept = readSession(store());
+    strength.value = String(kept.strength);
+    lightBox.checked = kept.light;
     wipeBox.checked = false;
     wipe = null;
     sheet.classList.remove('is-wiping');
@@ -1105,6 +1731,7 @@ export function startRecolour() {
     lutChoice = loadLut(store());
     clearAnswers();
     showEmpty();
+    drawUndo();
     watch?.disconnect();
     if (viewer) {
       const v = viewer;
@@ -1114,11 +1741,14 @@ export function startRecolour() {
     sheet.hidden = false;
     // After modal.ts has taken note of the button to come back to.
     requestAnimationFrame(() => { if (!sheet.hidden && viewer) viewer.inert = true; });
+    // Your last photo from the archive, if it is still there: as "From your archive" would.
+    if (kept.photo && archivePhotos().from.includes(kept.photo)) void choose({ id: kept.photo }, nameOf(kept.photo));
   }
   function close() {
     if (sheet.hidden) return;
-    // The LUT sheet over it goes first.
+    // The small sheets over it go first.
     closeLut();
+    closeLr();
     stopImport();
     seq++;
     chosen++;
@@ -1128,8 +1758,17 @@ export function startRecolour() {
     if (picking) closePicker();
     forget();
     photo = null;
-    grade = null;
     sample = null;
+    made = null;
+    latest = null;
+    clearTimeout(rest);
+    client?.terminate();
+    client = null;
+    history.clear();
+    pickFrom = null;
+    touching = null;
+    loupe.hidden = true;
+    clearStrip();
     dropPreview();
     showEmpty();
     const v = viewer;
@@ -1149,17 +1788,18 @@ export function startRecolour() {
     if (btn && sheet.hidden) void open(btn);
   });
   $('rc-close').addEventListener('click', close);
-  // Escape with the LUT sheet open closes that alone, wherever the focus is.
+  // Escape with Lightroom or LUT open closes that alone, wherever the focus is.
   addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || lut.hidden || e.defaultPrevented) return;
+    if (e.key !== 'Escape' || (lut.hidden && lr.hidden) || e.defaultPrevented) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     closeLut();
+    closeLr();
   }, true);
   // Escape closes this, not the viewer under it; the picker over it closes first.
   addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || sheet.hidden || e.defaultPrevented) return;
-    if (!lut.hidden || document.getElementById('album-picker')?.hidden === false) return;
+    if (!lut.hidden || !lr.hidden || pickerOpen()) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     close();

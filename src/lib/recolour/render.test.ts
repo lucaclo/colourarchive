@@ -3,8 +3,9 @@ import { describe, it } from 'node:test';
 import exifReader from 'exif-reader';
 import sharp from 'sharp';
 import { linearToOklab, makeGrade, srgbDecode, type PaletteSwatch } from './grade';
-import { exifFor, previewJpeg, recolourJpeg } from './render';
-import { bakeTable, lookup } from './table';
+import { blendRegions, regionParams, SKY_PARAMS } from './region-grade';
+import { exifFor, previewJpeg, recolourJpeg, regionsRgb48 } from './render';
+import { bakeTable, identityTable, lookup, type Table } from './table';
 
 const { hasFfmpeg } = await import('../motion/ffmpeg.ts');
 const FFMPEG = await hasFfmpeg();
@@ -117,6 +118,138 @@ describe('recolour: the full-size Image', { skip: !FFMPEG && 'ffmpeg not found' 
       worst = Math.max(worst, dE([px[i] / 65535, px[i + 1] / 65535, px[i + 2] / 65535], [after[i] / 255, after[i + 1] / 255, after[i + 2] / 255]));
     }
     assert.ok(worst < 1, `worst ΔE ${worst.toFixed(2)}`);
+  });
+});
+
+// The Image with masks (#231 W8): a synthetic photo, 64 × 48, every value its
+// own 16-bit level (not a multiple of 257), and a synthetic matte at its size:
+// the sky a ramp from left to right, the people a block with a soft row, so
+// people and sky overlap and the order of the two merges shows.
+const RW = 64, RH = 48;
+function photo16(): Uint16Array {
+  const px = new Uint16Array(RW * RH * 3);
+  for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) {
+    const i = (y * RW + x) * 3;
+    px[i] = Math.round((x / (RW - 1)) * 65535);
+    px[i + 1] = Math.round((y / (RH - 1)) * 60000 + 3001);
+    px[i + 2] = ((x * 7 + y * 13) % 64) * 1031 + 5;
+  }
+  return px;
+}
+/** RGB 8-bit, R sky, G people, B plants (left alone). */
+function matte(w: number, h: number, people: (x: number, y: number) => number = (x, y) => (x > w * 0.3 && x < w * 0.65 && y > h * 0.4 ? 255 : y === Math.floor(h * 0.2) ? 128 : 0)): Buffer {
+  const m = Buffer.alloc(w * h * 3);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 3;
+    m[i] = Math.round((x / (w - 1)) * 255);
+    m[i + 1] = people(x, y);
+    m[i + 2] = 99;
+  }
+  return m;
+}
+const png = (m: Buffer, w: number, h: number) => sharp(m, { raw: { width: w, height: h, channels: 3 } }).png().toBuffer();
+const u16 = (b: Buffer) => new Uint16Array(b.buffer, b.byteOffset, b.length / 2);
+/** A table that answers `v` for every colour. */
+const flat = (v: number): Table => ({ size: 2, data: new Float32Array(24).fill(v) });
+const SUNSET_SKY: PaletteSwatch[] = [{ L: 0.7, C: 0.14, H: 55, share: 0.7 }, { L: 0.85, C: 0.06, H: 80, share: 0.3 }];
+
+/** The worst gap, 0–1, between ffmpeg's 16-bit answer and blendRegions over lookup, the matte as given per pixel. */
+function worstAgainstBlend(out: Uint16Array, px: Uint16Array, m: Buffer, rest: Table, people: Table, sky: Table | null): number {
+  const a = new Float64Array(3), b = new Float64Array(3), c = new Float64Array(3), want = new Float64Array(3);
+  let worst = 0;
+  for (let i = 0; i < RW * RH; i++) {
+    const r = px[i * 3] / 65535, g = px[i * 3 + 1] / 65535, bl = px[i * 3 + 2] / 65535;
+    lookup(rest, r, g, bl, a);
+    lookup(people, r, g, bl, b);
+    if (sky) lookup(sky, r, g, bl, c);
+    blendRegions(a, b, sky ? c : null, m[i * 3] / 255, m[i * 3 + 1] / 255, want);
+    for (let k = 0; k < 3; k++) worst = Math.max(worst, Math.abs(out[i * 3 + k] / 65535 - Math.min(1, Math.max(0, want[k]))));
+  }
+  return worst;
+}
+
+describe('recolour: the Image with masks', { skip: !FFMPEG && 'ffmpeg not found' }, () => {
+  const params = {};
+  const rest = bakeTable(makeGrade(TEAL_ORANGE, regionParams('rest', params, false)), 0.9);
+  const people = bakeTable(makeGrade(TEAL_ORANGE, { ...regionParams('people', params, false), mix: 0.25 }), 0.9);
+  const sky = bakeTable(makeGrade(SUNSET_SKY, { ...params, ...SKY_PARAMS }), 0.9);
+
+  it('blends the three tables by the masks as blendRegions does, read back at 16 bits', async () => {
+    const px = photo16();
+    const m = matte(RW, RH);
+    const out = u16(await regionsRgb48(Buffer.from(px.buffer), RW, RH, rest, { people, sky, masks: await png(m, RW, RH) }));
+    const worst = worstAgainstBlend(out, px, m, rest, people, sky);
+    assert.ok(worst <= 1 / 255, `worst ${(worst * 65535).toFixed(1)} of 65535`);
+  });
+
+  it('with no sky grade, leaves the sky matte out', async () => {
+    const px = photo16();
+    const m = matte(RW, RH);
+    const out = u16(await regionsRgb48(Buffer.from(px.buffer), RW, RH, rest, { people, sky: null, masks: await png(m, RW, RH) }));
+    const worst = worstAgainstBlend(out, px, m, rest, people, null);
+    assert.ok(worst <= 1 / 255, `worst ${(worst * 65535).toFixed(1)} of 65535`);
+  });
+
+  it('keeps 16 bits: the same tables everywhere give the photo back within a level of 65535', async () => {
+    const px = photo16();
+    const id = identityTable(33);
+    const out = u16(await regionsRgb48(Buffer.from(px.buffer), RW, RH, id, { people: id, sky: id, masks: await png(matte(RW, RH), RW, RH) }));
+    let worst = 0;
+    for (let i = 0; i < px.length; i++) worst = Math.max(worst, Math.abs(out[i] - px[i]));
+    assert.ok(worst <= 1, `${worst} levels of 65535`);
+  });
+
+  it('scales smaller masks to the photo, bilinear from the pixel centres (the shader’s LINEAR), at 16 bits', async () => {
+    // Black for the rest and white for the people or the sky: the answer is the matte itself.
+    const mw = 16, mh = 12;
+    let s = 3;
+    const rnd = () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const m = matte(mw, mh, () => Math.floor(rnd() * 256));
+    const masks = await png(m, mw, mh);
+    const px = Buffer.from(photo16().buffer);
+    const peopleOnly = u16(await regionsRgb48(px, RW, RH, flat(0), { people: flat(1), sky: flat(0), masks }));
+    const skyOnly = u16(await regionsRgb48(px, RW, RH, flat(0), { people: flat(0), sky: flat(1), masks }));
+    const at = (x: number, y: number, k: number) => m[(Math.min(mh - 1, Math.max(0, y)) * mw + Math.min(mw - 1, Math.max(0, x))) * 3 + k] / 255;
+    const bilinear = (x: number, y: number, k: number) => {
+      const u = Math.min(mw - 1, Math.max(0, ((x + 0.5) * mw) / RW - 0.5)), v = Math.min(mh - 1, Math.max(0, ((y + 0.5) * mh) / RH - 0.5));
+      const x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy = v - y0;
+      return (1 - fy) * ((1 - fx) * at(x0, y0, k) + fx * at(x0 + 1, y0, k)) + fy * ((1 - fx) * at(x0, y0 + 1, k) + fx * at(x0 + 1, y0 + 1, k));
+    };
+    let worst = 0;
+    for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) {
+      const i = (y * RW + x) * 3;
+      const sky = bilinear(x, y, 0), ppl = bilinear(x, y, 1);
+      for (let k = 0; k < 3; k++) {
+        worst = Math.max(worst, Math.abs(skyOnly[i + k] / 65535 - sky), Math.abs(peopleOnly[i + k] / 65535 - ppl * (1 - sky)));
+      }
+    }
+    // An 8-bit step in the matte's way would be up to 128 levels.
+    assert.ok(worst * 65535 <= 8, `worst ${(worst * 65535).toFixed(1)} of 65535`);
+  });
+
+  it('is what recolourJpeg saves, from an 8-bit original, upright, the Exif kept', async () => {
+    const px = Buffer.alloc(RW * RH * 3);
+    for (let i = 0; i < px.length; i++) px[i] = (i * 37 + (i % 3) * 71) % 256;
+    // Stored turned (Orientation 6): upright it is RH × RW, and so are its masks.
+    const input = await sharp(px, { raw: { width: RW, height: RH, channels: 3 } })
+      .withExif({ IFD0: { Make: 'SONY' } }).withMetadata({ orientation: 6 }).jpeg({ quality: 100, chromaSubsampling: '4:4:4' }).toBuffer();
+    const up = await upright(input);
+    assert.deepEqual([up.info.width, up.info.height], [RH, RW]);
+    const masks = await png(matte(RH, RW), RH, RW);
+    const jpeg = await recolourJpeg(input, rest, { regions: { people, sky, masks } });
+    const meta = await sharp(jpeg).metadata();
+    assert.deepEqual([meta.width, meta.height, meta.orientation], [RH, RW, 1]);
+    assert.equal(exifReader(meta.exif!).Image?.Make, 'SONY');
+    // The 16-bit answer for the upright pixels, saved as recolourJpeg saves: the same JPEG pixels.
+    const wide = new Uint16Array(up.data.length);
+    for (let i = 0; i < wide.length; i++) wide[i] = up.data[i] * 257;
+    const graded = u16(await regionsRgb48(Buffer.from(wide.buffer), RH, RW, rest, { people, sky, masks }));
+    const eight = Uint8ClampedArray.from(graded, (v) => v / 257);
+    const plain = await sharp(await sharp(eight, { raw: { width: RH, height: RW, channels: 3 } }).withIccProfile('srgb').jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer()).raw().toBuffer();
+    const after = await sharp(jpeg).raw().toBuffer();
+    let worst = 0;
+    for (let i = 0; i < plain.length; i++) worst = Math.max(worst, Math.abs(plain[i] - after[i]));
+    assert.equal(worst, 0, `${worst} levels from the 16-bit answer saved at q95`);
   });
 });
 

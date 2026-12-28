@@ -15,6 +15,9 @@
 // list is a pure function (`patches`), so compare and cst make it again rather
 // than read a sidecar. Each patch's centre 8×8 is measured in the render.
 //
+// compare also reads the LUT trilinearly, as Resolve does unless its project
+// says Tetrahedral, and says which of the two readings the render fits.
+//
 // ΔE is OKLab × 100, both sides decoded from gamma 2.4 to linear Rec.709 first:
 // what a LUT gives out is in Resolve's timeline encoding (footage.ts).
 //
@@ -268,12 +271,39 @@ async function compare(lutFile: string, renderFile: string): Promise<boolean> {
     return { input, expected, got: got[k], dE: deltaE(expected, got[k]) };
   });
   const s = stats(rows);
+  // Resolve reads a 3D LUT trilinearly unless its project says Tetrahedral, as
+  // the app, ffmpeg and this check do: score the render both ways, to say which.
+  const tri = stats(patches().map((c, k): Row => {
+    const input = quantised(c);
+    const expected = trilinear(table, input);
+    return { input, expected, got: got[k], dE: deltaE(expected, got[k]) };
+  }));
   console.log(`${path.basename(lutFile)} (${table.size}) against ${path.basename(renderFile)}`);
   console.log(`  ΔE ${line(s)}`);
+  console.log(`  read trilinearly  ΔE ${line(tri)}`);
+  console.log(tri.p95 < s.p95
+    ? '  Trilinear fits better: Resolve read the LUT trilinearly. Set Project Settings › Color Management › 3D Lookup Table Interpolation to Tetrahedral, and render again.'
+    : '  Tetrahedral fits better: Resolve reads the LUT as the app does.');
   worst(rows);
   const pass = s.p95 < LUT_P95;
   console.log(pass ? `PASS  p95 ${s.p95.toFixed(3)} < ${LUT_P95}` : `FAIL  p95 ${s.p95.toFixed(3)}, not under ${LUT_P95}`);
   return pass;
+}
+
+/** A 3D table read trilinearly, as Resolve does by default. */
+function trilinear(t: { size: number; data: Float32Array }, c: Triple): Triple {
+  const n = t.size - 1;
+  const f = c.map((v) => Math.min(n, Math.max(0, v * n)));
+  const k = f.map((x) => Math.min(n - 1, Math.floor(x)));
+  const w = f.map((x, j) => x - k[j]);
+  const out: Triple = [0, 0, 0];
+  for (let q = 0; q < 8; q++) {
+    const d = [q & 1, (q >> 1) & 1, (q >> 2) & 1];
+    const wt = d.reduce((m, dd, j) => m * (dd ? w[j] : 1 - w[j]), 1);
+    const at = (((k[2] + d[2]) * t.size + k[1] + d[1]) * t.size + k[0] + d[0]) * 3;
+    for (let ch = 0; ch < 3; ch++) out[ch] += wt * t.data[at + ch];
+  }
+  return out;
 }
 
 /** Characters ffmpeg's filter string would read as its own. */

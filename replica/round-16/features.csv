@@ -1,0 +1,8 @@
+feature,area,priority,original,clone,notes
+Albums from the title menu; Select; album view; viewer follows the album,archive,must,Apple Photos / Glass Series / Slidebox,partly,Built 1 Dec except Select; not merged; Luca's idea; replaces Sets (round 15 L4)
+"Albums part two: arrange by hand, cover, Not in an album, from a search or colour, on Add & remove, per-album publish switch",archive,should,Apple Photos / Immich requests,partly,Arrange and cover and the publish switch are built; off by default on the public site
+"Search by date, camera, lens, film, genre and chapter",archive,must,Apple Photos / Synology requests,partial,Picture search only today: Sony 0 right of 71
+"Save photos or an album as JPEG, location removed",archive,should,Pic-Time / SmugMug complaints,no,No Save in the viewer
+"A photo on the cover, new each day",archive,could,Google Photos memories,no,Try for a week
+Scout: no cream corner beside the globe,scout,must,no,no,"Feedback 2026-11-25; space.ts:151, page.ts:915"
+Folding header: no slit above the glass,design,must,no,no,Feedback 2026-11-25; page-head.ts rounds the height

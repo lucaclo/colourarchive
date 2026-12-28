@@ -1,6 +1,29 @@
 # Progress
 
 ## Now
+- 26 Dec · `untrack-design` (from `main`, PR #233, Luca's word): `.design/` out of git and
+  ignored. Verify running. Old commits still hold the 76 shots.
+- 26 Dec · Design playbook built outside the repo (`~/.claude/skills/design-playbook/`), with
+  Colour Archive's design language and a look audit; Luca's taste check is in decisions.
+- 26 Dec · Recolour overhaul (Luca, 25 Dec: "do all of these and completely overhaul the
+  feature's design and UI"; `replica/recolour-overhaul/plan.md`), merged with #232 on Luca's
+  word. Built: the redesigned sheet (stage + panel; iPad two columns; phone stacked), the grade
+  in a worker (17 points while dragging, 33 at rest; Strength a blend), the Light switch
+  (`ownLight`), the Lightroom sheet (Sliders | Profile, the word before Download; Profile =
+  an RGBTable, unverified in Lightroom), a tap on the picture takes its colour, undo/redo,
+  the session (last archive photo, Strength, Light), "From Inspiration", the audit in git
+  (`npm run recolour:audit`), masks from Apple's models (`/api/recolour/masks`, sky decided
+  again by colour in `matte.ts`), and the region grade drawn by the preview shader and written
+  by the Image (three tables, two maskedmerge, 16 bits). Not yet in the sheet: the Masks switch
+  (masks and the region grade are ready behind it), zoom (W6), Display P3 (W9).
+- `recolour-231` (from `recolour-video`, PR #232; not committed): #231 started. Built: skin
+  keeper (1.1), separation keeper (1.2), relight on at 0.8, the LUT sheet's Tetrahedral step and
+  `lut:check -- compare`'s trilinear reading (0.2), Compare grades (0.4), and a sharper
+  share-out for quiet colours (`quietSoftness`, default unchanged at 0.1). Waiting on Luca: his
+  picks on the Compare round `quiet-share-out-2026-12-24` (today against `quietSoftness` 0.04,
+  44 pairs, in the real data folder; `npm run compare -- scores`), his eye on the phone layout
+  of Compare, and the device checks in 0.2. If he picks 0.04: make it the default, after
+  bringing board 10's cusp stray (3.62 against the table) under 2.5 (known-issues).
 - `recolour-video` also carries Recolour's light and shade (Luca picked B on 23 Dec; decisions):
   in `grade.ts`, so photos, Preset and LUT all change. Waiting on Luca's eye on his own photos
   and clips in the app; the comparison sheets are local (scratchpad `compare-*.jpg`).
@@ -16,9 +39,24 @@
   network-dependent); worth a look.
 
 ## Next
-- #231, Recolour past Huedini: Phase 0 first (commit `recolour-video`, the iPad preset and Resolve
-  checks, audit set v2, the blind Compare page), then skin and separation keepers and Save clip.
-  Seven calls for Luca listed in the issue.
+- Tool pages to the new direction (2026-12-26 decisions): Recolour, Match, Compare and Insights
+  get colour as surface, bigger photographs and instrument controls, and the viewer and tools
+  take a dark tint from the photo. Brief from `~/.claude/skills/design-playbook/` (its
+  Colour Archive audit and `quality/spotify.md` §4). The next audit uses every reference study
+  there. Fix on the way: the ring cursor stays over Recolour's div sheets (known-issues).
+- PR #233 (stop tracking `.design/`): merge when verify is green; Luca to decide whether to
+  rewrite history to remove the old shots.
+- Recolour overhaul, in order: the Masks switch in the sheet (off by default until Luca picks
+  the region grade in Compare; "Without masks" in the Lightroom and LUT sheets; the board's sky
+  from its own masks), then zoom to true 100% with full-size crops (W6, the crop endpoint
+  first), then Display P3 for P3 sources (W9). Waiting on Luca: one Profile preset imported in
+  Lightroom on the iPad; his OK for `npm run recolour:audit -- keep-bench` (copies Huedini's
+  pairs into the real data folder) and for a kept `photos.json` there; the Resolve and iPad
+  checks from #228; his 44 Compare picks (`quiet-share-out-2026-12-24`).
+- #231 next: audit set v2 (0.3: ~40 photos by kind, people first; skin and sky inside real
+  masks), then light first (1.3's grey-edge + CAT16), the board's own light (1.4), the Light
+  switch (1.5), wide gamut (1.6). Phase 2 masks start from Apple's models (Luca, 24 Dec). Open
+  calls: several photos at once, the Lightroom profile route, free Resolve on the Mac.
 - #228 later: Moving photos read Sony S-Log3 clips as plain BT.709 (flat loops); `footage.ts`'s
   conversion could show them as Rec.709. A clip with no Sony XML (passed through another app)
   reads as Rec.709 with no way to say it is S-Log3. The learned look from the issue's "Later".
@@ -90,6 +128,45 @@
 
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
+
+- 2026-12-26 · recolour-231 (no code) + untrack-design · Luca asked for a personal audit of
+  the app's design language plus research on what high-quality apps look like and how to get
+  it from AI, kept as a reusable folder. Built the design playbook outside the repo
+  (`~/.claude/skills/design-playbook/`, a personal skill): his taste, 13 principles, a workflow,
+  checklists, a 610-term vocabulary, prompting and tools guides, a guide to the installed design
+  skills, measured studies of about 150 sites and apps with shots, and Colour Archive's own
+  design language plus a page-by-page look audit (Recolour empty and Compare rated Bland).
+  His taste check: tool pages get richness from colour as surface, bigger photographs and
+  instruments; a photo's colour tints the viewer and tools (decisions). Found `.design/`
+  (76 old review shots with archive photos) tracked on public `main` since ffe8586: PR #233
+  stops tracking it; history still holds it (Luca to decide on a rewrite); local copy in
+  `design-shots/old-design-reviews/`.
+
+- 2026-12-24 · recolour-231 · Luca: the grade feels "universal", it "fails to allocate specific
+  colours to specific features. unlike huedini". Measured on Huedini's 24 pairs (`alloc.mts`):
+  Huedini is colour-only too, but keeps a photo's colours apart (spread 1.22× the photo's, 11%
+  of distinct pairs merged) where ours blends them (1.09×, 21%) and adds more chroma (1.83×
+  against 1.52×). Cause: a soft share-out (every quiet colour takes nearly the same blend) and
+  the light layer (quiet colours at one light take one colour). Built `quietSoftness`: the
+  share-out's softness for colours of little chroma of their own (fading back over C 0.04–0.12
+  and in the highlights). At 0.04: spread 1.19×, merged 15%, chroma 1.53×, Huedini's pairs
+  5.75 → 5.37; 8-bit steps worst 2.39 (today 2.49); the table strays 3.62 at board 10's yellow
+  cusp (today 2.32 there on that sample), via the photo's shares, not a step. Default left at
+  0.1 until Luca picks it on Compare: round `quiet-share-out-2026-12-24` made in the real data
+  folder on his word (11 photos, one per chapter plus Camel, Blue and the portrait, chosen by how
+  much the versions differ; boards 4, 10, 11, 12). 3 tests, failing on a broken copy (0.01).
+  Dev server on :4432 against the real archive (inbox and Photos library off) to show it.
+- 2026-12-24 · recolour-231 · #231 begun on Luca's answers (commit and PR `recolour-video` →
+  #232; relight 0.8; skin kept by default; Apple's masks first). Skin keeper: skin drift per
+  grade p90 68° → 8.1°, grades pushing skin off 12 → 0 of 84. Separation: merged pairs on
+  boards of several hues 9.6% → 5.1% (one-hue boards merge hues by design; all boards 20%), a
+  sepia board 15° → 6° from its hue. Huedini's pairs 5.83 → 5.75; random steps worst 2.49, the
+  yellow cusp's 2.81 as before; table vs grade 2.32; Preset "Same grade" 71 → 74 of 84. The
+  reviewer caught separation over-keeping hues on one-hue boards, cancelling relight, and a
+  3.65 step at the yellow cusp: all fixed and tested.
+  Compare grades by the builder (`/compare`, `npm run compare`). The workflow edits from #231's
+  session applied (CLAUDE.md e2e row and file names, builder's broken-copy rule). One `npm test`
+  run lost `motion/smooth.test.ts`'s temp folder (known-issues).
 
 - 2026-12-24 · Recolour audit and plan, filed as #231 (`replica/huedini/audit.md`). Luca: "do an
   internal audit … be thorough and harsh … colour theory and rotorscope … a detailed plan … so

@@ -24,13 +24,14 @@ import type { Adjustments, MaskAdjustment, PointColorSwatch } from './adjustment
 //     routed through Colour Grading instead. (`IncrementalTemperature` exists
 //     and is relative, but its support in the cloud app is unverified.)
 
-const CRS_NS = 'http://ns.adobe.com/camera-raw-settings/1.0/';
+export const CRS_NS = 'http://ns.adobe.com/camera-raw-settings/1.0/';
 
 /** Matches the newest values present in this machine's Lightroom library. */
-const PROCESS_VERSION = '15.4';
-const CRS_VERSION = '18.2';
+export const PROCESS_VERSION = '15.4';
+export const CRS_VERSION = '18.2';
 
-const esc = (s: string): string =>
+/** An attribute value: `&`, `<`, `>` and `"` only (`'` stays, as Recolour's Profile table needs). */
+export const esc = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** Lightroom writes signed integers with an explicit '+'. */

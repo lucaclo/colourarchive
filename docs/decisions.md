@@ -4,6 +4,73 @@ Settled calls, newest first within each section. Don't re-open one without a rea
 from this session; if you do, say which line and why. Add new ones with the date.
 
 ## Product
+- 2026-12-25 · Recolour overhaul (Luca, 25 Dec, after the audit: "do all of these and completely
+  overhaul the feature's design and UI"; plan in `replica/recolour-overhaul/plan.md`). Masks come
+  next (Phase 2, Apple's models); #231's 1.3 (light first), 1.4 (the board's own light) and 1.7
+  (perception guards) are dropped; 1.5 (the Light switch) and 1.6 (Display P3 for P3 sources) stay.
+- 2026-12-25 · Recolour's Light switch: on (the default) the board's light, as before; off, the
+  photo's own OKLab lightness exactly (`GradeParams.ownLight` 1, at the end of `gradeOklabRaw`).
+  Requests carry `ownLight: true` so every export matches the preview.
+- 2026-12-25 · Lightroom gets a small sheet of its own (the LUT's sibling): "As" Sliders | Profile,
+  its own Strength, Download, and the word ("Same grade", "Near it", Match's words) shown before
+  Download (`dry: true` on the preset route). Profile is a Normal preset whose `crs:Look` carries
+  the grade's own table as an RGBTable (32 points, the display family over Adobe Standard,
+  `lib/recolour/rgbtable.ts`), named "<photo> recoloured profile"; its word is empty (nothing is
+  fitted). Unverified in Lightroom until Luca imports one.
+- 2026-12-25 · Recolour's masks come from Apple's models only: Vision's person segmentation and
+  Apple's DETR semantic segmentation (Core ML, Apache-2.0). Not SegFormer (its licence). The
+  region grade is three tables from the same swatches: the rest (skin keeper off, from the
+  photo's colours outside the sky), people (skin keeper on), sky (from the sky's own colours,
+  toward the board's sky, else softly toward its lightest colours), blended by soft mattes. The
+  Preset and LUT carry one grade, and their sheets say "Without masks" when Masks is on.
+- 2026-12-25 · Recolour keeps, in this browser, your last archive photo, Strength and Light
+  (`recolour.session`) and opens on that photo; imports and clips never come back. Undo and redo
+  (⌘Z, ⇧⌘Z; "Undo" among the colours' actions) cover every change of the colours, 50 steps,
+  while the sheet is open. A tap on the picture takes its colour there (5 × 5 px mean).
+- 2026-12-25 · "From Inspiration": under your photo, your photo in each Inspiration picture's
+  colours (the worker, 17 points), a tap uses those colours. The pages pass the list (`boards`).
+- 2026-12-25 · The grade's audit is in git: `npm run recolour:audit -- <check>`
+  (`scripts/recolour-audit/`), photos from the data folder's `.archive/recolour-bench/photos.json`
+  or the most colourful ones, never names or ids in git. Limits: steps ≤ 2.5, table gap ≤ 2.5
+  (exits 1 past them).
+- 2026-12-24 · Recolour keeps skin (#231 1.1; Luca: on by default, no control). A colour in
+  skin's hues (OKLCh h 35–70°, C 0.045–0.13, L 0.3–0.85, with wide soft edges: 30° of hue,
+  chroma out to 0.22, L 0.2–0.95) turns at most 8° from its own hue and keeps at least 0.7 of its
+  chroma, gaining at most 1.3 × its own + 0.02; its lightness is the grade's, so it takes the
+  board's light. The floor holds only when the board has a colour of its own: a grey board still
+  gives black and white. Colour only, so an orange or tan of skin's strength (a jacket, wood, sand,
+  C up to about 0.15) is held too; only a vivid orange (C 0.2+) still takes the board. Telling a
+  face from a jacket waits for masks (Phase 2, Apple's models first: Luca, 24 Dec). On six photos
+  × 14 boards: skin's hue drift per grade p90 68° → 8.9°, grades that push over 5% of skin out of
+  skin hues 12 → 0 of 84.
+- 2026-12-24 · Recolour keeps colours apart (#231 1.2, `sepKeep` 0.8): after the share-out and
+  the light layer, each colour is blended 0.8 of the way to its group's graded colour plus its
+  own offset from the group, the group being the photo's colours given the same swatches
+  (`centres`, softened by `sepTemper` 0.25). The group goes where the grade sends it; lightness
+  stays the grade's. Along the group's hue the offset is kept (more or less of that colour,
+  never past grey to the opposite hue); across hues only as far as the board itself spreads
+  round the hue circle (`hueRoom`, from its swatches): so a sepia or one-colour board keeps its
+  hue, two colours in it keep their strength, and a board of several hues keeps the photo's
+  colours apart. It fades out over L 0.78–0.92 (the yellow cusp drew a step). A board with no
+  colour of its own still gives black and white. Relight runs after it (separation would hand
+  the light's turn back). The centres are made from the photo, so the sheet sends them with
+  `bias` and `light` (empty when the preview made none). On the three of the 14 boards that
+  spread round the circle, merged colour pairs 9.6% → 5.1%; on one-hue boards hues merge, as
+  the board asks (all boards 18.3% → 20.0%, so the issue's "8% or under" isn't met by design).
+  A sepia board on a colourful photo: mean hue 15° → 6° from the board's. Huedini's pairs 5.83 →
+  5.75 ΔE; Preset "Same grade" 71 → 74 of 84.
+- 2026-12-24 · Relight on at 0.8 (`zoneRelight`; Luca's call from 2026-12-23, given 24 Dec).
+- 2026-12-24 · Compare grades (#231 0.4): `/compare`, from ⌘K "Compare grades", on pages the Mac
+  serves. Two versions of one photo side by side, sides drawn at random; "Left", "Same",
+  "Right" (in the order of the keys ← ↓ →; swipe left, down, right on the phone) and "12 of 40".
+  Rounds are made with `npm run compare -- make <spec.json>` (named versions as grade params ×
+  photos × boards), kept in the data folder (`.archive/compare/<round>/`, renders and picks),
+  never in git; `npm run compare -- scores` gives Bradley–Terry strengths with bootstrap
+  intervals ("Same" half a win each). It sits under the Inspiration tab. A step of #231 ships
+  when Luca picks it here, not when it moves closer to Huedini.
+- 2026-12-24 · The LUT sheet's steps end "In Resolve, set 3D LUT interpolation to Tetrahedral."
+  `npm run lut:check -- compare` reads a Resolve render both ways and says which Resolve used
+  (the issue put it on `cst`, which measures Resolve's own transform and reads no LUT).
 - 2026-12-23 · Recolour adjusts for light and shade (Luca: it "fails to adjust for things like
   lighting and shade, this feels like a step back from huedini"; of two prototypes he picked B,
   "fix the banding and the brown sea"). On top of the share-out, a colour of little chroma of
@@ -229,8 +296,8 @@ from this session; if you do, say which line and why. Add new ones with the date
   is what pressing it finds ("March × 2023 × 3"). Insights' "On this day" overlaps A3's This day;
   both kept for now.
 - 2026-12-07 · Add & remove: a file already in the archive under any name reads "Already in:
-  DSC06225" and links to it. A RAW whose picture of the same name is in the batch or the archive
-  reads "With DSC06225" and is counted neither way. Names pair as the archive saves them (accents
+  DSC0123" and links to it. A RAW whose picture of the same name is in the batch or the archive
+  reads "With DSC0123" and is counted neither way. Names pair as the archive saves them (accents
   folded, spaces to -). If that picture doesn't go in, the RAW is refused with it. The iCloud
   inbox still refuses every RAW: it sees one file at a time.
 - 2026-12-04 · An album opens in place on the Archive (Luca's feedback): its name takes
@@ -366,6 +433,22 @@ from this session; if you do, say which line and why. Add new ones with the date
   sharpening, NR.
 
 ## Design
+- 2026-12-26 · Tool pages (Recolour, Match, Compare, Insights) take their richness from colour
+  as surface, bigger photographs and instruments (Luca's taste check; "living detail" not
+  picked). A photo's own colour, kept dark so white text reads, tints the ground in the
+  viewer and the tools, not only in chapter openers. Continuous controls are drawn as dials,
+  rulers or wheels, with the value shown big over the photo only while it changes. The look
+  audit and the research behind it are in `~/.claude/skills/design-playbook/` (outside the
+  repo; its shots hold archive photos). Design audits use every reference study there.
+- 2026-12-25 · Recolour's layout (the overhaul's W4): your photo large on the ground with its
+  caption under it ("Yours · Change", "Hold for the original"), "From Inspiration" under that; a
+  panel beside it (`clamp(320px, 26vw, 400px)`, scrolling, its exports pinned at its foot) of
+  sections on hairlines named in Fraunces italic: the picture with "Colours" and its count (one
+  proportional band, 28 px, the picked colour ruled 2 px under it; well, hex in the data face with
+  no box, Amount; Add, Remove, Undo, Reset as text), "Strength", then Light / Masks / Before /
+  after as label rows with switches; Save (primary), Lightroom, LUT. A disabled primary reads as
+  off (no fill, a hairline). iPad portrait: the stage over the panel, the panel in two columns.
+  Phone: stacked, the picture a thumbnail beside the band, the foot pinned on glass.
 - 2026-12-22 · Recolour's colours under the picture: its bar, each colour a radio (a tap picks
   it); under it the picked one's colour well, hex and Amount (its percent of the photo, the
   others keeping their proportions, none under 2%); then Add (its complement on the painter's
