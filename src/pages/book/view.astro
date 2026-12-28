@@ -33,6 +33,17 @@ const titleFg = readableInk;
 const roman = (n: number) =>
   ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI'][n] ?? String(n + 1);
 
+// The chapter opens the way it does in the Archive: a field of its colour at
+// full bleed (global.css `.chapter-gap`), its name weighted by its size, its
+// photographs' colours struck as one band. Both as index.astro makes them.
+const PALETTE_MAX = 14;
+const chapterPalette = (photos: { oklch: { L: number; C: number; H: number } }[]) =>
+  photos.length <= PALETTE_MAX
+    ? photos.map((p) => p.oklch)
+    : Array.from({ length: PALETTE_MAX }, (_, i) => photos[Math.round((i * (photos.length - 1)) / (PALETTE_MAX - 1))].oklch);
+const avgChapterSize = chapters.length ? totalPhotos / chapters.length : 1;
+const chapterWeight = (count: number) => Math.max(0.7, Math.min(1.5, count / avgChapterSize));
+
 const accent = chapters[0]
   ? oklchCss({ L: 0.78, C: Math.min(chapters[0].oklch.C, 0.11), H: chapters[0].oklch.H })
   : undefined;
@@ -55,11 +66,16 @@ const accent = chapters[0]
           const fg = titleFg(ch.oklch);
           // Small text under 4.5:1 even with the better ink: give it a backing.
           const back = inkContrast(ch.oklch) < 4.5 ? (fg === INK_LIGHT ? 'rgb(0 0 0 / 0.3)' : 'rgb(255 255 255 / 0.35)') : '';
+          const weight = chapterWeight(ch.photos.length);
           return (
-            <section class="bv-chapter">
-              <div class="bv-divider" style={`background:${bg};color:${fg}`}>
-                <p class:list={['bv-index', back && 'backed']} style={back ? `--back:${back}` : undefined}>Chapter {roman(ci)}</p>
-                <h2>{ch.name}</h2>
+            <section class="bv-chapter" aria-label={`Chapter ${ch.name}`}>
+              <div class="chapter-gap bv-gap" style={`--chapter-bg:${bg};--chapter-fg:${fg};--chapter-weight:${weight.toFixed(3)};color:${fg}`}>
+                <p class:list={['chapter-index', back && 'backed']} style={back ? `--back:${back}` : undefined}>Chapter {roman(ci)}</p>
+                <h2 class="chapter-title">{ch.name}</h2>
+                <p class="chapter-count"><span class="chapter-count-n">{ch.photos.length}</span> photograph{ch.photos.length === 1 ? '' : 's'}</p>
+                <ul class="chapter-palette" aria-hidden="true">
+                  {chapterPalette(ch.photos).map((o) => <li style={`background:${oklchCss(o)}`} />)}
+                </ul>
               </div>
               <div class="bv-grid" data-reveal>
                 {ch.photos.map((p, pi) => (
@@ -90,26 +106,19 @@ const accent = chapters[0]
   .bv-sub { font-family: var(--font-data); font-size: var(--t-footnote); color: var(--muted); margin: 0; }
   .bv-empty { text-align: center; color: var(--muted); padding: 4rem 0; }
 
-  .bv-main { max-width: 84rem; margin: 0 auto; padding: 0 0 10vh; }
+  /* The openers run edge to edge; the photographs keep a reading width. */
+  .bv-main { padding: 0 0 10vh; }
   .bv-chapter { margin-bottom: 3.5rem; }
-  .bv-divider {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.3rem;
-    padding: 3.4rem 6vw; text-align: center; margin-bottom: 1.2rem;
-  }
-  .bv-index { font-family: var(--font-note); font-style: italic; font-size: 1.05rem; margin: 0 0 0.3rem; }
-  .bv-index.backed { background: var(--back); padding: 0.05rem 0.6rem; border-radius: 999px; }
-  .bv-divider h2 {
-    font-family: var(--font-display); font-style: var(--title-style); font-weight: var(--title-weight);
-    font-size: clamp(1.8rem, 4.5vw, 3rem); margin: 0; line-height: 1;
-  }
+  .bv-gap { margin-bottom: 10px; }
+  .bv-gap .backed { background: var(--back); padding: 0.05rem 0.6rem; border-radius: 999px; }
 
   /* Pure-CSS masonry — no column-balancing JS, since this page makes no
      requests and runs no script of its own at all. */
-  .bv-grid { columns: 3; column-gap: 10px; padding: 0 6vw; }
+  .bv-grid { columns: 3; column-gap: 10px; max-width: 96rem; margin: 0 auto; padding: 0 var(--edge); }
   .bv-frame { margin: 0 0 10px; break-inside: avoid; background: var(--border); }
   .bv-frame a { display: block; }
   .bv-frame img { width: 100%; display: block; }
 
   @media (max-width: 900px) { .bv-grid { columns: 2; } }
-  @media (max-width: 560px) { .bv-grid { columns: 1; padding: 0 4vw; } .bv-divider { padding: 2.6rem 4vw; } }
+  @media (max-width: 560px) { .bv-grid { columns: 1; } }
 </style>
