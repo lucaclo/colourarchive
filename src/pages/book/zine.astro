@@ -2734,7 +2734,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   void loadDoc().catch((err) => {
     console.warn('[zine] couldn’t open', err);
     saveNote('Couldn’t open the zine', 'Reload');
-    return { doc: freshDoc(), ok: false };
+    return { doc: freshDoc(), ok: false, fresh: false };
   }).then(({ doc: d, ok, fresh }) => {
     doc = d;
     dirty = false;
