@@ -783,10 +783,11 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
         </div>
       </div>
 
-      <!-- Insights: the archive's make-up, on a ground tinted from its own
-           chapters' colours (weighted by photo count; lib/ui/photo-tint.ts). -->
+      <!-- Insights: the archive's make-up, on a ground tinted from its largest
+           chapter (lib/ui/photo-tint.ts). Weighted across every chapter, the most
+           colourful one won, a red ground for an archive that is mostly camel. -->
       <div class="insights" id="insights" hidden role="dialog" aria-modal="true" aria-label="Archive insights"
-        data-swatches={manifest.chapters.map((ch) => `${oklchToHex(ch.oklch)}:${ch.photos.length}`).join(',')}>
+        data-swatches={[...manifest.chapters].sort((a, b) => b.photos.length - a.photos.length).slice(0, 1).map((ch) => `${oklchToHex(ch.oklch)}:1`).join(',')}>
         <div class="insights-inner">
           <button class="insights-close" id="insights-close" aria-label="Close"><svg class="lb-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
           <h2>Insights</h2>
