@@ -987,7 +987,8 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 .insights {
   position: fixed; inset: 0; z-index: 90; overflow: auto;
   display: flex; align-items: flex-start; justify-content: center;
-  background: color-mix(in oklab, var(--bg) 92%, #000);
+  /* The archive's own colour, kept dark (applyTint on open, lib/ui/photo-tint.ts). */
+  background: var(--tint-base, color-mix(in oklab, var(--bg) 92%, #000));
   /* Leaving is quicker than arriving, and the JS hides it only once this
      200ms has run — it used to fade over 320 and be cut off at 200. */
   opacity: 0; transition: opacity 200ms ease-out;
@@ -995,6 +996,9 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 }
 .insights[hidden] { display: none; }
 .insights.show { opacity: 1; transition-duration: 320ms; transition-timing-function: var(--ease); }
+/* On the tinted ground the quiet text takes the ground's own pale tint
+   (7:1 and up), not the warm greys made for the near-black. */
+.insights[data-tinted] { --secondary: var(--tint-subdued); --muted: color-mix(in oklab, var(--tint-subdued) 84%, var(--tint-base)); }
 /* A page of the notebook, not a settings sheet: the title and the way out
    on one line, then each finding under a hairline with its name pencilled
    in (it was a stack of boxed cards). Two columns where there's room. */
@@ -1010,24 +1014,72 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 @media (min-width: 1100px) {
   .insights-inner { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row dense; }
   .insights .insights-inner > section { grid-column: auto; }
+  .insights .insights-inner > section.ins-colour { grid-column: 1 / -1; }
+}
+/* Colour: one band across the page, each chapter a field of its own colour
+   (as its opener shows it) as wide as its share of the archive, its name and
+   count in the opener's ink. Struck left to right like the openers' palette
+   band; the words come once it has landed. */
+.ins-band {
+  display: flex; width: 100%; height: clamp(160px, 28vh, 260px);
+  transform-origin: left center;
+}
+.ins-band-seg {
+  /* 24 px at the least, the spectrum's floor: a target a finger can find. */
+  position: relative; flex: 1 1 0; min-width: 24px; height: 100%;
+  margin: 0; padding: 0; border: 0; border-radius: 0; cursor: pointer;
+  font: inherit; text-align: left; overflow: hidden;
+}
+.ins-band-seg:focus-visible { outline: 2px solid currentColor; outline-offset: -6px; }
+@media (hover: hover) and (pointer: fine) {
+  .ins-band-seg { transition: filter var(--dur-fast) var(--ease); }
+  .ins-band-seg:hover { filter: brightness(1.08); }
+}
+.ins-band-label {
+  position: absolute; left: 0.85rem; bottom: 0.8rem;
+  display: flex; flex-direction: column; gap: 0.3rem; white-space: nowrap; pointer-events: none;
+}
+.ins-band-name {
+  font-family: var(--font-display); font-optical-sizing: auto; font-style: italic; font-weight: var(--title-weight);
+  font-size: 1.5rem; line-height: 1;   /* 24 px: large text (3:1), which readableInk always clears */
+}
+.ins-band-n { align-self: flex-start; font-family: var(--font-data); font-size: var(--t-footnote); line-height: 1; }
+.ins-band-n.backed { background: var(--back); padding: 0.15rem 0.4rem; margin-left: -0.4rem; border-radius: 999px; }
+/* Narrower than its words: no words (the block's title and label keep them). */
+.ins-band-seg.bare .ins-band-label { visibility: hidden; }
+.insights.show .ins-band { animation: paletteIn 620ms var(--ease) 120ms both; }
+.insights.show .ins-band-label { animation: insightsRowIn 300ms var(--ease) 600ms both; }
+@media (prefers-reduced-motion: reduce) {
+  .insights.show .ins-band, .insights.show .ins-band-label { animation: none; }
 }
 .insights h3 .only { font-family: var(--font-ui); font-style: normal; border: 1px solid var(--rule); border-radius: 999px; padding: 1px 7px; margin-left: 6px; font-size: var(--t-caption); letter-spacing: 0; color: var(--secondary); }
-.insights .stat { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+/* One column no wider than the section: a long camera name ellipsises rather
+   than pushing its count off a phone's edge. */
+.insights .stat { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 .insights .stat li { display: flex; align-items: center; gap: 0.7rem; font-family: var(--font-ui); font-size: var(--t-body); min-height: 1.9rem; }
 .insights .sw { width: 0.9rem; height: 0.9rem; border-radius: 50%; flex: 0 0 auto; }
 .insights .lbl { flex: 1 1 auto; min-width: 6rem; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Rows with a bar line their bars up on one start and one scale: as flex
-   items each bar began wherever its own label ended, so Camel's full bar sat
-   shorter than Blue's and the comparison the chart exists for was lost. */
-.insights .stat li:has(> .barwrap) { display: grid; grid-template-columns: 0.9rem minmax(4.5rem, 9rem) 1fr 2rem; }
-/* The years have no colour dot. */
-.insights .stat li:has(> .barwrap):not(:has(> .sw)) { grid-template-columns: minmax(4.5rem, 9rem) 1fr 2rem; }
-.insights .barwrap { flex: 2 1 auto; height: 6px; background: color-mix(in oklab, var(--fg) 8%, transparent); border-radius: 999px; overflow: hidden; }
-.insights .bar {
-  display: block; height: 100%; width: 0; background: var(--fg); border-radius: 999px;
-  transition: width 350ms var(--ease);
+/* Missing colours: the hue as a surface, not a dot. */
+.insights .ins-gaps .sw { width: 28px; height: 28px; border-radius: 0; }
+/* Year: a column a year on one baseline, as tall as its count, the count
+   over it and the year under it. They rise from the baseline on open. */
+.insights .ins-years {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; align-items: flex-end; gap: 0.6rem;
 }
-@media (prefers-reduced-motion: reduce) { .insights .bar { transition: none; } }
+.insights .ins-years li { flex: 1 1 0; min-width: 0; max-width: 4.5rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.insights .ins-years .num { order: -1; min-width: 0; text-align: center; color: var(--secondary); }
+.insights .ins-years .lbl { order: 1; flex: none; min-width: 0; text-align: center; color: var(--secondary); font-size: var(--t-footnote); }
+.insights .ins-col {
+  display: block; height: max(2px, calc(var(--h, 0) * 8.5rem));
+  background: color-mix(in oklab, var(--fg) 70%, transparent); transform-origin: center bottom;
+}
+@keyframes insightsColIn { from { transform: scaleY(0); } to { transform: none; } }
+.insights.show .ins-col { animation: insightsColIn 480ms var(--ease) calc(160ms + var(--i, 0) * 50ms) both; }
+@media (prefers-reduced-motion: reduce) { .insights.show .ins-col { animation: none; } }
+/* Camera, lens, focal length: the number at reading size in the data face,
+   the name in the UI face, under the section's label. */
+.insights .ins-tally .num { font-size: var(--t-headline); color: var(--fg); min-width: 2.5rem; }
 /* Row entrance: each stat/gear-stat row and "on this day" photo rises in on
    open, staggered by JS (see openInsights() in index.astro) — the same
    translateY-and-fade idiom the chapter dividers use for their own entrance
@@ -1095,12 +1147,11 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 .insights .gear-note { color: var(--muted); font-size: var(--t-caption); line-height: 1.4; }
 /* Issue #144: Your look. Built at runtime, hence here rather than scoped. */
 .ins-drift-ch + .ins-drift-ch { margin-top: 0.9rem; padding-top: 0.9rem; border-top: 1px solid var(--separator); }
-.ins-drift-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin: 0 0 0.5rem; font-size: var(--t-footnote); }
-.ins-drift-head a { color: var(--secondary); font-size: var(--t-caption); text-decoration: underline; text-underline-offset: 2px; }
-.ins-drift-head a:hover { color: var(--fg); }
-.ins-drift ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
-.ins-drift li { display: grid; grid-template-columns: 48px 1fr; gap: 0.7rem; align-items: center; font-size: var(--t-caption); color: var(--secondary); }
-.ins-drift img { width: 48px; height: 36px; object-fit: cover; border-radius: 2px; background: var(--border); }
+.ins-drift-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 0 0 0.6rem; font-size: var(--t-footnote); }
+.ins-drift-head .btn { margin-right: -0.85rem; }
+.ins-drift ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.ins-drift li { display: grid; grid-template-columns: 128px 1fr; gap: 0.9rem; align-items: center; font-size: var(--t-caption); color: var(--secondary); }
+.ins-drift img { width: 128px; height: 96px; object-fit: cover; border-radius: 2px; background: var(--border); }
 .insights-close {
   grid-column: -2 / -1; grid-row: 1; justify-self: end; align-self: center;
   position: sticky; top: var(--edge); z-index: 2; width: var(--hit); height: var(--hit); border-radius: 50%;
@@ -1871,7 +1922,8 @@ body.has-tabbar .offline-pill { bottom: calc(var(--tabbar-space) + 0.25rem); }
   /* Insights: full-width, comfortable. */
   .insights-inner { padding: calc(env(safe-area-inset-top, 0px) + 1.4rem) 1.2rem 10vh; column-gap: var(--sp-4); }
   .insights .lbl { min-width: 4.5rem; }
-  .insights .barwrap { flex: 1.2 1 auto; }
+  .ins-drift-head .btn { min-height: var(--hit); }
+  .ins-band-label { left: 0.6rem; bottom: 0.7rem; }
 }
 
 /* Touch devices: reveal the hover-only affordances (no hover on touch). */
