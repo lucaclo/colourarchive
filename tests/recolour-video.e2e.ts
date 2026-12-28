@@ -129,7 +129,20 @@ const box = async (p: Page, selector: string) => {
   return b;
 };
 
-/** The Archive's most colourful photo in its viewer, and Recolour opened from its bar. */
+/** The sheet open, its photo landed (the first open is already a recolour) and drawn. */
+async function landed(p: Page) {
+  await p.waitForSelector('#rc-sheet.has-photo:not(.is-loading)', { timeout: 60_000 });
+  await p.waitForFunction('document.querySelector(".rc-canvas")?.width > 0');
+  await frames();
+}
+/** Change: back to no photo, your archive as a contact sheet, Import at its head. */
+async function toChange(p: Page) {
+  await p.waitForSelector('#rc-sheet:not(.is-loading)', { timeout: 60_000 });
+  if (!(await p.locator('#rc-sheet.has-photo').count())) return;
+  await p.click('#rc-change');
+  await p.locator('#rc-empty').waitFor({ state: 'visible' });
+}
+/** The Archive's most colourful photo in its viewer, and Recolour opened from its bar, its first photo landed. */
 async function archiveSheet(p: Page): Promise<string> {
   const sourceId = await p.evaluate(`(() => {
     const chroma = (f) => Number((f.dataset.oklch || '').split('C ')[1]?.split(' ')[0] || 0);
@@ -142,10 +155,12 @@ async function archiveSheet(p: Page): Promise<string> {
   await p.click('#lb-info');
   await p.locator('#lb-caption .lb-recolour').click();
   await p.waitForSelector('#rc-sheet:not([hidden])');
+  await landed(p);
   return sourceId;
 }
-/** Another colourful photo, picked in "From your archive", and drawn. Its id. */
+/** Another colourful photo, picked in "From your archive" (after Change), and drawn. Its id. */
 async function pickTarget(p: Page, sourceId: string): Promise<string> {
+  await toChange(p);
   await p.click('#rc-archive');
   await p.waitForSelector('#album-picker:not([hidden])');
   const targetId = await p.evaluate(`(() => {
@@ -221,6 +236,7 @@ after(async () => {
 test('LUT with your frame empty: Footage shows Gamut for S-Log3 only; three files, named, sized and parsed; the choices kept', async () => {
   const p = await page('/');
   await archiveSheet(p);
+  await toChange(p);
   const name = (await p.locator('#lb-caption .lb-recolour').getAttribute('data-name')) || 'Your colours';
   // After Save and Lightroom, there with your frame empty.
   const lut = p.locator('#rc-lut-open');
@@ -412,7 +428,7 @@ test('Keys: LUT takes the focus and keeps it; Escape closes it alone, focus back
 
 type Reply = { status: number; body: Record<string, unknown>; sent: Record<string, string> };
 /**
- * Import a file from the empty frame; the Mac's answer to it. Taken on its way
+ * Import a file from the contact sheet (after Change); the Mac's answer to it. Taken on its way
  * through a route: on the Archive the inspector's cache has let the body go
  * by the time it is read back.
  */
@@ -428,6 +444,7 @@ async function importClip(p: Page, file: string | { name: string; mimeType: stri
     reply({ status: res.status(), body, sent: route.request().headers() });
     await route.fulfill({ response: res, body: text });
   });
+  await toChange(p);
   const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('#rc-import')]);
   await chooser.setFiles(file);
   const got = await answered;
@@ -571,6 +588,7 @@ test('Closed while a clip is on its way: the upload stops, Import is free on reo
   const reached = new Promise<void>((r) => { held = r; });
   await p.route(`${ORIGIN}/api/recolour/clip`, () => { held(); });
   const aborted = p.waitForEvent('requestfailed', (r) => r.url().endsWith('/api/recolour/clip'));
+  await toChange(p);
   const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('#rc-import')]);
   await chooser.setFiles(clipPath);
   await reached;

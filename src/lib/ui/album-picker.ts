@@ -19,6 +19,8 @@ export interface PickerItem {
   chapter?: string;
   /** Its file name, for a title (Recolour's). */
   file?: string;
+  /** Its width over its height, for a print at its own shape (Recolour's contact sheet). */
+  ar?: number;
 }
 
 type Picker =
@@ -118,12 +120,15 @@ let now: Picker | null = null;
 /** Open over another modal dialog (Recolour's, over a viewer): its keys stay here. */
 let over = false;
 
-const fromFrame = (f: HTMLElement): PickerItem => ({
+/** An Archive `.frame` as the picker shows it. */
+export const fromFrame = (f: HTMLElement): PickerItem => ({
   id: f.dataset.id ?? '',
   thumb: (f.dataset.set ?? '').split(' ')[0],
   bg: f.style.getPropertyValue('--frame-bg'),
   label: f.getAttribute('aria-label') ?? '',
   chapter: f.dataset.chapter,
+  // data-ratio is its height over its width.
+  ...(Number(f.dataset.ratio) > 0 ? { ar: 1 / Number(f.dataset.ratio) } : {}),
 });
 
 function item(f: PickerItem, role: 'checkbox' | 'radio', on: boolean): HTMLButtonElement {

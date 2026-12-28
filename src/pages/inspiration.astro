@@ -134,6 +134,7 @@ const recolourArchive: PickerItem[] = (await readManifest()).chapters.flatMap((c
     label: [p.medium === 'film' ? `${kind} on film` : kind, ch.name, when].filter(Boolean).join(', '),
     chapter: ch.name,
     file: p.filename,
+    ar: p.width / p.height,
   };
 }));
 // A static echo of the board's own palette — see Layout's `accent` prop.
