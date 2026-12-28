@@ -433,6 +433,21 @@ from this session; if you do, say which line and why. Add new ones with the date
   sharpening, NR.
 
 ## Design
+- 2026-12-28 · The viewer's Background goes Colour, Black, Grey, White; every viewing starts on
+  Colour: a dark ground in the photo's own most colourful hue (`lib/ui/photo-tint.ts`,
+  `VIEWER_TINT`, L 0.17-0.23), darker at the edges. A photo with no colour to give stands on
+  the dark. Inspiration's viewer stands on its picture's colour too. Tools take `TOOL_TINT`
+  (L 0.20-0.27) from their working colours. White text is at least 12:1 on either.
+- 2026-12-28 · Continuous controls are instruments: `input.range[data-instrument]` is a ruler
+  with a needle, lit up to the value; with `data-readout` its value stands large over the
+  photo while it moves and goes 650 ms after release (`lib/ui/instrument.ts`).
+- 2026-12-28 · Tool sheets (`[data-modal]`: Recolour, Match, ⌘K, the pickers) give the system
+  pointer back on the ring pages; a viewer that is only looked at keeps the ring (`data-ring`).
+- 2026-12-28 · Compare keeps the app's neutral ground: it is for judging colour, and a tinted
+  surround would shift both grades. Its richness is size.
+- 2026-12-28 · The shared book view opens each chapter as the Archive does (`.chapter-gap`, full
+  bleed). The Book editor is unchanged (2026-11-04 holds). A zine the Mac has never saved opens
+  filled from the book, saved only at the first change.
 - 2026-12-26 · Tool pages (Recolour, Match, Compare, Insights) take their richness from colour
   as surface, bigger photographs and instruments (Luca's taste check; "living detail" not
   picked). A photo's own colour, kept dark so white text reads, tints the ground in the

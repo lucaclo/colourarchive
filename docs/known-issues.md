@@ -32,10 +32,14 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   (now ignored, #233), others pick their own folder. Before any skill or script saves a shot,
   `git check-ignore <path>` must pass: the repo is public and the shots show archive photos.
   76 such shots sat on `main` from ffe8586 (Sept) to #233.
-- The ring cursor hides over a modal only for `dialog:modal` (`global.css` ~753, ~758).
-  Recolour's sheets are `div role="dialog" data-modal` (`Recolour.astro` 44, 140, 171), so the
-  ring stays and the pointer stays hidden over them. A half circle at a screen edge in a shot
-  is the ring, not a spinner.
+- On the ring pages (Archive, Inspiration, Book, Scout) the ring *is* the pointer. A half
+  circle at a window edge in a shot is the ring cut by the edge, not a spinner or a bug.
+  Over a `dialog:modal` or an open `[data-modal]` the system pointer comes back (tool sheets
+  need the exact point); a viewer that is only looked at keeps the ring with `data-ring`
+  (Inspiration's `#lb`). A new full-screen overlay that wants the ring needs `data-ring`.
+- The worktree dev server serves plain http: `http://localhost:<port>`. https there is
+  refused (curl exit 35). A worktree also has no photo copies: clone the data dir's
+  `.archive/public/img/*` into its `public/img/` (`cp -c`) or every photo 404s.
 - A dev server left running for days can 504 on a Vite-optimised dependency: Scout's script
   then never loads (`window.scout` undefined, "Nowhere yet", a black map). Restart the server
   (or `--force`) before calling Scout broken.
