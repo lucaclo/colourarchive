@@ -47,13 +47,15 @@
   network-dependent); worth a look.
 
 ## Next
-- Tool pages to the new direction (2026-12-26 decisions): Recolour, Match, Compare and Insights
-  get colour as surface, bigger photographs and instrument controls, and the viewer and tools
-  take a dark tint from the photo. Brief from `~/.claude/skills/design-playbook/` (its
-  Colour Archive audit and `quality/spotify.md` §4). The next audit uses every reference study
-  there. Fix on the way: the ring cursor stays over Recolour's div sheets (known-issues).
-- PR #233 (stop tracking `.design/`): merge when verify is green; Luca to decide whether to
-  rewrite history to remove the old shots.
+- Luca's eye on the design pass (#234) in the app, v0.2.40 or later: the tint's strength
+  (`photo-tint.ts` ranges are the one place to change it), Recolour opening already recoloured,
+  Inspiration's wider board, Insights' band. The next design audit uses every reference study
+  in `~/.claude/skills/design-playbook/quality/`, not just Nolana and Spotify.
+- Not yet touched by the pass: Scout (Strong), Add & remove, Get the app, 404 (Good), the Book
+  editor (leave unless asked), the zine's controls, the viewer's tool band on the desk.
+- The two e2e tests that fail on main too (known-issues, Open): round5 R5-4-E1, feedback's
+  "while sending nothing can change".
+- Luca to decide whether to rewrite history to remove the old `.design/` shots (#233 merged).
 - Recolour overhaul, in order: the Masks switch in the sheet (off by default until Luca picks
   the region grade in Compare; "Without masks" in the Lightroom and LUT sheets; the board's sky
   from its own masks), then zoom to true 100% with full-size crops (W6, the crop endpoint
@@ -137,6 +139,13 @@
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
 
+- 2026-12-28 · design-pass (PR #234) · #232 and #233 merged (app v0.2.39). The design pass on
+  Luca's word ("update the UI and design of every page and feature … then merge to main"):
+  photo tint and instruments as shared pieces, the viewer's Colour background, the system
+  pointer over tool sheets, and Recolour, Inspiration, Match, Insights, Compare, the shared
+  book view and the zine restyled (three builders in worktrees, checked here; usage limits and
+  ENOTFOUND while the Mac slept stopped them several times). Tint judged by rendered swatches:
+  chroma lowered, an 8% share floor, Insights from its largest chapter. Open: Luca's eye.
 - 2026-12-26 · recolour-231 (no code) + untrack-design · Luca asked for a personal audit of
   the app's design language plus research on what high-quality apps look like and how to get
   it from AI, kept as a reusable folder. Built the design playbook outside the repo
