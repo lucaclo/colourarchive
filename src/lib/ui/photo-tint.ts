@@ -65,11 +65,16 @@ export function parseSwatchAttr(attr: string | null | undefined): TintSwatch[] {
  * its share (Σ share·C⁴: a small vivid red beats a large dull wall). Greys and
  * near-black or near-white swatches don't count. Null for a photo with no colour.
  */
+/** A colour must be at least this share of the picture to tint the ground: a red
+ *  stripe 3% of a white and grey picture turned a whole Recolour sheet red. */
+export const MIN_TINT_SHARE = 0.08;
+
 export function pickTintColour(swatches: readonly TintSwatch[]): TintSwatch | null {
   let best: TintSwatch | null = null;
   let bestScore = 0;
+  const total = swatches.reduce((n, s) => n + Math.max(0, s.share), 0) || 1;
   for (const s of swatches) {
-    if (s.C < 0.03 || s.L < 0.08 || s.L > 0.95) continue;
+    if (s.C < 0.03 || s.L < 0.08 || s.L > 0.95 || s.share / total < MIN_TINT_SHARE) continue;
     const score = s.share * s.C ** 4;
     if (score > bestScore) { bestScore = score; best = s; }
   }

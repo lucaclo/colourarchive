@@ -439,7 +439,8 @@ from this session; if you do, say which line and why. Add new ones with the date
   the dark. Inspiration's viewer stands on its picture's colour too. Tools take `TOOL_TINT`
   (L 0.19-0.24, C at most 0.055) from their working colours: low chroma, so a sheet reads as
   leather or slate, not a wash. White text is at least 12:1 on either. Insights takes its
-  largest chapter's colour.
+  largest chapter's colour. A colour under 8% of the picture never tints (a thin red stripe
+  turned a white and grey Recolour sheet red); with none left, the ground is the app's own.
 - 2026-12-28 · Continuous controls are instruments: `input.range[data-instrument]` is a ruler
   with a needle, lit up to the value; with `data-readout` its value stands large over the
   photo while it moves and goes 650 ms after release (`lib/ui/instrument.ts`).

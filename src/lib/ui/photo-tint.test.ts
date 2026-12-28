@@ -13,10 +13,15 @@ describe('photo tint', () => {
   });
 
   it('picks the most colourful colour, not the biggest', () => {
-    // A frame that is mostly near-black and dull beige, with a small vivid red.
-    const sw = parseSwatchAttr('#0b0c0e:0.55,#b8ab95:0.35,#c8241c:0.05');
+    // A frame that is mostly near-black and dull beige, with a smaller vivid red.
+    const sw = parseSwatchAttr('#0b0c0e:0.5,#b8ab95:0.38,#c8241c:0.12');
     const pick = pickTintColour(sw)!;
     assert.ok(pick.H > 15 && pick.H < 40, `took hue ${pick.H}, wanted the red`);
+  });
+
+  it('lets no fleck tint the ground: a colour under 8% of the picture is passed over', () => {
+    // White and grey with a thin red stripe: the ground stays neutral.
+    assert.equal(tintFrom(parseSwatchAttr('#0b0c0e:0.4,#c9c5be:0.57,#c8241c:0.03')), null);
   });
 
   it('gives no tint for a photo without colour', () => {

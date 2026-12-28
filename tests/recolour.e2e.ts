@@ -1000,7 +1000,7 @@ test('On the phone the contact sheet’s rows are 96 px, scrolling inside the st
 /** "#rrggbb" of a computed "rgb(r, g, b)". */
 const hexOf = (rgb: string) => `#${(rgb.match(/\d+/g) ?? []).slice(0, 3).map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`;
 
-test('The ground takes the working colours: the stage on its base, the panel a step darker, no hairline; again after an edit and Undo; the band a 72 px surface saying its hexes', async () => {
+test('The ground takes the working colours (none from a fleck): the stage on its base, the panel a step darker, no hairline; again after an edit and Undo; the band a 72 px surface saying its hexes', async () => {
   const p = await page('/');
   await archiveSheet(p);
   const ground = () => p.evaluate(`(() => {
@@ -1014,6 +1014,17 @@ test('The ground takes the working colours: the stage on its base, the panel a s
       head: getComputedStyle(document.querySelector('.rc-head')).borderBottomWidth, fade: getComputedStyle(s).transitionDuration,
     };
   })()`) as Promise<Record<string, string | boolean>>;
+  // Colours whose only vivid one is a small share leave the ground the app's own.
+  const shares = await p.locator('#rc-bar > .rc-sw').evaluateAll((els) => els.map((el) => {
+    const m = getComputedStyle(el).backgroundColor.match(/\d+/g) ?? [];
+    const [r, g, b] = m.slice(0, 3).map(Number);
+    return { vivid: Math.max(r, g, b) - Math.min(r, g, b) > 60, w: el.getBoundingClientRect().width };
+  }));
+  const whole = shares.reduce((n, x) => n + x.w, 0);
+  if (shares.every((x) => !x.vivid || x.w / whole < 0.08)) assert.equal((await ground()).tinted, false, 'no ground from a fleck');
+  // The biggest colour made a vivid red: the ground takes it.
+  await p.locator('#rc-bar > .rc-sw').first().click();
+  await p.fill('#rc-hex', '#c8341c');
   const g0 = await ground();
   assert.ok(g0.tinted && /^#[0-9a-f]{6}$/.test(String(g0.base)), `tinted (${g0.base})`);
   assert.equal(hexOf(String(g0.stage)), g0.base, 'the stage on its base');
@@ -1025,7 +1036,6 @@ test('The ground takes the working colours: the stage on its base, the panel a s
   // White text reads on it.
   assert.ok(contrast('#ffffff', String(g0.base)) >= 12);
   // An edit: a vivid blue now the most colourful, the ground follows; Undo puts it back.
-  await p.locator('#rc-bar > .rc-sw').first().click();
   await p.fill('#rc-hex', '#1f4fd8');
   const g1 = await ground();
   assert.notEqual(g1.base, g0.base, 'the ground follows the colours');
