@@ -748,14 +748,17 @@ body.has-tabbar .meta { bottom: calc(var(--tabbar-space) + 0.5rem); }
    While a modal sheet is open the system pointer comes back and the ring
    goes. The ring can't follow into the sheet: the sheet sits in the top layer,
    above any z-index, and its popIn (fill: both) makes it the frame for fixed
-   children, so a ring inside it drew ~400 px off and was cut at its edges. */
+   children, so a ring inside it drew ~400 px off and was cut at its edges.
+   The tool sheets ([data-modal]: Recolour, Match, ⌘K…) are worked with the
+   exact point, so they take the system pointer too; a viewer that is only
+   looked at marks itself data-ring and keeps the ring. */
 @media (hover: hover) and (pointer: fine) {
-  body.ring-pointer:not(:has(dialog:modal)),
-  body.ring-pointer:not(:has(dialog:modal)) *:not(input[type='text'], input[type='search'], input[type='url'], input[type='email'], input[type='number'], input:not([type]), textarea, [contenteditable='true']) {
+  body.ring-pointer:not(:has(dialog:modal, [data-modal]:not([hidden]):not([data-ring]))),
+  body.ring-pointer:not(:has(dialog:modal, [data-modal]:not([hidden]):not([data-ring]))) *:not(input[type='text'], input[type='search'], input[type='url'], input[type='email'], input[type='number'], input:not([type]), textarea, [contenteditable='true']) {
     cursor: none !important;
   }
 }
-body:has(dialog:modal) .cursor-ring { display: none; }
+body:has(dialog:modal, [data-modal]:not([hidden]):not([data-ring])) .cursor-ring { display: none; }
 @media (prefers-reduced-motion: reduce) { .cursor-ring { transition: opacity 150ms linear; } }
 
 /* The bar itself is clear — only a soft scrim for the status area — and the
@@ -1407,6 +1410,18 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 }
 .lightbox[data-room='grey'] .lb-room { background: #777; }
 .lightbox[data-room='white'] .lb-room { background: #fff; }
+/* Colour, the first and the default: a dark ground in the photo's own most
+   colourful hue (lib/ui/photo-tint.ts, VIEWER_TINT), the way a record's
+   colour fills its page. Darker at the edges so the photo holds the middle.
+   A photo with no colour to give (black and white) stays on the dark. */
+:is(.lightbox[data-room='colour'], .insp-lb)[data-tinted] .lb-room {
+  background-color: var(--tint-base);
+  transition: background-color 420ms ease;
+}
+:is(.lightbox[data-room='colour'], .insp-lb)[data-tinted] .lb-room::after {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(125% 95% at 50% 45%, transparent 38%, rgb(0 0 0 / 0.4));
+}
 /* .lb-side is the same box for the photos waiting either side (photo-view.ts). */
 .lb-stage, .lb-side {
   position: absolute; inset: var(--lb-top) var(--lb-side) var(--lb-foot);
@@ -1589,6 +1604,7 @@ a.lb-tool { text-decoration: none; }
 .lb-word { display: none; }
 .lb-mat .mat { fill: var(--mat, none); transition: fill 260ms ease; }
 .lb-mat .pic { fill: currentColor; stroke: none; }
+.lightbox[data-room='colour'][data-tinted] .lb-mat { --mat: var(--tint-subdued); }
 .lightbox[data-room='grey'] .lb-mat { --mat: #777; }
 .lightbox[data-room='white'] .lb-mat { --mat: #fff; }
 .lightbox[data-room='white'] .lb-mat .pic { fill: var(--bg); }
@@ -2449,6 +2465,59 @@ input.range:focus-visible { outline: none; }
 input.range:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent-mix); outline-offset: 2px; }
 input.range:focus-visible::-moz-range-thumb { outline: 2px solid var(--accent-mix); outline-offset: 2px; }
 input.range:disabled { opacity: 0.45; cursor: default; }
+
+/* ---- Instrument -------------------------------------------------------------
+   A range drawn as a ruler with a needle (design playbook, rule 9): a fine
+   tick every 5 %, a taller one every quarter, and the ruler lit up to the
+   needle (--v, kept by lib/ui/instrument.ts). While it moves, its value
+   stands large over what it changes (.instrument-readout), then goes. */
+input.range[data-instrument] {
+  --tick: color-mix(in oklab, var(--fg) 24%, transparent);
+  --tick-major: color-mix(in oklab, var(--fg) 46%, transparent);
+  --lit: color-mix(in oklab, var(--fg) 85%, transparent);
+  height: 32px;
+}
+input.range[data-instrument]::-webkit-slider-runnable-track {
+  height: 14px; border-radius: 0;
+  background:
+    linear-gradient(var(--lit), var(--lit)) 0 50% / var(--v, 0%) 2px no-repeat,
+    linear-gradient(var(--tick-major), var(--tick-major)) 0 50% / 100% 1px no-repeat,
+    linear-gradient(var(--tick-major), var(--tick-major)) 100% 50% / 1px 12px no-repeat,
+    repeating-linear-gradient(to right, var(--tick-major) 0 1px, transparent 1px 25%) 0 50% / 100% 12px no-repeat,
+    repeating-linear-gradient(to right, var(--tick) 0 1px, transparent 1px 5%) 0 50% / 100% 6px no-repeat;
+}
+input.range[data-instrument]::-moz-range-track {
+  height: 14px; border-radius: 0;
+  background:
+    linear-gradient(var(--tick-major), var(--tick-major)) 0 50% / 100% 1px no-repeat,
+    repeating-linear-gradient(to right, var(--tick-major) 0 1px, transparent 1px 25%) 0 50% / 100% 12px no-repeat,
+    repeating-linear-gradient(to right, var(--tick) 0 1px, transparent 1px 5%) 0 50% / 100% 6px no-repeat;
+}
+input.range[data-instrument]::-moz-range-progress { height: 2px; border-radius: 0; background: var(--lit); }
+input.range[data-instrument]::-webkit-slider-thumb {
+  width: 4px; height: 26px; margin-top: -6px; border-radius: 2px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35), 0 2px 6px rgb(0 0 0 / 0.45);
+}
+input.range[data-instrument]::-moz-range-thumb {
+  width: 4px; height: 26px; border-radius: 2px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35), 0 2px 6px rgb(0 0 0 / 0.45);
+}
+input.range[data-instrument]:active::-webkit-slider-thumb { scale: 1.6 1.12; }
+input.range[data-instrument]:active::-moz-range-thumb { scale: 1.6 1.12; }
+.instrument-readout {
+  position: absolute; inset: 0; z-index: 6; pointer-events: none;
+  display: grid; place-content: center; justify-items: center; gap: 0.35rem;
+  color: #fff; text-shadow: 0 1px 14px rgb(0 0 0 / 0.6), 0 0 2px rgb(0 0 0 / 0.45);
+  opacity: 0; transition: opacity 260ms ease;
+}
+.instrument-readout.on { opacity: 1; transition-duration: 90ms; }
+.instrument-value {
+  font-family: var(--font-data); font-weight: 300; line-height: 1;
+  font-size: clamp(2.75rem, 7vw, 4.5rem); letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.instrument-label { font-family: var(--font-display); font-style: italic; font-size: var(--t-headline); }
+@media (prefers-reduced-motion: reduce) { .instrument-readout { transition: none; } }
 
 /* ---- Select -----------------------------------------------------------------
    A `.field` that opens a list, with a drawn chevron instead of the system's. */

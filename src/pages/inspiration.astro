@@ -522,7 +522,7 @@ const accent = manifest.chapters[0]
     </div>
   </div>
 
-  <div class="insp-lb" id="lb" hidden data-modal role="dialog" aria-modal="true" aria-label="Picture">
+  <div class="insp-lb" id="lb" hidden data-modal data-ring role="dialog" aria-modal="true" aria-label="Picture">
     <span class="lb-room" id="lb-room" aria-hidden="true"></span>
     <button class="lb-close" id="lb-close" aria-label="Close">×</button>
     {/* The picture's colours (#227), beside Close as in the Archive's viewer, never over the picture. */}
@@ -2404,6 +2404,7 @@ const accent = manifest.chapters[0]
     if (!lb.hidden) return;
     setBar(swatches, name);
     lbImg.classList.add('lb-wait');
+    lb.dataset.swatches = swatches;   // the module script below tints the ground from them
     lbImg.src = full; lbSrc.innerHTML = srcHtml(source); lb.hidden = false; lockBoard();
     requestAnimationFrame(() => lb.classList.add('show'));
   };
@@ -2657,8 +2658,12 @@ const accent = manifest.chapters[0]
   // The enlarged picture under your hand: the archive viewer's gestures, with
   // one picture and so no next.
   import { startPhotoView } from '../lib/ui/photo-view';
+  import { applyTint, VIEWER_TINT } from '../lib/ui/photo-tint';
   const lb = document.getElementById('lb') as HTMLElement & { photoView?: ReturnType<typeof startPhotoView>; closeView?: () => void };
   const img = document.getElementById('lb-img') as HTMLImageElement;
+  // The ground in the picture's own hue, as the Archive's viewer has it.
+  new MutationObserver(() => { if (!lb.hidden) applyTint(lb, lb.dataset.swatches ?? '', VIEWER_TINT); })
+    .observe(lb, { attributeFilter: ['hidden'] });
   lb.photoView = startPhotoView({
     root: lb, img,
     stage: document.getElementById('lb-stage')!,

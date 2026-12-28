@@ -114,7 +114,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
           <h3 class="rc-k" id="rc-strength-k">Strength</h3>
           <div class="rc-strength">
             <span class="rc-end" aria-hidden="true">None</span>
-            <input type="range" class="range" id="rc-strength" min="0" max="100" value="75" aria-labelledby="rc-strength-k" disabled />
+            <input type="range" class="range" id="rc-strength" min="0" max="100" value="75" aria-labelledby="rc-strength-k" data-instrument data-readout="#rc-frame" disabled />
             <span class="rc-end" aria-hidden="true">Full</span>
           </div>
         </section>

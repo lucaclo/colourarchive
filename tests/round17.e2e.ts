@@ -322,11 +322,23 @@ test('with the Chapter menu open, a click beside the photo only closes the menu'
   assert.deepEqual([(await at(p)).open, await p.locator('#lb-chapters').isHidden()], [true, true]);
 });
 
-test('Background goes black, grey, white, and starts black again', async () => {
+test('Background goes colour, black, grey, white, and starts on colour again', async () => {
   const p = await photo('desk');
   const room = () => p.locator('#lb-room').evaluate((e) => getComputedStyle(e).backgroundColor);
-  const black = await room();
+  const lb = p.locator('#lightbox');
+  // Colour: the ground is the photo's own tint, not the app's dark.
+  assert.equal(await p.locator('#lb-mat').getAttribute('aria-label'), 'Background: colour');
+  assert.equal(await lb.getAttribute('data-tinted'), '');
+  const tint = await lb.evaluate((e) => getComputedStyle(e).getPropertyValue('--tint-base').trim());
+  assert.match(tint, /^#[0-9a-f]{6}$/);
+  await p.waitForTimeout(500);
+  const colour = await room();
   await p.locator('#lb-mat').click();
+  await p.waitForTimeout(400);
+  const black = await room();
+  assert.notEqual(black, colour);
+  assert.equal(await p.locator('#lb-mat').getAttribute('aria-label'), 'Background: black');
+  await p.keyboard.press('b');
   await p.waitForTimeout(400);
   assert.equal(await room(), 'rgb(119, 119, 119)');
   await p.keyboard.press('b');
@@ -337,7 +349,8 @@ test('Background goes black, grey, white, and starts black again', async () => {
   await rest(p);
   await p.evaluate(() => document.querySelectorAll<HTMLElement>('.archive .frame')[4].click());
   await rest(p);
-  assert.equal(await room(), black);
+  assert.equal(await lb.getAttribute('data-room'), 'colour');
+  assert.equal(await p.locator('#lb-mat').getAttribute('aria-label'), 'Background: colour');
 });
 
 test('Reduce Motion: the next photo and the zoom arrive without travelling', async () => {

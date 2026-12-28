@@ -6,6 +6,7 @@
 // here.
 
 import { startPhotoView, type Beside, type PhotoView } from './photo-view';
+import { applyTint, VIEWER_TINT } from './photo-tint';
 
 type Host = {
   frame: () => HTMLElement | null;
@@ -16,9 +17,10 @@ type Host = {
 };
 type Lightbox = HTMLElement & { viewerHost?: Host; photoView?: PhotoView };
 
-/** What the photo stands against. Black is the app's own; grey is the middle
- *  one a print is judged on; white is the page it's printed on. */
-const ROOMS = ['black', 'grey', 'white'] as const;
+/** What the photo stands against. Colour is a dark ground in the photo's
+ *  own hue (photo-tint.ts); black is the app's own; grey is the middle one a
+ *  print is judged on; white is the page it's printed on. */
+const ROOMS = ['colour', 'black', 'grey', 'white'] as const;
 
 const photoOf = (f: HTMLElement) => f.querySelector<HTMLImageElement>('img.photo');
 
@@ -81,13 +83,18 @@ export function startViewer() {
     mat?.setAttribute('aria-label', `Background: ${room}`);
   };
   mat?.addEventListener('click', () => {
-    const now = ROOMS.indexOf((lb.dataset.room ?? 'black') as (typeof ROOMS)[number]);
+    const now = ROOMS.indexOf((lb.dataset.room ?? 'colour') as (typeof ROOMS)[number]);
     paint(ROOMS[(now + 1) % ROOMS.length]);
   });
-  // Every viewing starts in the dark, with its controls.
+  // Every viewing starts on the photo's own colour, with its controls.
   new MutationObserver(() => {
     if (!lb.hidden) return;
-    paint('black');
+    paint('colour');
     bare(false);
   }).observe(lb, { attributeFilter: ['hidden'] });
+  paint('colour');
+  // The ground follows the photo: the inline script sets data-id as each one shows.
+  const tint = () => applyTint(lb, host.frame()?.dataset.swatches ?? '', VIEWER_TINT);
+  new MutationObserver(tint).observe(img, { attributeFilter: ['data-id'] });
+  tint();
 }
