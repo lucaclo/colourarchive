@@ -22,7 +22,11 @@ The repo is public. Photos, locations, photographer lists and the archive's own 
 - Keep for yourself: design calls, anything touching WebGL/MapLibre custom layers,
   the Match model, and anything where the brief would be longer than the change.
   Workers run on the same model as the main session (`model: inherit`).
-- Send research and wide code searches to `Explore` so only the summary comes back.
+- Send wide code searches to `Explore` so only the summary comes back. Web research goes
+  to `general-purpose` workers (Explore can't write files) that save their findings to a
+  file after each section, so a usage limit loses nothing.
+- Long e2e runs and builders: keep the Mac awake (`caffeinate -i -t 5400 &`), and have
+  builders commit before their final checks, so a dropped connection loses nothing.
 - Parallel builders only on files that don't overlap. Use worktree isolation otherwise.
 - Every brief has: Goal, Files to read, Constraints (from decisions.md), and
   `Done when:` a command to run or a thing to see.
@@ -54,6 +58,8 @@ Report: the commands you ran and their output, and the files you changed.
 | Match accuracy | `npm run match:bench` |
 | Health of the local setup | `npm run doctor` |
 
+UI work: read the `design-playbook` skill first (taste, principles, this app's design
+language and audit); settled calls in `docs/decisions.md` win over it.
 UI changes are done when a headless Playwright screenshot shows them, not when the
 code looks right. See "Seeing the page" in `docs/known-issues.md`.
 
