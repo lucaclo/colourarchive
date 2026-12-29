@@ -31,7 +31,8 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
 - Design skills save screenshots inside the repo: design-review writes `.design/<slug>/`
   (now ignored, #233), others pick their own folder. Before any skill or script saves a shot,
   `git check-ignore <path>` must pass: the repo is public and the shots show archive photos.
-  76 such shots sat on `main` from ffe8586 (Sept) to #233.
+  76 such shots sat on `main` from ffe8586 (Sept) to #233. `src/lib/private-files.test.ts` now
+  fails `npm test` (and CI) if git tracks a picture or clip outside the app's own icons and data.
 - On the ring pages (Archive, Inspiration, Book, Scout) the ring *is* the pointer. A half
   circle at a window edge in a shot is the ring cut by the edge, not a spinner or a bug.
   Over a `dialog:modal` or an open `[data-modal]` the system pointer comes back (tool sheets
