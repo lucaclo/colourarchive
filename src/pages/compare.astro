@@ -7,10 +7,13 @@ import { serve } from '../lib/compare/rounds';
 // arrow keys (← → ↓) or by a swipe; each pick goes to the round's
 // choices.jsonl on the Mac, and `npm run compare -- scores` scores them.
 // Rounds are made with `npm run compare -- make` (scripts/compare.ts).
-// Nothing is drawn over the pictures.
+// Nothing is drawn over the pictures. The ground stays the app's neutral dark:
+// a tinted surround would shift both grades.
 export const prerender = false;
 const first = await serve();
 const finished = first ? !first.pair : false;
+/** How much of the round is picked, 0–1: the progress line's lit part. */
+const doneShare = first ? (finished ? 1 : first.done / Math.max(1, first.total)) : 0;
 ---
 
 <Layout title="Compare grades — Colour Archive" tab="inspiration" cursor={false}>
@@ -23,12 +26,16 @@ const finished = first ? !first.pair : false;
           <img class="cmp-pic cmp-right" id="cmp-right" alt="Right" src={first.right} hidden={finished} draggable="false" />
         </div>
         <div class="cmp-bar">
+          {/* Progress as an instrument: a hairline lit from the left, the count over its right end. */}
+          <div class="cmp-progress">
+            <p class="cmp-count" id="cmp-count" aria-live="polite">{finished ? first.total : first.done + 1} of {first.total}</p>
+            <span class="cmp-line" aria-hidden="true"><span class="cmp-lit" id="cmp-lit" style={`--done:${doneShare.toFixed(4)}`} /></span>
+          </div>
           <div class="cmp-picks">
             <button type="button" class="btn" data-pick="left" aria-keyshortcuts="ArrowLeft" disabled={finished}>Left</button>
             <button type="button" class="btn" data-pick="same" aria-keyshortcuts="ArrowDown" disabled={finished}>Same</button>
             <button type="button" class="btn" data-pick="right" aria-keyshortcuts="ArrowRight" disabled={finished}>Right</button>
           </div>
-          <p class="cmp-count" id="cmp-count" aria-live="polite">{finished ? first.total : first.done + 1} of {first.total}</p>
         </div>
       </>
     ) : (
@@ -39,30 +46,46 @@ const finished = first ? !first.pair : false;
 
 <style>
   /* The page is the pictures: they take all the height the picks and the
-     tab bar leave, side by side, each as large as fits. */
+     tab bar leave, side by side, each as large as fits. On the desk they run
+     to the screen's edges; on a phone the page keeps its inset. */
   .cmp {
     height: 100svh;
     height: 100dvh;
     display: flex; flex-direction: column; gap: var(--sp-3);
-    padding: calc(env(safe-area-inset-top, 0px) + var(--sp-3)) var(--edge) var(--tabbar-space);
+    padding: calc(env(safe-area-inset-top, 0px) + var(--sp-3)) 0 var(--tabbar-space);
   }
   .cmp-stage {
     flex: 1 1 auto; min-height: 0;
-    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--sp-2);
+    /* A 2 px seam of the ground between the two. */
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 2px;
     /* One finger swipes to pick; two still zoom. */
     touch-action: pinch-zoom;
     user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   }
-  .cmp-pic { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+  /* The ghost is the pair going out, under the one coming in (the crossfade, below). */
+  .cmp-pic, .cmp-stage :global(.cmp-ghost) { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+  .cmp-stage :global(.cmp-ghost) { pointer-events: none; }
   .cmp-pic[hidden] { display: none; }
   /* The two meet at the middle, whatever their shape. */
-  .cmp-left { object-position: right center; }
-  .cmp-right { object-position: left center; }
-  .cmp-bar { flex: none; display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); }
+  .cmp-left, .cmp-stage :global(.cmp-ghost.cmp-left) { grid-area: 1 / 1; object-position: right center; }
+  .cmp-right, .cmp-stage :global(.cmp-ghost.cmp-right) { grid-area: 1 / 2; object-position: left center; }
+  .cmp-bar { flex: none; display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: 0 var(--edge); }
+  .cmp-progress { align-self: stretch; display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-2); }
+  .cmp-count { margin: 0; font-family: var(--font-data); font-size: var(--t-footnote); line-height: 1; color: var(--secondary); }
+  .cmp-line { align-self: stretch; display: block; height: 1px; background: color-mix(in oklab, var(--fg) 18%, transparent); overflow: hidden; }
+  .cmp-lit {
+    display: block; height: 100%; background: var(--fg);
+    transform: scaleX(var(--done, 0)); transform-origin: left center;
+    transition: transform 320ms var(--ease);
+  }
+  @media (prefers-reduced-motion: reduce) { .cmp-lit { transition: none; } }
+  @media (max-width: 640px) {
+    .cmp { padding-inline: var(--edge); }
+    .cmp-bar { padding: 0; }
+  }
   /* In the arrow keys' order: ← ↓ →. */
   .cmp-picks { display: flex; gap: var(--sp-2); }
   .cmp-picks .btn { min-width: calc(var(--hit) * 2); }
-  .cmp-count { margin: 0; font-family: var(--font-data); font-size: var(--t-caption); color: var(--muted); }
   .cmp-none {
     margin: auto; font-family: var(--font-note); font-style: italic; font-size: var(--t-body); color: var(--muted);
   }
@@ -91,6 +114,7 @@ const finished = first ? !first.pair : false;
     const left = document.getElementById('cmp-left') as HTMLImageElement;
     const right = document.getElementById('cmp-right') as HTMLImageElement;
     const count = document.getElementById('cmp-count') as HTMLElement;
+    const lit = document.getElementById('cmp-lit') as HTMLElement;
     const buttons = [...main.querySelectorAll<HTMLButtonElement>('[data-pick]')];
     const still = matchMedia('(prefers-reduced-motion: reduce)');
     let now = first;
@@ -107,7 +131,20 @@ const finished = first ? !first.pair : false;
     };
     loadAhead(first.preload);
 
-    /** A pair, both pictures at once once both are ready; or the end. */
+    /** The picture going out, held under the new one while they cross (none with Reduce Motion). */
+    async function ghostOf(img: HTMLImageElement): Promise<HTMLImageElement | null> {
+      if (still.matches || img.hidden || !img.currentSrc) return null;
+      const ghost = document.createElement('img');
+      ghost.className = `cmp-ghost ${img === left ? 'cmp-left' : 'cmp-right'}`;
+      ghost.alt = '';
+      ghost.draggable = false;
+      ghost.setAttribute('aria-hidden', 'true');
+      ghost.src = img.currentSrc;
+      await ghost.decode().catch(() => {});
+      return ghost;
+    }
+
+    /** A pair, both pictures at once once both are ready, crossing over 160 ms; or the end. */
     async function show(s: Served) {
       now = s;
       const finished = !s.pair || !s.left || !s.right;
@@ -122,12 +159,23 @@ const finished = first ? !first.pair : false;
         } catch {
           showSaveNote('', 'Couldn’t draw the picture');
         }
+        stage.querySelectorAll('.cmp-ghost').forEach((g) => g.remove());
+        const ghosts = await Promise.all([left, right].map(ghostOf));
         left.src = urls[0];
         right.src = urls[1];
-        if (!still.matches) for (const img of [left, right]) img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+        const fade = { duration: 160, easing: 'ease' };
+        [left, right].forEach((img, i) => {
+          const ghost = ghosts[i];
+          if (!ghost) return;
+          img.before(ghost);
+          img.animate([{ opacity: 0 }, { opacity: 1 }], fade);
+          const gone = () => ghost.remove();
+          ghost.animate([{ opacity: 1 }, { opacity: 0 }], fade).finished.then(gone, gone);
+        });
       }
       left.hidden = right.hidden = finished;
       count.textContent = `${finished ? s.total : s.done + 1} of ${s.total}`;
+      lit.style.setProperty('--done', String(finished ? 1 : s.done / Math.max(1, s.total)));
       for (const b of buttons) b.disabled = finished;
       loadAhead(s.preload);
     }

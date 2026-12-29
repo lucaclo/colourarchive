@@ -1,8 +1,16 @@
 # Progress
 
 ## Now
-- 26 Dec · `untrack-design` (from `main`, PR #233, Luca's word): `.design/` out of git and
-  ignored. Verify running. Old commits still hold the 76 shots.
+- 28 Dec · `design-pass` (from `main` after #232, Luca: "update the UI and design of every
+  page and feature using the new found information. then merge to main"): the photo tint
+  (`lib/ui/photo-tint.ts`), instruments (`lib/ui/instrument.ts`), the viewer's Colour
+  background, the system pointer over tool sheets, Insights as a picture, Compare to the edges,
+  the shared book view's openers, a never-saved zine filled from the book; Recolour and
+  Inspiration + Match by builders on `dp-recolour` and `dp-insp`. Waiting on Luca's eye on the
+  tint (low chroma, decisions 2026-12-28).
+- 28 Dec · #233 (`.design/` untracked) and #232 (the Recolour overhaul and #231) merged; the
+  app's v0.2.39 carries them. Old commits still hold the 76 `.design/` shots: rewriting
+  history is Luca's call.
 - 26 Dec · Design playbook built outside the repo (`~/.claude/skills/design-playbook/`), with
   Colour Archive's design language and a look audit; Luca's taste check is in decisions.
 - 26 Dec · Recolour overhaul (Luca, 25 Dec: "do all of these and completely overhaul the
@@ -16,11 +24,11 @@
   again by colour in `matte.ts`), and the region grade drawn by the preview shader and written
   by the Image (three tables, two maskedmerge, 16 bits). Not yet in the sheet: the Masks switch
   (masks and the region grade are ready behind it), zoom (W6), Display P3 (W9).
-- `recolour-231` (from `recolour-video`, PR #232; not committed): #231 started. Built: skin
-  keeper (1.1), separation keeper (1.2), relight on at 0.8, the LUT sheet's Tetrahedral step and
-  `lut:check -- compare`'s trilinear reading (0.2), Compare grades (0.4), and a sharper
-  share-out for quiet colours (`quietSoftness`, default unchanged at 0.1). Waiting on Luca: his
-  picks on the Compare round `quiet-share-out-2026-12-24` (today against `quietSoftness` 0.04,
+- #231 (merged with #232): skin keeper (1.1), separation keeper (1.2), relight on at 0.8, the
+  LUT sheet's Tetrahedral step and `lut:check -- compare`'s trilinear reading (0.2), Compare
+  grades (0.4), and a sharper share-out for quiet colours (`quietSoftness`, default unchanged
+  at 0.1). Waiting on Luca: his picks on the Compare round `quiet-share-out-2026-12-24` (today
+  against `quietSoftness` 0.04,
   44 pairs, in the real data folder; `npm run compare -- scores`), his eye on the phone layout
   of Compare, and the device checks in 0.2. If he picks 0.04: make it the default, after
   bringing board 10's cusp stray (3.62 against the table) under 2.5 (known-issues).
@@ -39,13 +47,15 @@
   network-dependent); worth a look.
 
 ## Next
-- Tool pages to the new direction (2026-12-26 decisions): Recolour, Match, Compare and Insights
-  get colour as surface, bigger photographs and instrument controls, and the viewer and tools
-  take a dark tint from the photo. Brief from `~/.claude/skills/design-playbook/` (its
-  Colour Archive audit and `quality/spotify.md` §4). The next audit uses every reference study
-  there. Fix on the way: the ring cursor stays over Recolour's div sheets (known-issues).
-- PR #233 (stop tracking `.design/`): merge when verify is green; Luca to decide whether to
-  rewrite history to remove the old shots.
+- Luca's eye on the design pass (#234) in the app, v0.2.40 or later: the tint's strength
+  (`photo-tint.ts` ranges are the one place to change it), Recolour opening already recoloured,
+  Inspiration's wider board, Insights' band. The next design audit uses every reference study
+  in `~/.claude/skills/design-playbook/quality/`, not just Nolana and Spotify.
+- Not yet touched by the pass: Scout (Strong), Add & remove, Get the app, 404 (Good), the Book
+  editor (leave unless asked), the zine's controls, the viewer's tool band on the desk.
+- The two e2e tests that fail on main too (known-issues, Open): round5 R5-4-E1, feedback's
+  "while sending nothing can change".
+- Luca to decide whether to rewrite history to remove the old `.design/` shots (#233 merged).
 - Recolour overhaul, in order: the Masks switch in the sheet (off by default until Luca picks
   the region grade in Compare; "Without masks" in the Lightroom and LUT sheets; the board's sky
   from its own masks), then zoom to true 100% with full-size crops (W6, the crop endpoint
@@ -129,6 +139,13 @@
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
 
+- 2026-12-28 · design-pass (PR #234) · #232 and #233 merged (app v0.2.39). The design pass on
+  Luca's word ("update the UI and design of every page and feature … then merge to main"):
+  photo tint and instruments as shared pieces, the viewer's Colour background, the system
+  pointer over tool sheets, and Recolour, Inspiration, Match, Insights, Compare, the shared
+  book view and the zine restyled (three builders in worktrees, checked here; usage limits and
+  ENOTFOUND while the Mac slept stopped them several times). Tint judged by rendered swatches:
+  chroma lowered, an 8% share floor, Insights from its largest chapter. Open: Luca's eye.
 - 2026-12-26 · recolour-231 (no code) + untrack-design · Luca asked for a personal audit of
   the app's design language plus research on what high-quality apps look like and how to get
   it from AI, kept as a reusable folder. Built the design playbook outside the repo

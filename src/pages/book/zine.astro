@@ -818,7 +818,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
    * until the whole load — the move from this browser included — is done, so
    * an edit made meanwhile can't race the move or save a blank zine.
    */
-  async function loadDoc(tries = 2): Promise<{ doc: ZineDoc; ok: boolean }> {
+  async function loadDoc(tries = 2): Promise<{ doc: ZineDoc; ok: boolean; fresh?: boolean }> {
     let state: { doc: unknown; version: string; photos: string[]; cutouts?: string[] };
     let reached = false;
     try {
@@ -835,7 +835,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     version = state.version;
     if (state.doc === null) {
       const old = oldCopy();
-      if (!old) return { doc: freshDoc(), ok: true };
+      if (!old) return { doc: freshDoc(), ok: true, fresh: true };
       const moved = await moveFromBrowser();
       if (moved === 'again' && tries > 0) return loadDoc(tries - 1);
       if (moved && moved !== 'again') return { doc: moved, ok: true };
@@ -2550,9 +2550,10 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   }
 
   // ── Starting points ─────────────────────────────────────────────────────
-  function fillFromBook() {
+  /** Every page a photo from the book, the cover first. False when the book is empty. */
+  function bookPages(): boolean {
     const photos = data.chapters.flatMap((c) => c.photos);
-    if (!photos.length) { toast('The book is empty, so there’s nothing to fill it with yet.'); return; }
+    if (!photos.length) return false;
     const { paper, format, font, palette, cover, back } = doc;
     doc = freshDoc(paper, format);
     Object.assign(doc, { font, palette, cover, back });
@@ -2564,8 +2565,12 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
       if (p) doc.pages[panel].photo = fromArchive(p);
     });
     current = 0;
+    return true;
+  }
+  function fillFromBook() {
+    if (!bookPages()) { toast('The book is empty, so there’s nothing to fill it with yet.'); return; }
     changed(true);
-    for (const panel of order) void placeText(`page.${panel}`);
+    for (const panel of readingOrder(doc.format)) void placeText(`page.${panel}`);
   }
   $('zn-frombook').addEventListener('click', () => {
     if (isEmpty(doc)) fillFromBook();
@@ -2729,11 +2734,14 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   void loadDoc().catch((err) => {
     console.warn('[zine] couldn’t open', err);
     saveNote('Couldn’t open the zine', 'Reload');
-    return { doc: freshDoc(), ok: false };
-  }).then(({ doc: d, ok }) => {
+    return { doc: freshDoc(), ok: false, fresh: false };
+  }).then(({ doc: d, ok, fresh }) => {
     doc = d;
     dirty = false;
     saving = ok;
+    // A zine never saved opens filled from the book, so the first screen is a
+    // magazine, not a blank cover. Nothing is written until the first change.
+    if (fresh && ok) bookPages();
     current = Math.min(current, slides().length - 1);
     start();
     zn.inert = false;

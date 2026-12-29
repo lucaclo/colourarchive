@@ -3,7 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import { provenance } from '../lib/provenance';
 import { readInspManifest, readInspStore } from '../lib/inspiration';
 import { readManifest } from '../lib/manifest';
-import { oklchCss } from '../lib/color';
+import { oklchCss, readableInk, inkContrast, INK_LIGHT } from '../lib/color';
 import { warmRegionModels } from '../lib/match/regions';
 import { warmGenre } from '../lib/genre';
 import { clusterByEmbedding } from '../lib/similar';
@@ -107,14 +107,16 @@ const shelfRefs = boardPhotos.map((p) => ({ id: p.id, thumb: smallest(p), credit
 // of your own photos as the references, from Insights' "Match this chapter's
 // look".
 const matchIds = (Astro.url.searchParams.get('match') ?? '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 8);
-const matchArchiveRefs: { id: string; full: string; name: string }[] = [];
+const matchArchiveRefs: { id: string; full: string; name: string; swatches: string; ar: number }[] = [];
 if (matchIds.length) {
   const all = (await readManifest()).chapters.flatMap((c) => c.photos);
   for (const id of matchIds) {
     const photo = all.find((p) => p.id === id);
     if (!photo) continue;
     const largest = photo.derivatives[photo.derivatives.length - 1];
-    matchArchiveRefs.push({ id: photo.id, full: largest.avif, name: photo.filename });
+    // Its colours tint Match's ground and its shape sizes the hero, as a board frame's do.
+    const swatches = (photo.palette ?? []).map((s) => `${oklchToHex(s)}:${s.share}`).join(',');
+    matchArchiveRefs.push({ id: photo.id, full: largest.avif, name: photo.filename, swatches, ar: photo.width / photo.height });
   }
 }
 // Recolour's "From your archive" (#227): every archive photo by chapter, in the
@@ -132,6 +134,7 @@ const recolourArchive: PickerItem[] = (await readManifest()).chapters.flatMap((c
     label: [p.medium === 'film' ? `${kind} on film` : kind, ch.name, when].filter(Boolean).join(', '),
     chapter: ch.name,
     file: p.filename,
+    ar: p.width / p.height,
   };
 }));
 // A static echo of the board's own palette — see Layout's `accent` prop.
@@ -221,11 +224,16 @@ const accent = manifest.chapters[0]
                 selection, event listeners) never has to survive a rebuild.
                 See #88 and the script below ("Group by"). */}
             <div class="insp-view" data-view="colour">
-              {manifest.chapters.map((ch) => (
+              {manifest.chapters.map((ch) => {
+                // The group opens on a field of its colour, its name in the
+                // ink that reads on it, as the Archive's chapter openers do.
+                const ink = readableInk(ch.oklch);
+                // Small text under 4.5:1 even with the better ink gets a backing (the Book's rule).
+                const back = inkContrast(ch.oklch) < 4.5 ? (ink === INK_LIGHT ? 'rgb(0 0 0 / 0.3)' : 'rgb(255 255 255 / 0.35)') : '';
+                return (
                 <section class="insp-chapter">
-                  <h2 class="insp-chtitle">
-                    <span class="sw" style={`background:${oklchCss(ch.oklch)}`} />
-                    {ch.name}<span class="n">{ch.photos.length}</span>
+                  <h2 class="insp-chtitle insp-field" style={`--field:${oklchCss(ch.oklch)};--field-ink:${ink}${back ? `;--field-back:${back}` : ''}`}>
+                    <span class="insp-fieldname">{ch.name}</span><span class:list={['n', back && 'backed']}>{ch.photos.length}</span>
                   </h2>
                   <div class="collage insp-collage">
                     {ch.photos.map((p) => {
@@ -235,7 +243,7 @@ const accent = manifest.chapters[0]
                                 data-source={p.source ?? ''}
                                 data-palette={p.palette ? encodePalette(searchPalette(p.palette, p.oklch)) : ''}
                                 data-swatches={(p.palette ?? []).map((s) => `${oklchToHex(s)}:${s.share}`).join(',')}
-                                style={`--frame-bg:${oklchCss(p.oklch)};aspect-ratio:${p.width}/${p.height}`}>
+                                style={`--frame-bg:${oklchCss(p.oklch)};aspect-ratio:${p.width}/${p.height};--ar:${(p.width / p.height).toFixed(4)}`}>
                           <img class="ph" src={p.placeholder} alt="" aria-hidden="true" />
                           {/* Every derivative is AVIF, so <picture> had no second
                               format to offer — see the archive for the same fix. */}
@@ -270,7 +278,8 @@ const accent = manifest.chapters[0]
                     })}
                   </div>
                 </section>
-              ))}
+                );
+              })}
             </div>
             <div class="insp-view" data-view="genre" hidden>
               {genreGroups.map((g) => (
@@ -355,8 +364,10 @@ const accent = manifest.chapters[0]
 
     <div class="mx-body">
       <section class="mx-start" id="mx-start">
+        {/* The reference is the hero: the first large, its caption under it, any
+            others as a row of small prints under that (renderRefs). */}
         <div class="mx-refcol">
-          <ul class="mx-refs" id="mx-refs"></ul>
+          <div class="mx-refs" id="mx-refs"></div>
           <div class="mx-addref">
             <button type="button" class="mx-addref-toggle" id="mx-addref-toggle" aria-expanded="false">
               Add another reference
@@ -389,8 +400,8 @@ const accent = manifest.chapters[0]
             <div class="mx-batch-foot" id="mx-batch-foot" hidden>
               <label class="mx-batch-strength">
                 <span>Strength</span>
-                <input type="range" class="range" id="mx-batch-strength" min="0" max="100" value="50" aria-label="Strength for every preset" />
-                <output id="mx-batch-strength-out">50%</output>
+                <input type="range" class="range" id="mx-batch-strength" min="0" max="100" value="50" aria-label="Strength for every preset" data-instrument data-readout="#mx-refs .mx-ref-hero .mx-ref-pic" />
+                <output id="mx-batch-strength-out" for="mx-batch-strength">50%</output>
               </label>
               <button type="button" class="mx-batch-download" id="mx-batch-download">Download presets</button>
             </div>
@@ -404,25 +415,25 @@ const accent = manifest.chapters[0]
             </select>
           </label>
           <p class="mx-note" id="mx-status" aria-live="polite"></p>
+
+          <!-- Before you edit anything: the photographs in the archive that
+               already measure like this one. Some evenings the answer is that you
+               took it already, and being shown those frames is worth more than
+               being handed a preset.
+
+               On the *start* screen, in the column beside the reference, because
+               it is the question you would ask first if it occurred to you to ask
+               it: putting it after the report would make it a footnote to work
+               you might not have needed to do. -->
+          <section class="already" id="already" hidden>
+            <header class="already-head">
+              <p class="already-kicker">Already in the archive</p>
+              <p class="already-sub" id="already-sub"></p>
+            </header>
+            <ul class="already-strip" id="already-strip"></ul>
+            <p class="already-note" id="already-note"></p>
+          </section>
         </div>
-
-        <!-- Before you edit anything: the photographs in the archive that
-             already measure like this one. Some evenings the answer is that you
-             took it already, and being shown those frames is worth more than
-             being handed a preset.
-
-             On the *start* screen, spanning both columns, because it is the
-             question you would ask first if it occurred to you to ask it —
-             putting it after the report would make it a footnote to work you
-             might not have needed to do. -->
-        <section class="already" id="already" hidden>
-          <header class="already-head">
-            <p class="already-kicker">Already in the archive</p>
-            <p class="already-sub" id="already-sub"></p>
-          </header>
-          <ul class="already-strip" id="already-strip"></ul>
-          <p class="already-note" id="already-note"></p>
-        </section>
       </section>
 
       <section class="mx-result" id="mx-result" hidden>
@@ -430,7 +441,7 @@ const accent = manifest.chapters[0]
              instead of the pictures permanently owning half the screen. -->
         <div class="mx-stage" id="mx-stage">
           <div class="mx-frames">
-            <figure class="mx-fig">
+            <figure class="mx-fig" id="mx-figmine">
               <canvas id="mx-canvas"></canvas>
               <span class="mx-divider" id="mx-divider" aria-hidden="true" hidden></span>
               <figcaption><span id="mx-wipehint">Yours, graded</span><span id="mx-preview-partial" hidden> · tone only: Lightroom’s colour tables didn’t load</span></figcaption>
@@ -445,7 +456,7 @@ const accent = manifest.chapters[0]
           <div class="mx-bar">
             <div class="mx-strength">
               <span class="mx-end">None</span>
-              <input type="range" class="range" id="mx-strength" min="0" max="100" value="50" aria-label="Match strength" />
+              <input type="range" class="range" id="mx-strength" min="0" max="100" value="50" aria-label="Match strength" data-instrument data-readout="#mx-figmine" />
               <span class="mx-end">Full</span>
             </div>
             <p class="mx-strengthlabel" id="mx-strengthlabel"></p>
@@ -466,17 +477,17 @@ const accent = manifest.chapters[0]
           <div class="mx-groupbar" id="mx-groupbar" hidden>
             <label class="mx-groupslider">
               <span class="mx-grouplabel">Light</span>
-              <input type="range" class="range" id="mx-strength-light" min="0" max="100" value="50" aria-label="Light strength" />
+              <input type="range" class="range" id="mx-strength-light" min="0" max="100" value="50" aria-label="Light strength" data-instrument data-readout="#mx-figmine" />
               <button type="button" class="mx-unlink" id="mx-unlink-light" aria-pressed="false" aria-label="Light follows the main slider" title="Follows the main slider"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>
             </label>
             <label class="mx-groupslider">
               <span class="mx-grouplabel">Colour</span>
-              <input type="range" class="range" id="mx-strength-colour" min="0" max="100" value="50" aria-label="Colour strength" />
+              <input type="range" class="range" id="mx-strength-colour" min="0" max="100" value="50" aria-label="Colour strength" data-instrument data-readout="#mx-figmine" />
               <button type="button" class="mx-unlink" id="mx-unlink-colour" aria-pressed="false" aria-label="Colour follows the main slider" title="Follows the main slider"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>
             </label>
             <label class="mx-groupslider">
               <span class="mx-grouplabel">Effects</span>
-              <input type="range" class="range" id="mx-strength-effects" min="0" max="100" value="50" aria-label="Effects strength" />
+              <input type="range" class="range" id="mx-strength-effects" min="0" max="100" value="50" aria-label="Effects strength" data-instrument data-readout="#mx-figmine" />
               <button type="button" class="mx-unlink" id="mx-unlink-effects" aria-pressed="false" aria-label="Effects follows the main slider" title="Follows the main slider"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>
             </label>
           </div>
@@ -522,7 +533,7 @@ const accent = manifest.chapters[0]
     </div>
   </div>
 
-  <div class="insp-lb" id="lb" hidden data-modal role="dialog" aria-modal="true" aria-label="Picture">
+  <div class="insp-lb" id="lb" hidden data-modal data-ring role="dialog" aria-modal="true" aria-label="Picture">
     <span class="lb-room" id="lb-room" aria-hidden="true"></span>
     <button class="lb-close" id="lb-close" aria-label="Close">×</button>
     {/* The picture's colours (#227), beside Close as in the Archive's viewer, never over the picture. */}
@@ -604,6 +615,10 @@ const accent = manifest.chapters[0]
 
 <style>
   .insp { max-width: var(--page-max); margin: 0 auto; padding: 0 var(--page-pad) calc(var(--tabbar-space) + 5rem); }
+  /* The board owns a wide screen: from 1200 px the column, head and board
+     together, grows to min(100rem, the width less the page pad each side).
+     Add & remove and the Book keep --page-max. */
+  @media (min-width: 1200px) { .insp { max-width: calc(100rem + 2 * var(--page-pad)); } }
   .insp-lead { color: var(--muted); font-size: 1rem; line-height: 1.6; margin: 0 0 2.6rem; max-width: 40rem; }
 
   .insp-add { margin-bottom: 3.5rem; }
@@ -693,10 +708,27 @@ const accent = manifest.chapters[0]
   .insp-chtitle { display: flex; align-items: center; gap: 0.6rem; font-family: var(--font-ui); font-size: var(--t-caption); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0 0 0.9rem;
     font-weight: 600;
   }
-  .insp-chtitle .sw { width: 0.8rem; height: 0.8rem; border-radius: 50%; }
   .insp-chtitle .n { color: color-mix(in oklab, var(--muted) 70%, transparent); }
   .insp-collage { columns: 3; column-gap: 6px; }
   @media (max-width: 900px) { .insp-collage { columns: 2; } }
+  @media (min-width: 1440px) { .insp-collage { columns: 4; } }
+  /* A group with fewer photos than a full row (the column count above) lays
+     them as one justified row across the width instead: equal heights, widths
+     by shape (--ar), the board's gutter, never taller than 62vh (held there,
+     the row is centred). Counted from what is shown, so a colour search or a
+     removal re-lays it. */
+  @media (min-width: 901px) and (max-width: 1439.98px) {
+    .insp-collage:not(:has(> :nth-child(3 of .insp-frame:not(.cf-out)))) { display: flex; justify-content: center; gap: 6px; align-items: flex-start; }
+    .insp-collage:not(:has(> :nth-child(3 of .insp-frame:not(.cf-out)))) > .insp-frame { flex: var(--ar, 1) 1 0; min-width: 0; max-width: calc(62vh * var(--ar, 1)); margin: 0; }
+  }
+  @media (min-width: 1440px) {
+    .insp-collage:not(:has(> :nth-child(4 of .insp-frame:not(.cf-out)))) { display: flex; justify-content: center; gap: 6px; align-items: flex-start; }
+    .insp-collage:not(:has(> :nth-child(4 of .insp-frame:not(.cf-out)))) > .insp-frame { flex: var(--ar, 1) 1 0; min-width: 0; max-width: calc(62vh * var(--ar, 1)); margin: 0; }
+  }
+  @media (max-width: 900px) {
+    .insp-collage:not(:has(> :nth-child(2 of .insp-frame:not(.cf-out)))) { display: flex; justify-content: center; gap: 6px; align-items: flex-start; }
+    .insp-collage:not(:has(> :nth-child(2 of .insp-frame:not(.cf-out)))) > .insp-frame { flex: var(--ar, 1) 1 0; min-width: 0; max-width: calc(62vh * var(--ar, 1)); margin: 0; }
+  }
   .insp-frame { margin: 0 0 6px; cursor: zoom-in; }
   /* Each reference develops in as it scrolls up the board, the same as the
      book's prints (global.css › Develop on scroll). */
@@ -1038,7 +1070,18 @@ const accent = manifest.chapters[0]
     }
   }
 
-  .mx { position: fixed; inset: 0; z-index: 84; display: flex; flex-direction: column; background: color-mix(in oklab, var(--bg) 98%, #000); }
+  /* Its ground is the first reference's colour, kept dark (applyTint with
+     TOOL_TINT, set by renderRefs); a black and white one keeps the dark.
+     --mx-ground is that ground, for the fades and fills that must match it. */
+  .mx {
+    --mx-ground: var(--tint-base, color-mix(in oklab, var(--bg) 98%, #000));
+    position: fixed; inset: 0; z-index: 84; display: flex; flex-direction: column; background: var(--mx-ground);
+    transition: opacity 220ms var(--ease), background-color 420ms ease;
+  }
+  @media (prefers-reduced-motion: reduce) { .mx { transition: opacity 120ms linear, background-color 420ms ease; } }
+  /* Text on the tinted ground: its own pastel for supporting copy (7:1 and
+     up), and a step under it for the quietest (6:1 and up). */
+  .mx[data-tinted] { --secondary: var(--tint-subdued); --muted: color-mix(in oklab, var(--tint-subdued) 80%, var(--tint-base)); }
   /* One rule for every interactive element in the panel, rather than a
      focus-visible line hand-added per component — this used to mean most
      of the panel (tabs, wheels, unlink buttons, the strength sliders)
@@ -1048,7 +1091,7 @@ const accent = manifest.chapters[0]
     outline: 2px solid var(--accent-mix); outline-offset: 2px;
   }
   .mx[hidden] { display: none; }
-  .mx-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 1rem var(--edge) 0.85rem; border-bottom: 1px solid var(--accent-hair); flex: 0 0 auto; }
+  .mx-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 1rem var(--edge) 0.85rem; flex: 0 0 auto; }
   .mx-kicker { font-family: var(--font-ui); font-size: var(--t-caption); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0;
     font-weight: 600;
   }
@@ -1063,17 +1106,60 @@ const accent = manifest.chapters[0]
      its longest option ("The Mac’s own decode (easy, about 95% right)"),
      and as a flex/grid child with the default min-width:auto it dragged the
      whole start screen out to 522px inside a 390px phone. */
-  .mx-start { display: grid; grid-template-columns: minmax(0, 34%) minmax(0, 1fr); gap: 2rem; align-items: start; padding: var(--edge); width: 100%; min-width: 0; overflow: auto; }
-  .mx-refcol { display: flex; flex-direction: column; gap: 0.7rem; min-width: 0; }
-  .mx-refs { display: flex; flex-direction: column; gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
-  :global(.mx-ref) { display: flex; align-items: center; gap: 0.6rem; }
-  :global(.mx-ref img) { width: 4.5rem; height: 4.5rem; object-fit: cover; border-radius: 2px; flex: 0 0 auto; }
-  :global(.mx-ref .mx-ref-meta) { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; flex: 1 1 auto; }
-  :global(.mx-ref .mx-ref-name) { font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  :global(.mx-ref .mx-ref-weight) { display: flex; align-items: center; gap: 0.4rem; font-family: var(--font-label); font-size: var(--t-caption); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-  :global(.mx-ref .mx-ref-weight input) { width: 4.5rem; accent-color: var(--fg); }
+  /* The desk: two columns as tall as the sheet allows under its head. The
+     reference large on the left, your photo's drop zone and the rest on the
+     right. */
+  .mx-start {
+    display: grid; grid-template-columns: minmax(0, 55fr) minmax(0, 45fr); grid-template-rows: minmax(0, 1fr);
+    gap: 2rem clamp(1.5rem, 3vw, 2.75rem); align-items: stretch;
+    padding: var(--sp-3) var(--edge) var(--edge); width: 100%; min-width: 0; overflow: auto;
+  }
+  /* The hero takes its own shape (--ar, renderRefs) in what the column leaves
+     under it: its caption, any other references, "Add another reference"
+     and, while it is open, the strip to pick from. */
+  .mx-refcol {
+    --cap: 2.25rem; --gap: 0.5rem;
+    --below: calc(var(--cap) + var(--gap) + var(--sp-3) + var(--hit) + var(--b-thumbs, 0px) + var(--b-strip, 0px));
+    --fit: min(100cqw, max(12rem, 100cqh - var(--below)) * var(--ar, 1.5));
+    display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 0;
+    container-type: size;
+  }
+  .mx-refcol:has(.mx-ref-thumbs) { --b-thumbs: calc(var(--sp-3) + 96px + 0.35rem + var(--weight-row, 1.9rem)); }
+  @media (pointer: coarse) { .mx-refcol { --weight-row: var(--hit); } }
+  .mx-refcol:has(.mx-addref-strip:not([hidden])) { --b-strip: 14.6rem; }
+  .mx-refs { display: flex; flex-direction: column; gap: var(--sp-3); width: var(--fit); min-width: 0; }
+  :global(.mx-ref-hero) { margin: 0; min-width: 0; }
+  :global(.mx-ref-pic) { position: relative; display: block; overflow: hidden; }
+  :global(.mx-ref-hero .mx-ref-pic) { width: var(--fit); height: calc(var(--fit) / var(--ar, 1.5)); }
+  :global(.mx-ref-pic img) { display: block; width: 100%; height: 100%; object-fit: contain; }
+  /* Its caption under it, at its width, in the notebook's italic. */
+  :global(.mx-ref-cap) {
+    display: flex; align-items: center; gap: 0.6rem; min-width: 0; min-height: var(--cap); margin-top: var(--gap);
+    font-family: var(--font-note); font-style: italic; font-size: var(--t-note); color: var(--secondary);
+  }
+  :global(.mx-ref .mx-ref-name) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :global(.mx-ref .mx-ref-weight) { display: flex; align-items: center; gap: 0.4rem; flex: none; font-family: var(--font-label); font-size: var(--t-caption); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  :global(.mx-ref .mx-ref-weight input) {
+    width: 4rem; min-height: 28px; padding: 0 0.45rem; border: 1px solid var(--separator); border-radius: 6px;
+    background: var(--fill); color: var(--fg); font-family: var(--font-data); font-size: var(--t-caption); letter-spacing: 0;
+  }
   :global(.mx-ref-remove) { appearance: none; background: transparent; border: 0; cursor: pointer; color: var(--muted); font-size: 1rem; line-height: 1; padding: 0.2rem; flex: 0 0 auto; }
   :global(.mx-ref-remove:hover) { color: var(--fg); }
+  @media (pointer: coarse) {
+    /* Safari zooms a field under 16px on focus; and a thumb's reach for ×. */
+    :global(.mx-ref .mx-ref-weight input) { font-size: 16px; min-height: var(--hit); }
+    :global(.mx-ref-cap .mx-ref-remove) { min-width: var(--hit); min-height: var(--hit); }
+  }
+  /* With several, the rest as a row of small prints under the hero. */
+  :global(.mx-ref-thumbs) { display: flex; gap: var(--sp-3); margin: 0; padding: 0 0 0.2rem; list-style: none; overflow-x: auto; scrollbar-width: thin; }
+  :global(.mx-ref-thumb) { position: relative; flex: none; display: flex; flex-direction: column; gap: 0.35rem; }
+  :global(.mx-ref-thumb .mx-ref-pic img) { width: auto; height: 96px; aspect-ratio: var(--ar, auto); object-fit: cover; }
+  :global(.mx-ref-thumb .mx-ref-remove) {
+    position: absolute; top: 5px; right: 5px; width: 24px; height: 24px; padding: 0; border-radius: 50%;
+    background: color-mix(in oklab, #000 55%, transparent); color: #fff; font-size: 14px; line-height: 24px; text-align: center;
+  }
+  :global(.mx-ref-thumb .mx-ref-remove::after) { content: ''; position: absolute; inset: -6px; }
+  :global(.mx-ref-thumb .mx-ref-remove:hover) { background: color-mix(in oklab, #c0392b 82%, transparent); color: #fff; }
   .mx-addref-toggle {
     appearance: none; background: transparent; border: 1px dashed var(--border); color: var(--muted);
     cursor: pointer; font-family: var(--font-ui); font-size: var(--t-caption); padding: 0.5rem 0.7rem; border-radius: 2px; width: 100%; text-align: left;
@@ -1090,8 +1176,15 @@ const accent = manifest.chapters[0]
   :global(.mx-addref-pick:hover) { border-color: var(--fg); }
   :global(.mx-addref-pick img) { width: 100%; height: 100%; object-fit: cover; display: block; }
   :global(.mx-addref-label) { flex-basis: 100%; font-family: var(--font-ui); font-size: var(--t-caption); color: var(--muted); margin-top: 0.3rem; }
-  .mx-startcol { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
-  .mx-zone { margin: 0; }
+  .mx-startcol { display: flex; flex-direction: column; gap: 1rem; min-width: 0; min-height: 0; }
+  .mx-addref { width: var(--fit); flex: none; }
+  /* The drop zone is a tall field: whatever the column has above the RAW
+     select and the rest. Crop marks kept, it's a drop target. */
+  .mx-zone {
+    margin: 0; flex: 1 1 auto; min-height: 12rem;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .mx-zone .drop-title { font-size: clamp(1.4rem, 1.9vw, 1.75rem); }
   .mx-field { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; font-family: var(--font-ui); font-size: var(--t-caption); color: var(--muted); }
   /* The well is the global `select.field`. */
   .mx-field select { width: 100%; max-width: 100%; font-size: var(--t-footnote); letter-spacing: 0; text-transform: none; }
@@ -1128,9 +1221,9 @@ const accent = manifest.chapters[0]
      pictures give their space back to the reading area as you scroll rather
      than permanently occupying half the screen. */
   .mx-result { --s: 1; display: flex; flex-direction: column; width: 100%; overflow: hidden; }
-  .mx-stage { flex: 0 0 auto; border-bottom: 1px solid var(--accent-hair); background: var(--bg); }
-  .mx-frames { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--accent-hair); }
-  .mx-fig { margin: 0; position: relative; background: var(--bg); display: flex; align-items: center; justify-content: center; overflow: hidden; min-height: 0; }
+  .mx-stage { flex: 0 0 auto; border-bottom: 1px solid var(--accent-hair); }
+  .mx-frames { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; }
+  .mx-fig { margin: 0; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; min-height: 0; }
   .mx-fig canvas, .mx-fig img {
     max-width: 100%;
     max-height: calc(9vh + 24vh * var(--s));
@@ -1142,7 +1235,7 @@ const accent = manifest.chapters[0]
      screen cell (on desktop "The reference" was 240px from its picture).
      The hairline between the two columns moves to the frames' background. */
   @media (min-width: 641px) {
-    .mx-frames { background: linear-gradient(var(--accent-hair), var(--accent-hair)) no-repeat center / 1px 100%, var(--bg); }
+    .mx-frames { background: linear-gradient(var(--accent-hair), var(--accent-hair)) no-repeat center / 1px 100%; }
     .mx-fig { justify-self: center; align-self: center; width: fit-content; max-width: 100%; }
   }
   /* The result develops in, the stage first, the way a print comes up in
@@ -1515,7 +1608,7 @@ const accent = manifest.chapters[0]
   .mx-actions {
     flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 0.6rem;
     padding: 0.85rem var(--edge); border-top: 1px solid var(--accent-hair);
-    background: color-mix(in oklab, var(--bg) 96%, #000);
+    background: var(--tint-highlight, color-mix(in oklab, var(--bg) 96%, #000));
   }
   /* The app's pills (`.btn`): Download is the one filled action, Keep a
      quiet fill, More a round icon. They were 2px rectangles. */
@@ -1564,7 +1657,7 @@ const accent = manifest.chapters[0]
      into a block would compete with the reference for the eye. */
   .already[hidden] { display: none; }
   .already {
-    grid-column: 1 / -1;
+    flex: none;
     border-top: 1px solid var(--accent-hair);
     padding-top: 1.2rem;
     min-width: 0;
@@ -1597,7 +1690,8 @@ const accent = manifest.chapters[0]
      and anything created later never gets one. Same reason `.sim-grid` and
      `.mx-noterow` are global. Without it the whole strip falls back to inline
      anchors and unsized images, which then never load at all. */
-  :global(.already-strip li) { flex: 0 0 auto; scroll-snap-align: start; width: 150px; }
+  /* At least 160 px tall on the desk: 240 wide at 3:2. */
+  :global(.already-strip li) { flex: 0 0 auto; scroll-snap-align: start; width: 240px; }
   :global(.already-card) {
     display: block;
     width: 100%;
@@ -1645,7 +1739,11 @@ const accent = manifest.chapters[0]
   .already-note:empty { display: none; }
 
   @media (max-width: 900px) {
-    .mx-start { grid-template-columns: 1fr; }
+    /* One column: the reference first at full width (never taller than
+       62dvh), then the drop zone and the rest. */
+    .mx-start { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-rows: max-content; align-content: start; }
+    .mx-refcol { container-type: inline-size; --fit: min(100cqw, (62dvh - var(--cap) - var(--gap)) * var(--ar, 1.5)); }
+    .mx-zone { flex: none; min-height: 10rem; }
     .mx-frames { grid-template-columns: 1fr 1fr; }
     .mx-fig canvas, .mx-fig img { max-height: calc(6vh + 15vh * var(--s)); }
     .mx-cols { grid-template-columns: 1fr; gap: 1.8rem; }
@@ -1668,7 +1766,7 @@ const accent = manifest.chapters[0]
     }
     .mx-reffig img { max-height: 84px; max-width: 72px; }
     .mx-reffig figcaption { display: none; }
-    .mx-reffig.big { inset: 0; border: 0; border-radius: 0; box-shadow: none; background: var(--bg); }
+    .mx-reffig.big { inset: 0; border: 0; border-radius: 0; box-shadow: none; background: var(--mx-ground); }
     .mx-reffig.big img { max-height: calc(12vh + 28vh * var(--s)); max-width: 100%; }
     .mx-reffig.big figcaption { display: block; }
     .mx-reffig:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
@@ -1704,7 +1802,6 @@ const accent = manifest.chapters[0]
     .mx-head { padding: 0.8rem 1.1rem 0.7rem; }
     .mx-sub { font-size: var(--t-caption); }
     .mx-start { gap: 1.2rem; padding: 1.1rem; align-content: start; }
-    :global(.mx-ref img) { width: 3.6rem; height: 3.6rem; }
     .mx-zone { padding: 1.8rem 1rem; }
     .mx-workline { flex-wrap: wrap; row-gap: 0.3rem; }
 
@@ -1728,7 +1825,7 @@ const accent = manifest.chapters[0]
       flex: 0 0 1.6rem;
       align-self: stretch;
       margin-right: -1.1rem;
-      background: linear-gradient(to right, transparent, var(--bg));
+      background: linear-gradient(to right, transparent, var(--mx-ground));
       pointer-events: none;
     }
     /* A whole card is the tap target, and its picture is most of it — but the
@@ -1742,7 +1839,7 @@ const accent = manifest.chapters[0]
        fade below still covers a narrower one. */
     .mx-tabs button { flex: 0 0 auto; min-height: var(--hit); scroll-snap-align: start; padding-inline: 0.5rem; }
     .mx-tabs :global(.seg-thumb) { background-size: calc(100% - 1rem) 2px; }
-    .mx-tabs::after { content: ''; position: sticky; right: 0; flex: 0 0 1.6rem; align-self: stretch; background: linear-gradient(to right, transparent, var(--bg)); pointer-events: none; }
+    .mx-tabs::after { content: ''; position: sticky; right: 0; flex: 0 0 1.6rem; align-self: stretch; background: linear-gradient(to right, transparent, var(--mx-ground)); pointer-events: none; }
 
     .mx-scroll { padding-left: 1.1rem; padding-right: 1.1rem; }
     .mx-actions { padding: 0.75rem 1.1rem calc(0.75rem + env(safe-area-inset-bottom, 0px)); gap: 0.45rem; }
@@ -1837,9 +1934,34 @@ const accent = manifest.chapters[0]
     letter-spacing: 0; text-transform: none; color: var(--fg); gap: 0.7rem;
     align-items: baseline;
   }
-  .insp-chtitle .sw { align-self: center; width: 0.7rem; height: 0.7rem; }
   .insp-chtitle .n { font-family: var(--font-label); font-style: normal; font-size: var(--t-caption); color: var(--muted); }
   .insp-chtitle::after { content: ''; flex: 1 1 auto; height: 1px; background: var(--separator); align-self: center; }
+
+  /* Grouped by Colour, a group opens on a field of its colour, square, the
+     way the Archive's chapters open: its name in Fraunces italic in the ink
+     that reads on it (readableInk), the count beside it. Genre, Similar and
+     Photographer have no colour of their own and keep the hairline above. */
+  .insp-chtitle.insp-field {
+    min-height: clamp(72px, 11vh, 120px); margin: 0 0 6px; padding: 0.5rem clamp(1rem, 2vw, 1.5rem) 0.85rem;
+    flex-wrap: wrap; align-content: flex-end; align-items: baseline; gap: 0.25rem 0.75rem;
+    background: var(--field); color: var(--field-ink); border-radius: 0;
+  }
+  .insp-chtitle.insp-field::after { display: none; }
+  .insp-fieldname {
+    font-family: var(--font-display); font-style: italic; font-weight: 500; font-optical-sizing: auto;
+    font-size: clamp(1.6rem, 2.4vw, 2rem); line-height: 1.05; letter-spacing: 0;
+  }
+  .insp-field .n { font-family: var(--font-ui); font-style: normal; font-size: var(--t-footnote); font-weight: 500; color: inherit; }
+  /* Under 4.5:1 even with the better ink: a backing for the small count. */
+  .insp-field .n.backed { background: var(--field-back); padding: 0.05rem 0.5rem; border-radius: 999px; }
+  /* It arrives as an opener does (global.css › Chapter entrance): the name
+     rises in, then the count. Until its field is on screen they wait unseen;
+     without the script nothing waits. Reduce Motion: there all along. */
+  @media (prefers-reduced-motion: no-preference) {
+    .insp-board.fields-wait .insp-field:not(.enter) > * { opacity: 0; }
+    .insp-field.enter .insp-fieldname { animation: chapterTitleIn 300ms var(--ease) 40ms both; }
+    .insp-field.enter .n { animation: chapterCountIn 300ms var(--ease) 80ms both; }
+  }
 
   /* On-photo tags: a small square label, no frosted capsule. */
   .cell-similar, .cell-match {
@@ -1980,6 +2102,9 @@ const accent = manifest.chapters[0]
   @media (prefers-reduced-transparency: reduce) {
     .mx-fig figcaption, .mx-holdhint { background: rgb(10 10 12 / 0.85); -webkit-backdrop-filter: none; backdrop-filter: none; }
   }
+  /* A reference's weight is a control in the UI face, upright, even inside
+     the hero's italic caption (the block above sets the face, not the slant). */
+  :global(.mx-ref .mx-ref-weight) { font-style: normal; }
 </style>
 
 <script is:inline>
@@ -2294,6 +2419,16 @@ const accent = manifest.chapters[0]
   );
   document.querySelectorAll('.insp-frame').forEach((f) => revealBoard.observe(f));
 
+  // The colour groups' fields arrive as the Archive's chapter openers do: the
+  // name and the count rise in once a third of the field is on screen, once
+  // (global.css › Chapter entrance; index.astro's gapEnter).
+  const fieldEnter = new IntersectionObserver(
+    (entries) => { for (const e of entries) if (e.isIntersecting) { e.target.classList.add('enter'); fieldEnter.unobserve(e.target); } },
+    { threshold: 0.35 },
+  );
+  document.querySelectorAll('.insp-field').forEach((h) => fieldEnter.observe(h));
+  document.getElementById('board')?.classList.add('fields-wait');
+
   // Remove, then Undo — the same as Add & remove. The reference leaves the
   // board at once and the server is told when the Undo window runs out (or
   // the page is left). The counts — the page's, each group's — follow, and a
@@ -2404,6 +2539,7 @@ const accent = manifest.chapters[0]
     if (!lb.hidden) return;
     setBar(swatches, name);
     lbImg.classList.add('lb-wait');
+    lb.dataset.swatches = swatches;   // the module script below tints the ground from them
     lbImg.src = full; lbSrc.innerHTML = srcHtml(source); lb.hidden = false; lockBoard();
     requestAnimationFrame(() => lb.classList.add('show'));
   };
@@ -2657,8 +2793,12 @@ const accent = manifest.chapters[0]
   // The enlarged picture under your hand: the archive viewer's gestures, with
   // one picture and so no next.
   import { startPhotoView } from '../lib/ui/photo-view';
+  import { applyTint, VIEWER_TINT } from '../lib/ui/photo-tint';
   const lb = document.getElementById('lb') as HTMLElement & { photoView?: ReturnType<typeof startPhotoView>; closeView?: () => void };
   const img = document.getElementById('lb-img') as HTMLImageElement;
+  // The ground in the picture's own hue, as the Archive's viewer has it.
+  new MutationObserver(() => { if (!lb.hidden) applyTint(lb, lb.dataset.swatches ?? '', VIEWER_TINT); })
+    .observe(lb, { attributeFilter: ['hidden'] });
   lb.photoView = startPhotoView({
     root: lb, img,
     stage: document.getElementById('lb-stage')!,
@@ -2688,6 +2828,7 @@ const accent = manifest.chapters[0]
   import { DEFAULT_CALIBRATION } from '../lib/match/calibration';
   import { CAL_TARGETS } from '../lib/match/roundtrip';
   import { setBusy } from '../lib/ui/busy';
+  import { applyTint, TOOL_TINT } from '../lib/ui/photo-tint';
   import { clampRefWeight, REF_WEIGHT_MAX, REF_WEIGHT_MIN } from '../lib/match/weights';
   import type { Adjustments, PointColorSwatch } from '../lib/match/adjustments';
   import type { PhotoAnalysis, RegionKey } from '../lib/match/types';
@@ -2788,7 +2929,7 @@ const accent = manifest.chapters[0]
    *  the look you're after"). Populated either by a plain "◐ match" tap
    *  (one, weight 1) or by "Match this look" from the group tray (several,
    *  weight 1 each until adjusted) — see `openWorkbench`. */
-  interface RefPick { id: string; url: string; name: string; weight: number }
+  interface RefPick { id: string; url: string; name: string; weight: number; swatches?: string; ar?: number }
   let refs: RefPick[] = [];
   let current: any = null;
   // Dev only: lets the e2e check the preview against the CPU model of
@@ -2826,23 +2967,89 @@ const accent = manifest.chapters[0]
   // multi-reference matching (Capture One's "Match Look" against several
   // photos at once) is available without complicating the common path.
 
+  /** A reference's board frame, which carries its colours and its shape. */
+  const frameOf = (id: string) => document.querySelector<HTMLElement>(`.insp-frame[data-id="${CSS.escape(id)}"]`);
+  /** Its colours, for the sheet's ground: carried with it (a photo from the
+   *  archive), else the board frame's data-swatches. */
+  const swatchesOf = (r: { id: string; swatches?: string }) => r.swatches ?? frameOf(r.id)?.dataset.swatches ?? '';
+  /** Its shape before the picture has loaded: carried with it, else the frame's. */
+  const arOf = (r: { id: string; ar?: number }) => r.ar || Number(frameOf(r.id)?.style.getPropertyValue('--ar')) || 0;
+  /** The picture, in a box that takes its shape (--ar on `holder`) and that
+   *  an instrument's value can stand over. */
+  function refPic(r: RefPick, holder: HTMLElement): HTMLElement {
+    const pic = document.createElement('span');
+    pic.className = 'mx-ref-pic';
+    const img = document.createElement('img');
+    img.alt = '';
+    img.decoding = 'async';
+    const ar = arOf(r);
+    if (ar) holder.style.setProperty('--ar', ar.toFixed(4));
+    img.addEventListener('load', () => {
+      // Not a picture since replaced by another render, whose shape it would overwrite.
+      if (img.isConnected && img.naturalWidth && img.naturalHeight) holder.style.setProperty('--ar', (img.naturalWidth / img.naturalHeight).toFixed(4));
+    }, { once: true });
+    img.src = r.url;
+    pic.append(img);
+    return pic;
+  }
+  /** Its weight against the others, and a way to take it out (several only). */
+  function refControls(r: RefPick, i: number): HTMLElement[] {
+    const weight = document.createElement('span');
+    weight.className = 'mx-ref-weight';
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.min = String(REF_WEIGHT_MIN);
+    input.max = String(REF_WEIGHT_MAX);
+    input.step = '0.1';
+    input.value = String(r.weight);
+    input.dataset.refweight = String(i);
+    input.setAttribute('aria-label', `Weight of ${photoName(r.name) || `reference ${i + 1}`}`);
+    weight.append('Weight ', input);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'mx-ref-remove';
+    remove.dataset.refremove = String(i);
+    remove.setAttribute('aria-label', `Remove ${r.name} from this match`);
+    remove.textContent = '×';
+    return [weight, remove];
+  }
+
   function renderRefs() {
     const multi = refs.length > 1;
-    refsEl.replaceChildren(
-      ...refs.map((r, i) => {
+    const [first, ...rest] = refs;
+    const items: HTMLElement[] = [];
+    // The first is the hero, large, its caption under it.
+    if (first) {
+      const hero = document.createElement('figure');
+      hero.className = 'mx-ref mx-ref-hero';
+      const cap = document.createElement('figcaption');
+      cap.className = 'mx-ref-cap';
+      const name = document.createElement('span');
+      name.className = 'mx-ref-name';
+      name.title = first.name;
+      name.textContent = photoName(first.name) || (multi ? 'Reference 1' : 'Reference');
+      cap.append(name, ...(multi ? refControls(first, 0) : []));
+      hero.append(refPic(first, refsEl.parentElement ?? hero), cap);
+      items.push(hero);
+    }
+    // The rest: a row of small prints under it.
+    if (rest.length) {
+      const row = document.createElement('ul');
+      row.className = 'mx-ref-thumbs';
+      row.setAttribute('aria-label', 'More references');
+      row.append(...rest.map((r, k) => {
         const li = document.createElement('li');
-        li.className = 'mx-ref';
-        li.innerHTML = `
-          <img src="${esc(r.url)}" alt="" />
-          <span class="mx-ref-meta">
-            <span class="mx-ref-name" title="${esc(r.name)}">${esc(photoName(r.name) || (multi ? `Reference ${i + 1}` : 'Reference'))}</span>
-            ${multi ? `<span class="mx-ref-weight">Weight <input type="number" min="${REF_WEIGHT_MIN}" max="${REF_WEIGHT_MAX}" step="0.1" value="${r.weight}" data-refweight="${i}" /></span>` : ''}
-          </span>
-          ${multi ? `<button type="button" class="mx-ref-remove" data-refremove="${i}" aria-label="Remove ${esc(r.name)} from this match">×</button>` : ''}
-        `;
+        li.className = 'mx-ref mx-ref-thumb';
+        li.title = photoName(r.name) || r.name;
+        li.append(refPic(r, li), ...refControls(r, k + 1));
         return li;
-      }),
-    );
+      }));
+      items.push(row);
+    }
+    refsEl.replaceChildren(...items);
+    // The sheet's ground is the first reference's colour (photo-tint.ts);
+    // a black and white one keeps the dark.
+    applyTint(panel, first ? swatchesOf(first) : '', TOOL_TINT);
     renderAddRefStrip();
   }
 
@@ -2951,9 +3158,9 @@ const accent = manifest.chapters[0]
    *  and name — shared by a board tap (resolved via `boardMatchRef`) and a
    *  reference arriving pre-resolved from elsewhere, such as the archive
    *  lightbox's "Match this look", which is not on this board's DOM at all. */
-  function openWorkbenchWithRefs(picked: { id: string; full: string; name: string }[]) {
+  function openWorkbenchWithRefs(picked: { id: string; full: string; name: string; swatches?: string; ar?: number }[]) {
     if (!picked.length) return;
-    refs = picked.map((r) => ({ id: r.id, url: r.full, name: r.name, weight: 1 }));
+    refs = picked.map((r) => ({ id: r.id, url: r.full, name: r.name, weight: 1, swatches: r.swatches, ar: r.ar }));
     renderRefs();
     addRefStrip.hidden = true;
     addRefToggle.setAttribute('aria-expanded', 'false');
@@ -2994,7 +3201,7 @@ const accent = manifest.chapters[0]
   // #match-archive-data, since the photo is not necessarily on this board.
   {
     const raw = document.getElementById('match-archive-data')?.textContent;
-    const picked = raw ? (JSON.parse(raw) as { id: string; full: string; name: string }[]) : [];
+    const picked = raw ? (JSON.parse(raw) as { id: string; full: string; name: string; swatches: string; ar: number }[]) : [];
     // After the rest of this script has run: opening the workbench touches
     // state declared further down (the working timer), and calling it here
     // directly threw before it existed, which stopped the whole page's script.
@@ -3187,6 +3394,9 @@ const accent = manifest.chapters[0]
     }
     if (!data?.ok) { void loadKept(); return; }   // gone since the strip loaded — refresh it away
     current = { ...data, local: false };
+    // The ground of the reference it was matched to, when that is on the board.
+    const firstRef = (data.referenceIds as string[] | undefined)?.[0];
+    applyTint(panel, firstRef ? swatchesOf({ id: firstRef }) : '', TOOL_TINT);
     addRefStrip.hidden = true;
     addRefToggle.setAttribute('aria-expanded', 'false');
     statusEl.textContent = '';

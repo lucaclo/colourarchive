@@ -5,7 +5,7 @@ import { placesOf, withNeighbour } from '../lib/scout/mine';
 import { readGpsLocations, readPlacedLocations } from '../lib/photo-locations';
 import Layout from '../layouts/Layout.astro';
 import { readManifest, readOverrides } from '../lib/manifest';
-import { oklchCss, readableInk, baseKeyOf } from '../lib/color';
+import { oklchCss, readableInk, inkContrast, INK_LIGHT, baseKeyOf } from '../lib/color';
 import { borderlineOf, chapterChoices } from '../lib/borderline';
 import { GENRES, GENRE_LABEL } from '../lib/types';
 import { findColourGaps, findGenreColourGaps } from '../lib/gaps';
@@ -156,7 +156,6 @@ const insights = {
   focals: topCounts(digitalPhotos.map((p) => p.exif.focalLength)),
   years: topCounts(digitalPhotos.map((p) => (p.exif.capturedAt ? new Date(p.exif.capturedAt).getFullYear().toString() : undefined)))
     .sort((a, b) => Number(a[0]) - Number(b[0])),
-  maxChapter: Math.max(1, ...manifest.chapters.map((c) => c.photos.length)),
 };
 
 // Colour by month: a band per month, newest first, each photo a slice of its
@@ -681,7 +680,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
           </button>
           <button class="lb-tool" id="lb-info" data-cmdk="Photo details" data-cmdk-keywords="info, exif" aria-label="Photo details" title="Photo details" aria-pressed="false"><svg class="lb-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r="0.6" fill="currentColor"/></svg></button>
           {/* What the photo stands against: black, grey, white (lib/ui/lightbox-view.ts). */}
-          <button class="lb-tool lb-extra lb-mat" id="lb-mat" data-cmdk="Background" data-cmdk-keywords="white, grey, black, paper, print" aria-label="Background: black" title="Background">
+          <button class="lb-tool lb-extra lb-mat" id="lb-mat" data-cmdk="Background" data-cmdk-keywords="colour, white, grey, black, paper, print" aria-label="Background: colour" title="Background">
             <svg class="lb-icon" viewBox="0 0 24 24" aria-hidden="true"><rect class="mat" x="3.5" y="4.5" width="17" height="15" rx="2"/><rect class="pic" x="8" y="8.5" width="9" height="7" rx="0.5"/></svg><span class="lb-word">Background</span>
           </button>
           {!STATIC && <button class="lb-tool lb-text" id="lb-similar" data-cmdk="Similar photos" data-cmdk-keywords="like this" aria-label="More like this in your archive" title="More like this in your archive">Similar</button>}
@@ -784,8 +783,11 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
         </div>
       </div>
 
-      <!-- Insights: a quiet stats overlay. -->
-      <div class="insights" id="insights" hidden role="dialog" aria-modal="true" aria-label="Archive insights">
+      <!-- Insights: the archive's make-up, on a ground tinted from its largest
+           chapter (lib/ui/photo-tint.ts). Weighted across every chapter, the most
+           colourful one won, a red ground for an archive that is mostly camel. -->
+      <div class="insights" id="insights" hidden role="dialog" aria-modal="true" aria-label="Archive insights"
+        data-swatches={[...manifest.chapters].sort((a, b) => b.photos.length - a.photos.length).slice(0, 1).map((ch) => `${oklchToHex(ch.oklch)}:1`).join(',')}>
         <div class="insights-inner">
           <button class="insights-close" id="insights-close" aria-label="Close"><svg class="lb-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
           <h2>Insights</h2>
@@ -794,24 +796,28 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
             {lastShotAt && <span id="last-shot" data-at={lastShotAt.toISOString()} />}
           </p>
 
-          <section>
+          {/* One band, each chapter a field of its own colour as its opener
+              shows it, as wide as its share of the archive. A tap goes to it. */}
+          <section class="ins-colour">
             <h3>Colour</h3>
-            <ul class="stat">
-              {manifest.chapters.map((ch) => {
-                // Shown on near-black, a dark chapter colour (Deep Yellow's
-                // olive) all but vanished: lifted to a readable lightness for
-                // display only, hue and chroma kept.
-                const shown = oklchCss({ ...ch.oklch, L: Math.max(ch.oklch.L, 0.5) });
+            <nav class="ins-band" aria-label="Chapters">
+              {manifest.chapters.map((ch, ci) => {
+                const ink = readableInk(ch.oklch);
+                // The count is small text: under 4.5:1 even with the better
+                // ink (an olive, a camel), it gets a backing, as the Book's do.
+                const back = inkContrast(ch.oklch) < 4.5 ? (ink === INK_LIGHT ? 'rgb(0 0 0 / 0.3)' : 'rgb(255 255 255 / 0.35)') : '';
                 return (
-                <li>
-                  <span class="sw" style={`background:${shown}`} />
-                  <span class="lbl">{ch.name}</span>
-                  <span class="barwrap"><span class="bar" data-w={(ch.photos.length / insights.maxChapter) * 100} style={`background:${shown}`} /></span>
-                  <span class="num">{ch.photos.length}</span>
-                </li>
+                <button type="button" class="ins-band-seg" data-jump={ci} data-no-press
+                  style={`background:${oklchCss(ch.oklch)};color:${ink};flex-grow:${Math.max(1, ch.photos.length)}`}
+                  title={`${ch.name} ${ch.photos.length}`} aria-label={`${ch.name} ${ch.photos.length}`}>
+                  <span class="ins-band-label" aria-hidden="true">
+                    <span class="ins-band-name">{ch.name}</span>
+                    <span class:list={['ins-band-n', back && 'backed']} style={back ? `--back:${back}` : undefined}>{ch.photos.length}</span>
+                  </span>
+                </button>
                 );
               })}
-            </ul>
+            </nav>
           </section>
 
           {/* Issue #144: your own look. Fetched on first open (Mac only), since
@@ -826,7 +832,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
           {colourGaps.length > 0 && (
             <section>
               <h3>Missing colours</h3>
-              <ul class="stat">
+              <ul class="stat ins-gaps">
                 {colourGaps.map((gap) => (
                   <li>
                     <span class="sw" style={`background:${oklchCss({ L: 0.65, C: 0.14, H: gap.targetHue })}`} />
@@ -864,9 +870,15 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
           {insights.years.length > 0 && (
             <section>
               <h3>Year <span class="only">digital</span></h3>
-              <ul class="stat">
-                {insights.years.map(([k, n]) => (
-                  <li><span class="lbl">{k}</span><span class="barwrap"><span class="bar" data-w={(n / Math.max(...insights.years.map((y) => y[1]))) * 100} /></span><span class="num">{n}</span></li>
+              {/* A column a year, as tall as its count: the count over it, the
+                  year under it (global.css orders them; read year first). */}
+              <ul class="ins-years">
+                {insights.years.map(([k, n], i) => (
+                  <li style={`--h:${(n / Math.max(...insights.years.map((y) => y[1]))).toFixed(4)};--i:${i}`}>
+                    <span class="lbl">{k}</span>
+                    <span class="ins-col" aria-hidden="true" />
+                    <span class="num">{n}</span>
+                  </li>
                 ))}
               </ul>
             </section>
@@ -891,12 +903,12 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
 
           {insights.cameras.length > 0 && (
             <section><h3>Camera</h3>
-              <ul class="stat">{insights.cameras.map(([k, n]) => (<li><span class="lbl">{k}</span><span class="num">{n}</span></li>))}</ul>
+              <ul class="stat ins-tally">{insights.cameras.map(([k, n]) => (<li><span class="lbl">{k}</span><span class="num">{n}</span></li>))}</ul>
             </section>
           )}
           {insights.lenses.length > 0 && (
             <section><h3>Lens <span class="only">digital</span></h3>
-              <ul class="stat">{insights.lenses.map(([k, n]) => (<li><span class="lbl">{k}</span><span class="num">{n}</span></li>))}</ul>
+              <ul class="stat ins-tally">{insights.lenses.map(([k, n]) => (<li><span class="lbl">{k}</span><span class="num">{n}</span></li>))}</ul>
             </section>
           )}
           {gearPresetsList.length > 0 && (
@@ -917,7 +929,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
           )}
           {insights.focals.length > 0 && (
             <section><h3>Focal length <span class="only">digital</span></h3>
-              <ul class="stat">{insights.focals.map(([k, n]) => (<li><span class="lbl">{k}</span><span class="num">{n}</span></li>))}</ul>
+              <ul class="stat ins-tally">{insights.focals.map(([k, n]) => (<li><span class="lbl">{k}</span><span class="num">{n}</span></li>))}</ul>
             </section>
           )}
         </div>
@@ -3080,20 +3092,27 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     section.hidden = today.length === 0;
   }
 
+  // A chapter's block too narrow for its name shows no words (its title and
+  // aria-label still carry them).
+  const fitBand = () => {
+    for (const seg of insightsEl?.querySelectorAll('.ins-band-seg') ?? []) {
+      const label = seg.querySelector('.ins-band-label');
+      seg.classList.toggle('bare', !label || label.offsetWidth + 2 * label.offsetLeft > seg.clientWidth);
+    }
+  };
+  addEventListener('resize', () => { if (insightsOpen()) fitBand(); });
+
   const openInsights = () => {
     if (!insightsEl || insightsOpen()) return;
     paintDayFacts();
+    // The ground takes the archive's own colour (the module script below sets
+    // window.insightsTint); without it, the neutral ground.
+    window.insightsTint?.(insightsEl);
     insightsEl.hidden = false;
+    fitBand();
     lockScroll();
     requestAnimationFrame(() => {
       insightsEl.classList.add('show');
-      // Bars start at width:0 (see .insights .bar in global.css) and grow to
-      // their real value here, staggered slightly — the same reveal-on-open
-      // treatment the rest of the app gives an entrance, applied to data
-      // instead of a photograph.
-      insightsEl.querySelectorAll('.bar[data-w]').forEach((bar, i) => {
-        setTimeout(() => { bar.style.width = bar.dataset.w + '%'; }, i * 12);
-      });
       // Each row rises in too (see insightsRowIn in global.css), in document
       // order across every visible section — capped so a long list (cameras,
       // lenses) doesn't stretch the stagger into something you sit and wait
@@ -3126,6 +3145,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
         const name = document.createElement('b');
         name.textContent = c.name;
         const match = document.createElement('a');
+        match.className = 'btn btn-ghost btn-sm';
         match.href = `/inspiration?match=${c.typical.join(',')}`;
         match.textContent = 'Match this chapter’s look';
         match.title = `Style Match, with the ${c.typical.length} photos that carry ${c.name}’s grade best as references`;
@@ -3155,9 +3175,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     releaseFocus();
     setTimeout(() => {
       insightsEl.hidden = true;
-      // Reset for next time — without this, re-opening would find every bar
-      // already at its target width and skip straight past the reveal.
-      insightsEl.querySelectorAll('.bar[data-w]').forEach((bar) => { bar.style.width = '0'; });
+      // Reset for next time, so re-opening runs the entrance again.
       insightsEl.querySelectorAll('.stat li.enter, .gear-stat li.enter, .otd-item.enter').forEach((row) => {
         row.classList.remove('enter');
       });
@@ -3189,6 +3207,13 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     closeInsights();
     searchFor(band.dataset.q);
     focusTray();
+  });
+  // A chapter's block in the Colour band: that chapter, as the spectrum jumps.
+  insightsEl?.addEventListener('click', (e) => {
+    const seg = e.target.closest?.('.ins-band-seg[data-jump]');
+    if (!seg) return;
+    closeInsights();
+    jumpTo(seg.dataset.jump);
   });
 
   // ======================================================================
@@ -3987,6 +4012,9 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     }))),
   });
   dispatchEvent(new Event('searchfacts'));
+  // Insights' ground: its chapters' colours, weighted by photo count (the inline script calls it on open).
+  import { applyTint, TOOL_TINT } from '../lib/ui/photo-tint';
+  Object.assign(window, { insightsTint: (el: HTMLElement) => applyTint(el, el.dataset.swatches, TOOL_TINT) });
   // Albums (replica/albums/plan.md): the brand menu, and the lightbox's Album
   // tool on the Mac. Both find nothing to start on where they aren't rendered.
   import { startCoverPhoto } from '../lib/ui/cover-photo';
