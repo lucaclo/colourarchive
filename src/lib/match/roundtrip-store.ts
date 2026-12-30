@@ -115,6 +115,43 @@ export async function listDownloads(matchId: string): Promise<DownloadSummary[]>
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
 
+/**
+ * A camera file's name without its extension, the hash the archive adds to an
+ * original's name, or case: `DSC01234.ARW`, `DSC01234.jpeg` and the archive's
+ * `DSC01234.0123456789abcdef.jpg` are all `dsc01234`. Accents and spaces fold
+ * as the archive saves names (ingest.ts slugName), so a name typed either way
+ * meets itself. Empty for a name with nothing left.
+ */
+export function cameraStem(name: string): string {
+  const base = name.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '').replace(/\.[0-9a-f]{16}$/i, '');
+  return base.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^a-zA-Z0-9-_]+/g, '-').toLowerCase();
+}
+
+/** The newest download whose photo (`myName`) has the same camera name as `filename`, if any (#174). */
+export function downloadForName<T extends { myName: string; at: string }>(filename: string, downloads: readonly T[]): T | null {
+  const stem = cameraStem(filename);
+  if (!stem) return null;
+  let best: T | null = null;
+  for (const d of downloads) if (cameraStem(d.myName) === stem && (!best || d.at > best.at)) best = d;
+  return best;
+}
+
+/** Every recorded download, newest first: which photo each was for, not its measurements. */
+export async function listAllDownloads(): Promise<Array<Pick<DownloadSnapshot, 'id' | 'matchId' | 'at' | 'myName'>>> {
+  let names: string[];
+  try {
+    names = await fs.readdir(DOWNLOADS);
+  } catch {
+    return [];
+  }
+  const out: Array<Pick<DownloadSnapshot, 'id' | 'matchId' | 'at' | 'myName'>> = [];
+  for (const name of names.filter((n) => n.endsWith('.json'))) {
+    const d = await readJson<DownloadSnapshot | null>(path.join(DOWNLOADS, name), null);
+    if (d && typeof d.myName === 'string') out.push({ id: d.id, matchId: d.matchId, at: d.at, myName: d.myName });
+  }
+  return out.sort((a, b) => b.at.localeCompare(a.at));
+}
+
 export const readRoundTrips = () => readJson<RoundTripRecord[]>(ROUNDTRIPS, []);
 
 export function appendRoundTrip(rt: Omit<RoundTripRecord, 'id'>): Promise<RoundTripRecord> {
