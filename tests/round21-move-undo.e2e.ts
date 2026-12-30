@@ -1,8 +1,11 @@
 /**
  * #116: a chapter move has an Undo, like Remove and Leave out. The Book has its
  * own note (round 18, "Moved to Blue: DSC0123"); Add & remove uses the shared
- * bar (lib/ui/undo-bar). Add & remove's move writes the throwaway archive's
- * overrides and is put back after; the Book's saves are answered here.
+ * bar (lib/ui/undo-bar); the photo viewer puts its Undo in the chapter menu's own
+ * line, beside "Reload to see it in place", since the bar would stand over the
+ * photo (decision 2026-12-04). Add & remove's and the viewer's moves write the
+ * throwaway archive's overrides and are put back after; the Book's saves are
+ * answered here.
  *
  *   E2E_ORIGIN=http://localhost:4442 E2E_DATA=<throwaway data dir> \
  *     node --import tsx --test tests/round21-move-undo.e2e.ts
@@ -108,4 +111,49 @@ test('#116 the Book: a photo moved to another chapter comes back to its place wi
   assert.deepEqual(back, { list: from.list, at: from.at }, 'back in its chapter, in its place');
   assert.equal(await select.inputValue(), from.list);
   assert.equal(await note.isHidden(), true);
+});
+
+test('#116 the photo viewer: Undo sits in the chapter menu’s own line, beside Reload, and puts the photo back', async () => {
+  const p = await page('/');
+  // A photo filed by colour, near the top, and a chapter that isn't its own.
+  const pick = await p.evaluate(`(() => {
+    const f = [...document.querySelectorAll('.frame')].find((x) => x.dataset.base && x.dataset.base === x.dataset.auto);
+    return f ? { id: f.dataset.id, base: f.dataset.base, chapter: f.dataset.chapter } : null;
+  })()`) as { id: string; base: string; chapter: string } | null;
+  assert.ok(pick, 'a photo filed by colour');
+  touched.add(pick.id);
+  const frame = p.locator(`.frame[data-id="${pick.id}"]`);
+  await frame.scrollIntoViewIfNeeded();
+  await frame.click();
+  await p.locator('#lightbox').waitFor({ state: 'visible' });
+  await p.locator('#lb-chapter').click();
+  await p.locator('#lb-chapters').waitFor({ state: 'visible' });
+  const opt = p.locator(`#lb-chapters .lbc-opt[data-chapter]:not([data-chapter="auto"]):not([data-chapter="${pick.base}"])`).first();
+  await opt.click();
+  const status = p.locator('#lbc-status');
+  await p.waitForFunction(`document.querySelector('.frame[data-id="${pick.id}"]').dataset.base !== ${JSON.stringify(pick.base)}`);
+  const undo = status.getByRole('button', { name: 'Undo' });
+  await undo.waitFor();
+  assert.match((await status.textContent()) ?? '', /^Now in \S.*\. Reload to see it in place · Undo$/);
+  assert.equal(await status.locator('[data-reload]').count(), 1, 'beside Reload');
+  // Nothing over the photo (decision 2026-12-04): not the floating bar, and the line is the menu's.
+  assert.equal(await p.locator('.undo-bar').count(), 0, 'no floating bar');
+  assert.equal(await undo.evaluate((b) => Boolean(b.closest('#lb-chapters'))), true, 'in the chapter menu');
+  const moved = await p.evaluate(`document.querySelector('.frame[data-id="${pick.id}"]').dataset.chapter`) as string;
+  assert.notEqual(moved, pick.chapter, 'moved');
+
+  await undo.click();
+  await p.waitForFunction(`document.querySelector('.frame[data-id="${pick.id}"]').dataset.base === ${JSON.stringify(pick.base)}`);
+  await p.waitForFunction(`!document.querySelector('#lbc-status [data-undo]')`);
+  // Back in the chapter the page drew it in, so there's nothing to reload.
+  assert.equal(((await status.textContent()) ?? '').trim(), `Now in ${pick.chapter}.`);
+  assert.equal(await p.locator('#lb-chapters .lbc-opt[aria-checked="true"]').getAttribute('data-chapter'), 'auto', 'filed by colour again');
+  assert.equal(await p.evaluate(`document.activeElement && document.activeElement.dataset.chapter`), 'auto', 'focus on where it is now');
+  assert.ok(((await p.locator('#lb-caption').textContent()) ?? '').startsWith(pick.chapter), 'its caption names its chapter');
+
+  // The Mac has it back where it was.
+  await p.reload({ waitUntil: 'load' });
+  await p.waitForTimeout(800);
+  assert.deepEqual(await p.evaluate(`(() => { const f = document.querySelector('.frame[data-id="${pick.id}"]'); return { base: f.dataset.base, auto: f.dataset.auto, chapter: f.dataset.chapter }; })()`), { base: pick.base, auto: pick.base, chapter: pick.chapter });
+  touched.delete(pick.id);
 });

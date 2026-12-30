@@ -941,7 +941,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
                     <ul class="plan-pick" id="plan-pick"></ul>
                     <ol class="plan-stops" id="plan-stops"></ol>
                     <!-- S8: the way to the first stop, and the time to be there. -->
-                    <a class="btn btn-sm ghost plan-go" id="plan-directions" target="_blank" rel="noopener" hidden>Directions</a>
+                    <a class="btn btn-sm ghost" id="plan-directions" target="_blank" rel="noopener" hidden>Directions</a>
                     <p class="plan-by" id="plan-by" hidden></p>
                     <p class="plan-total" id="plan-total"></p>
                     <ul class="plan-trouble" id="plan-trouble"></ul>
@@ -2588,8 +2588,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     color: var(--fg);
   }
   .plan-total:empty { display: none; }
-  /* S8: Directions to the first stop, and the time to be there under it. */
-  .plan-go { align-self: flex-start; }
+  /* S8: under Directions (a ghost pill as wide as Copy the day), the time to be there. */
   .plan-by { margin: 0; font-family: var(--font-ui); font-size: var(--t-caption); color: var(--fg); }
   .plan-by[hidden] { display: none; }
   .plan-trouble { display: flex; flex-direction: column; gap: 0.25rem; }
