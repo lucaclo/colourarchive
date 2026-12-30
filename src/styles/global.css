@@ -946,10 +946,12 @@ input.range:not([data-instrument]):is(:hover, :active)::-moz-range-thumb { scale
 .mm-track:is(:hover, :active) :is(.mm-rail, .mm-span) { height: 8px; margin-top: -4px; }
 .mm-handle::before { transition: scale 360ms var(--spring-press); }
 .mm-track:is(:hover, :active) .mm-handle::before { scale: 1.15; }
+/* One rule per engine: a list with a pseudo-element the browser doesn't know
+   is dropped whole. */
 @media (prefers-reduced-motion: reduce) {
-  input.range:not([data-instrument])::-webkit-slider-runnable-track, input.range:not([data-instrument])::-webkit-slider-thumb,
-  input.range:not([data-instrument])::-moz-range-track, input.range:not([data-instrument])::-moz-range-progress,
-  input.range:not([data-instrument])::-moz-range-thumb, .mm-rail, .mm-span, .mm-handle::before { transition: none; }
+  input.range:not([data-instrument])::-webkit-slider-runnable-track, input.range:not([data-instrument])::-webkit-slider-thumb { transition: none; }
+  input.range:not([data-instrument])::-moz-range-track, input.range:not([data-instrument])::-moz-range-progress, input.range:not([data-instrument])::-moz-range-thumb { transition: none; }
+  .mm-rail, .mm-span, .mm-handle::before { transition: none; }
 }
 
 /* L7. Squircle corners on cards, sheets, popovers and tiles with a radius of

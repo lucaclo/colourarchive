@@ -46,10 +46,12 @@ function wire(seg: HTMLElement) {
   // First placement without motion; after that, every change glides.
   requestAnimationFrame(() => requestAnimationFrame(() => seg.classList.add('seg-ready')));
   // A change of choice the hand made ticks (Round 20, D8); one a page makes on
-  // its own (a reload, a link, a shortcut it answers) doesn't.
+  // its own (a reload, a link, a shortcut it answers) doesn't. Heard on the way
+  // down: a button that marks itself chosen in its own click handler has the
+  // observer run before the click bubbles back up here.
   let chosen = seg.querySelector(CHOSEN);
   let pressed = -Infinity;
-  seg.addEventListener('click', (e) => { if (e.isTrusted) pressed = performance.now(); });
+  seg.addEventListener('click', (e) => { if (e.isTrusted) pressed = performance.now(); }, true);
   const update = () => {
     place(seg, thumb);
     const now = seg.querySelector(CHOSEN);

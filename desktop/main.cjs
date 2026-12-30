@@ -392,10 +392,11 @@ function openMainWindow(page = '/', { inactive = false } = {}) {
     backgroundColor: '#100f0e',
     // No grey title bar (Round 20, D11): the page runs to the top edge and the
     // window buttons sit in the Archive's top bar, centred on its first row
-    // (the brand, 44 px tall from 11 px down). The page makes room for them:
-    // html.mac-app in Layout.astro, from the user agent below.
+    // (the brand's middle is 38 px down at 1440 wide; the buttons are 16 px
+    // tall). The page makes room for them: html.mac-app in Layout.astro, from
+    // the user agent below.
     titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 14, y: 26 },
+    trafficLightPosition: { x: 14, y: 30 },
     show: false,
     webPreferences: { contextIsolation: true, sandbox: true },
   });
