@@ -759,6 +759,32 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   script lingers ~5 min after `E2E PASS` and still exits 0. Its screen capture of the
   reopened window lands in scratch as `launch6-front.png`.
 
+## Found in round 21 (builders, ports, the Mac app)
+- Headless Chromium reports a screen the size of the window, so a page with the Mac app's user
+  agent decides it's full screen (`html.mac-full`) and drops the window-button padding. Give the
+  context a larger `screen` (`{ width: 1728, height: 1117 }`) when checking `html.mac-app`.
+- The built server (not dev) refuses a form POST with no Origin: Astro's `checkOrigin` answers
+  403 "Cross-site POST form submissions are forbidden". A test of "no Origin" on the dev server
+  passes where production fails; the share Shortcut sends `Origin` for that reason.
+- `shortcuts sign` crashes unless a Form file field is `WFItemType 5` with
+  `WFTokenAttachmentParameterState` (`src/lib/shortcut.ts`).
+- In dev, editing a module that `lib/match/session.ts` imports reloads it and drops every Match
+  report not kept; an arrival's Check then has nothing to open.
+- "ENFILE: file table overflow" in a dev server's log (and 500s from `/api/notes/words`,
+  `/api/devices`) means the whole Mac is out of open files, not a code fault. Old dev servers hold
+  them (six from 22–29 Dec held ~58k of 68k on 31 Dec): `sysctl kern.num_files`, then
+  `lsof -n | awk '{print $2}' | sort | uniq -c | sort -rn | head` and stop the stale ones.
+- Two builders at once: one asked for a port that was taken, Vite moved it to the next, and its
+  baseline e2e ran against the other builder's server and data. Start every server with
+  `--strictPort` and check the ready line names its port before a run.
+- `git stash` in a worktree is shared with every worktree: a builder's `stash pop` applied part of
+  an old `fix/match-and-archive` stash and left four files in conflict. Commit instead.
+- Scout's R5-4 tests need the second-opinion cloud mocked (`modelsAgree` in `round5.e2e.ts`): the
+  page fetches ECMWF and GFS from Open-Meteo itself since round 18, and real disagreement marks
+  days "unsure".
+- Round 20's undo bar leaves in 150 ms (`undo-life.ts`): a test that checks it's gone right after
+  Undo must wait for it (`waitFor({ state: 'detached' })`).
+
 ## Open
 - Tailscale isn't installed on the Mac yet, so phone-from-anywhere isn't live.
 - Nothing publishes by itself since D1: after photo changes in the app, run
@@ -766,11 +792,8 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   from the app itself isn't built: it would need the app to reach the repo on the
   Desktop (a TCC prompt after every self-update) and run its build.
 - Standing doesn't model the earth's curve: peaks 100 km off are drawn ~0.45° high.
-- `tests/features.e2e.ts` F01-E2 ("a colour nothing has") fails on a copy of the real archive
-  as of 29 Dec: one photo now matches #00ff00. Data, not code; pick a colour no photo has.
-- `scout.smoke.ts` "gives a finger something to hit" asks 44 px; the phone's controls are 36
-  by decision (phone compact chrome), so it fails on `main` too.
-- Two e2e tests fail on `main`'s code as well as `design-pass` (28 Dec, a throwaway archive):
-  round5's "R5-4-E1 a low deck on the horizon marks nothing" (2 marks, 0 wanted) and
-  feedback's "while sending nothing can change" (the Sending state never shows in 30 s).
-  Not from the design pass; not looked into yet.
+- `tests/round16.e2e.ts` "#192 on an iPhone Save opens the share sheet, or waits as Share when
+  the tap is too old" fails on `round-21` as on its base (30 Dec): "three photos shared" after
+  the test's 4 s wait. Not looked into.
+- CI's `smoke` job: after round 21's fixes `npm run smoke` passes 26 of 26 on the Mac; CI's
+  failures (15 Scout tests) weren't reproduced here, so they may be CI-only (network, SwiftShader).
