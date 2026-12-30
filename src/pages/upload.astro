@@ -1775,12 +1775,19 @@ const accent = manifest.chapters[0]
     if (manageSearchBox) manageSearchBox.hidden = empty;
     syncBand();
   }
-  function showUndo(text, withUndo) {
+  // Its rise, fuse, held clock and swipe are lib/ui/undo-life.ts (round 20), which
+  // runs the Undo window when it's there; a plain timer when it isn't.
+  let undoLifeOf = null;
+  const undoLife = () => (undoLifeOf ??= window.caUndoLife?.(undoBar) ?? null);
+  /** True when the bar's own clock runs `o.ms`. */
+  function showUndo(text, withUndo, o = {}) {
     undoText.textContent = text;
     undoBtn.hidden = !withUndo;
-    undoBar.hidden = false;
+    const life = undoLife();
+    if (life) life.show(o); else undoBar.hidden = false;
+    return Boolean(life);
   }
-  function hideUndo() { undoBar.hidden = true; }
+  function hideUndo() { const life = undoLife(); if (life) life.hide(); else undoBar.hidden = true; }
 
   /** Take cells off the grid now; the server call waits for the Undo window. */
   function removeLater(ids) {
@@ -1792,8 +1799,10 @@ const accent = manifest.chapters[0]
     for (const it of [...items].reverse()) { setSelected(it.id, false); it.cell.remove(); }
     updateBulkBar();
     refreshCounts();
-    pending = { items, timer: setTimeout(commitRemoval, UNDO_MS) };
-    showUndo(items.length === 1 ? 'Removed' : `Removed ${items.length}`, true);
+    pending = { items, timer: 0 };
+    // Swiped away, the window closes then.
+    const timed = showUndo(items.length === 1 ? 'Removed' : `Removed ${items.length}`, true, { ms: UNDO_MS, onEnd: () => commitRemoval(), onSwipe: () => commitRemoval() });
+    if (!timed) pending.timer = setTimeout(commitRemoval, UNDO_MS);
   }
   function undoRemoval() {
     if (!pending || !grid) return;

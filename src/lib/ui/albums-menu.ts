@@ -9,6 +9,7 @@
 
 import { postAlbums, reasonOf, showSaveNote } from './album-api';
 import { openAlbum } from './album-open';
+import { blinkThen } from './menu-blink';
 
 export function startBrandMenu() {
   const btn = document.getElementById('brand') as HTMLButtonElement | null;
@@ -93,7 +94,9 @@ export function startBrandMenu() {
     if (!item) return;
     if (item === newItem) { startNew(); return; }
     // All photos scrolls to the top (index.astro's #to-top); an album opens in place.
-    close(true);
+    // The row blinks, then the menu goes; focus comes back to the brand unless
+    // the row sent it somewhere (Cover's picker).
+    blinkThen(item, () => close(pop.contains(document.activeElement)));
   });
   document.addEventListener('click', (e) => {
     if (openNow && !wrap.contains(e.target as Node)) close(false);
