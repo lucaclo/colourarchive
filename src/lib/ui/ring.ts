@@ -186,7 +186,10 @@ export function startRing() {
 
   function draw() {
     raf = 0;
-    const next = aimAt(under);
+    // Over an open sheet the system pointer is back and the ring is put away
+    // (global.css): nothing under it leans then.
+    const away = getComputedStyle(ring).display === 'none';
+    const next = away ? { kind: 'free' as const, el: null } : aimAt(under);
     if (next.el !== aim.el || next.kind !== aim.kind) {
       if (aim.kind === 'wrap') leanTo(aim.el, 0, 0);
       aim = next;
