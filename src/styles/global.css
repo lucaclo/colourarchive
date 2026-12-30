@@ -927,6 +927,13 @@ html.mac-app:not(.mac-full) .topbar { padding-left: max(var(--edge), 76px); }
 html.mac-app:not(.mac-full) .zn-top { padding-left: max(var(--edge), 76px); }
 /* Get the app's first row is its home link, inside a 24 px page edge. */
 html.mac-app:not(.mac-full) .get-home { margin-left: calc(76px - var(--sp-5)); }
+/* Pages with no top bar: the viewer's count starts after the buttons, and Scout's
+   sidebar starts under them (the map still reaches the top). */
+html.mac-app:not(.mac-full) .lb-where { left: max(var(--lb-edge), 76px); }
+@media (min-width: 821px) {
+  html.mac-app:not(.mac-full) #dock { top: calc(var(--safe-top) + 0.9rem + 28px); }
+  html.mac-app:not(.mac-full) #dock:has(#panel[hidden]) { max-height: calc(100% - var(--dock-floor) - var(--safe-top) - 0.9rem - 28px); }
+}
 
 /* L4. On a 2× screen the rules and glass edges are half a pixel: one device
    pixel, as Apple draws its separators. --hl is the width they're drawn at. */
