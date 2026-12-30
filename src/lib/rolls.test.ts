@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { fileNumber, frameCaption, inferRolls, rollTitle } from './rolls';
+import { fileNumber, frameCaption, inferRolls, rollTitle, scannedWhen } from './rolls';
 
 const EZ7 = { camera: 'NORITSU KOKI EZ Controller', software: 'EZ Controller 6.70.007  (170607)' };
 const EZ5 = { camera: 'NORITSU KOKI EZ Controller', software: 'EZ Controller 5.01.024  (091007)' };
@@ -31,9 +31,23 @@ test('inferRolls splits on scanner, software version and number gaps', () => {
   assert.deepEqual(rolls[0].frames, { a: '1', a2: '1b', b: '8' });
   assert.equal(frameCaption(rolls[2], 'f'), 'Frame 12, Roll 3');
   assert.deepEqual(rolls[2].dates, ['2025-03-31', '2025-03-31']);
-  assert.equal(rollTitle(rolls[2], 'Kyoto'), 'Roll 3 · Kyoto · Mar 2025');
+  assert.equal(rollTitle(rolls[2], 'Kyoto'), 'Roll 3 · Kyoto · scanned Mar 2025');
   assert.equal(rollTitle(rolls[0]), 'Roll 1');
   assert.equal(rollTitle(rolls[0], null, ' Lofoten '), 'Lofoten');
+});
+
+// S4 (round 15): a film frame's date is the scanner's, so a roll says when it was scanned.
+test('a roll title says when it was scanned, never as a shooting date', () => {
+  const [one, two] = inferRolls([
+    { id: 'a', filename: 'IMG_3207.x.jpg', ...PS, capturedAt: '2025-03-31T22:15:00Z' },
+    { id: 'b', filename: 'IMG_3208.x.jpg', ...PS, capturedAt: '2025-04-02T10:00:00Z' },
+    { id: 'c', filename: 'IMG_4788.x.jpg', ...EZ6, capturedAt: '2025-07-16T22:17:50Z' },
+  ]);
+  assert.equal(scannedWhen(one), 'scanned Mar 2025 – Apr 2025');
+  assert.equal(rollTitle(one), 'Roll 1 · scanned Mar 2025 – Apr 2025');
+  assert.equal(rollTitle(two, 'Kyoto'), 'Roll 2 · Kyoto · scanned Jul 2025');
+  // A roll named by hand stays as named.
+  assert.equal(rollTitle(two, 'Kyoto', 'Lofoten'), 'Lofoten');
 });
 
 test('every film scan in the archive gets a roll, and no two captions match', () => {
