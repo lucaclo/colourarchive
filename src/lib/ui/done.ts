@@ -48,6 +48,9 @@ export function doneOn(btn: HTMLElement | null | undefined, word: string, ms = D
   const label = btn.querySelector<HTMLElement>('.btn-label, .lb-word') ?? btn;
   const icon = btn.querySelector<SVGSVGElement>(':scope > svg:not(.done-tick), :scope > .btn-icon > svg');
   const undo: (() => void)[] = [];
+  // Where each neighbour stands, to tell if a tick that opens room would push one onto another line.
+  const row = btn.parentElement;
+  const tops = row ? [...row.children].map((c) => (c as HTMLElement).offsetTop) : [];
 
   // The word: what it said, with what happened laid over it in the same place.
   const old = [...label.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
@@ -90,7 +93,16 @@ export function doneOn(btn: HTMLElement | null | undefined, word: string, ms = D
     box.append(t);
     const at = label.querySelector('.done-words') ?? label.firstChild;
     if (at) at.before(box); else label.prepend(box);
-    undo.push(() => box.remove());
+    // In a full row (the viewer's tools on a phone) the room it opens would
+    // send a neighbour to the next line: then only the word changes.
+    box.style.transition = 'none';
+    box.style.width = '1.45em';
+    const pushes = Boolean(row) && [...row!.children].some((c, i) => i < tops.length && (c as HTMLElement).offsetTop !== tops[i]);
+    box.style.width = '';
+    void box.offsetWidth;
+    box.style.transition = '';
+    if (pushes) box.remove();
+    else undo.push(() => box.remove());
   }
   undo.push(() => t.remove());
 

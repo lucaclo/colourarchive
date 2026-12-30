@@ -123,6 +123,7 @@ export function startRing() {
   let jump = true;
   // Radius per control, read once each time the ring arrives on it.
   let radius = 0;
+  const freeSize = parseFloat(getComputedStyle(ring).getPropertyValue('--ring-free')) || 0;
 
   // The control's own lean, eased toward where the pointer says, then let go.
   const lean = new Map<HTMLElement, { x: number; y: number; tx: number; ty: number }>();
@@ -233,7 +234,9 @@ export function startRing() {
       place(mx - VF_W / 2, my - VF_H / 2, VF_W, VF_H, 2);
       return;
     }
-    place(mx - FREE / 2, my - FREE / 2, FREE, FREE, FREE / 2);
+    // A page can draw its free ring larger (Scout's, made for a map): --ring-free.
+    const free = freeSize || FREE;
+    place(mx - free / 2, my - free / 2, free, free, free / 2);
   }
   const schedule = () => { if (!raf) raf = requestAnimationFrame(draw); };
 

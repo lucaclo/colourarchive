@@ -37,7 +37,9 @@ const isCount = (p: Part): p is number => typeof p === 'number' && Number.isInte
 export const textOf = (parts: Part[]) => parts.map(String).join('');
 
 interface Roll { box: HTMLElement; copy: HTMLElement; places: HTMLElement[]; value: string }
-interface State { nodes: Node[]; rolls: Roll[]; texts: Text[] }
+// The rolled line sits in one span, so a parent laid out as flex (the cover's
+// kicker, with its hairlines and gap) sees one item, not a piece per word.
+interface State { line: HTMLElement; rolls: Roll[]; texts: Text[] }
 const states = new WeakMap<HTMLElement, State>();
 
 const reduce = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -103,7 +105,7 @@ export function rollTo(el: HTMLElement | null | undefined, parts: Part[]) {
   const counts = parts.filter(isCount);
   const words = parts.filter((p) => !isCount(p)).length;
   let st = states.get(el);
-  if (st && !st.nodes.every((n) => n.parentNode === el)) { states.delete(el); st = undefined; }
+  if (st && (st.line.parentNode !== el || el.childNodes.length !== 1)) { states.delete(el); st = undefined; }
   if ((el.textContent ?? '') === text) return;
   const plain = () => { states.delete(el); el.textContent = text; };
   if (!counts.length || !canRoll(el)) return plain();
@@ -127,7 +129,10 @@ export function rollTo(el: HTMLElement | null | undefined, parts: Part[]) {
         nodes.push(t);
       }
     }
-    el.replaceChildren(...nodes);
+    const line = document.createElement('span');
+    line.className = 'roll-line';
+    line.append(...nodes);
+    el.replaceChildren(line);
     // Each digit's width, measured in the face it's set in, so places can open and fold.
     const size = parseFloat(getComputedStyle(el).fontSize) || 16;
     for (const r of rolls) {
@@ -136,7 +141,7 @@ export function rollTo(el: HTMLElement | null | undefined, parts: Part[]) {
     }
     void el.offsetWidth;
     for (const r of rolls) r.box.classList.remove('instant');
-    st = { nodes, rolls, texts };
+    st = { line, rolls, texts };
     states.set(el, st);
   } else if (st.rolls.length !== counts.length || st.texts.length !== words) {
     return plain();

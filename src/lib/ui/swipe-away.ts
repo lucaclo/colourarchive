@@ -101,6 +101,8 @@ export function startSwipeAway() {
       { duration: 150, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' },
     );
     out.onfinish = () => {
+      // The guard is for the touch's own click; the Dismiss pressed below is ours.
+      removeEventListener('click', swallow, true);
       dismiss(el);
       setY(el, 0);
       requestAnimationFrame(() => out.cancel());
