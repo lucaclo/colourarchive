@@ -8,6 +8,10 @@ import { readManifest } from '../../../lib/manifest';
 export const prerender = true;
 
 export async function getStaticPaths() {
+  // Only the published copy needs them (and dev, which draws them on request):
+  // the Mac's own server build would spend a minute and a half on previews no
+  // one asks it for, and CI, which has no photos, would warn once per photo.
+  if (import.meta.env.PUBLIC_STATIC !== 'true' && !import.meta.env.DEV) return [];
   const manifest = await readManifest();
   return manifest.chapters.flatMap((c) => c.photos.map((p) => ({ params: { id: p.id } })));
 }
