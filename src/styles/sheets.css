@@ -51,5 +51,9 @@
 @media (max-width: 640px) {
   .sh-title { font-size: 1.25rem; }
   .sh-strip { padding: 8px; }
-  .sh-cell .frame { height: 84px; }
+  /* Rows fill the strip: each frame grows by its shape, so a row keeps one height
+     (from about 72 px up), and the filler holds the last row at its own. */
+  .sh-strip::after { content: ''; flex: 999 1 0; }
+  .sh-cell { flex: var(--ar, 1.5) 1 calc(var(--ar, 1.5) * 72px); min-width: 0; }
+  .sh-cell .frame { width: 100%; height: auto; }
 }

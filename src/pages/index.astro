@@ -1548,6 +1548,9 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
         const f = byId.get(cell.dataset.id);
         if (!f) { cell.remove(); continue; }
         cell.prepend(f);
+        // Its shape, so a phone's rows can fill the strip (sheets.css).
+        const [w, h] = (f.style.aspectRatio || '3 / 2').split('/').map(Number);
+        if (w > 0 && h > 0) cell.style.setProperty('--ar', String(w / h));
         cell.hidden = !frameShown(f);
         if (!cell.hidden) shown++;
       }
