@@ -1429,6 +1429,7 @@ const accent = manifest.chapters[0]
     font-size: var(--t-footnote); color: var(--fg);
   }
   :global(.mx-rt-arrival.busy .mx-rt-arrival-name) { color: var(--muted); }
+  @media (pointer: coarse) { :global(.mx-rt-arrival .btn) { min-height: var(--hit); } }
   :global(.mx-rt-empty), :global(.mx-rt-error) { font-size: var(--t-footnote); color: var(--muted); max-width: 40rem; }
   :global(.mx-rt-error) { color: #e0603a; }
   :global(.mx-rt-result) { border-top: 1px solid var(--accent-hair); padding-top: 1.2rem; margin-bottom: 1.8rem; max-width: 46rem; }
@@ -3447,7 +3448,7 @@ const accent = manifest.chapters[0]
 
   /** Opens a report the Mac already holds, kept or not (openKept, and an
    *  arrival's Check from Add & remove). */
-  async function openReport(data: any) {
+  async function openReport(data: { kept?: boolean; referenceIds?: string[] } & Record<string, unknown>) {
     current = { ...data, local: false };
     // The ground of the reference it was matched to, when that is on the board.
     const firstRef = (data.referenceIds as string[] | undefined)?.[0];

@@ -79,7 +79,7 @@ async function photo(i: number): Promise<Buffer> {
 }
 
 /** One multipart POST, built by hand so no Origin (or anything else) is added: the Shortcut's request. */
-function share(files: { name: string; buf: Buffer }[]): Promise<{ status: number; body: any; sent: http.OutgoingHttpHeaders }> {
+function share(files: { name: string; buf: Buffer }[]): Promise<{ status: number; body: { results: { status: string; id: string }[] }; sent: http.OutgoingHttpHeaders }> {
   const boundary = `----r21${randomBytes(8).toString('hex')}`;
   const parts: Buffer[] = [];
   for (const f of files) {
@@ -107,7 +107,7 @@ async function shareNew(names: string[]): Promise<string[]> {
   const r = await share(files);
   assert.equal(r.sent.origin, undefined, 'the request carries no Origin');
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  const added = (r.body.results as { status: string; id: string }[]).filter((x) => x.status === 'added').map((x) => x.id);
+  const added = r.body.results.filter((x) => x.status === 'added').map((x) => x.id);
   assert.equal(added.length, names.length, `all added: ${JSON.stringify(r.body.results)}`);
   return added;
 }
