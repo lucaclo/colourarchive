@@ -925,6 +925,8 @@ html.mac-app :is(.topbar, .zn-top) { -webkit-app-region: drag; }
 html.mac-app :is(button, a[href], input, select, textarea, summary, label, [role='button'], [role='tab'], [role='slider'], [tabindex]:not([tabindex='-1']), #dock) { -webkit-app-region: no-drag; }
 html.mac-app:not(.mac-full) .topbar { padding-left: max(var(--edge), 76px); }
 html.mac-app:not(.mac-full) .zn-top { padding-left: max(var(--edge), 76px); }
+/* Get the app's first row is its home link, inside a 24 px page edge. */
+html.mac-app:not(.mac-full) .get-home { margin-left: calc(76px - var(--sp-5)); }
 
 /* L4. On a 2× screen the rules and glass edges are half a pixel: one device
    pixel, as Apple draws its separators. --hl is the width they're drawn at. */
