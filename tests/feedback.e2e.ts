@@ -216,13 +216,16 @@ test('while sending nothing can change, so what was sent is what clears', async 
   await page.locator('#fb-file').setInputFiles(png());
   await page.locator('#fb-note').fill('Sent words');
   await page.locator('#fb-send').click();
-  await page.locator('#fb-send', { hasText: 'Sending' }).waitFor();
+  // Busy, not a "Sending" label (round 18, Q6): aria-busy at once, a ring after a second, never disabled.
+  await page.locator('#fb-send[aria-busy="true"]').waitFor();
+  assert.equal(await page.locator('#fb-send').isDisabled(), false, 'Send keeps focus while it works');
   assert.equal(await page.locator('#fb-note').getAttribute('readonly'), '');
   assert.ok(await page.locator('#fb-add').isDisabled());
   assert.ok(await page.locator('.fb-pic-x').isDisabled());
   release();
   await page.locator('.offline-pill', { hasText: 'Sent' }).waitFor();
   assert.equal(await page.locator('#fb-note').getAttribute('readonly'), null);
+  assert.equal(await page.locator('#fb-send').getAttribute('aria-busy'), null);
 });
 
 test('in the Mac app the sheet starts with a picture of the window', async () => {

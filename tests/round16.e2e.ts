@@ -14,9 +14,10 @@ import fs from 'node:fs';
 import sharp from 'sharp';
 import { request, type APIRequestContext, type Browser, type Page } from 'playwright';
 import { launch, open, ORIGIN, type Opened } from './r13';
+import { sortAlbum } from '../src/lib/album-sets';
 
 type View = { slug: string; name: string; photos: string[]; cover: string | null; public: boolean; created: string };
-type Photo = { id: string; medium: string; captured?: string; camera?: string; chapter: string };
+type Photo = { id: string; medium: string; captured?: string; camera?: string; chapter: string; rank: string };
 
 let browser: Browser;
 let api: APIRequestContext;
@@ -303,14 +304,24 @@ test('#195 a new arrival goes into a new album from its own row', async () => {
 // ── An open album: #197–#199 ───────────────────────────────────────────────
 
 test('#197 Sort by colour; Undo brings the order by hand back; dragging still works', async () => {
-  const hand = [30, 2, 17, 9, 25].map((i) => photos[i].id);
+  // Five dated digital photos (film has no date to sort by), held in an order
+  // neither sort keeps: a sort that changes nothing saves nothing and offers no
+  // Undo. Fixed places in the archive were film past the first on some copies.
+  const pool = photos.flatMap((x, i) => (x.medium !== 'film' && x.captured ? [i] : []));
+  const five = [0, 0.25, 0.5, 0.75, 1].map((f) => pool[Math.round(f * (pool.length - 1))]);
+  const sortable = (i: number) => ({ id: photos[i].id, rank: Number(photos[i].rank), medium: photos[i].medium, captured: photos[i].captured });
+  const keeps = (o: number[], by: 'colour' | 'date') => sortAlbum(o.map(sortable), by).map((x) => x.id).join() === o.map((i) => photos[i].id).join();
+  const order = [[4, 0, 2, 1, 3], [3, 0, 4, 1, 2], [1, 4, 0, 3, 2]].map((o) => o.map((k) => five[k])).find((o) => !keeps(o, 'colour') && !keeps(o, 'date'));
+  assert.ok(order && new Set(order).size === 5, 'five dated photos out of colour and date order');
+  const hand = order.map((i) => photos[i].id);
   const a = await post({ op: 'create', name: 'Coast', photos: hand });
   const p = await page(`/album/${a.slug}`);
   assert.equal(await p.locator('#album-sort').isVisible(), false);
   await p.click('#album-edit');
   await press(p, '#album-sort');
   await p.getByRole('menuitem', { name: 'Colour' }).click();
-  const sorted = [2, 9, 17, 25, 30].map((i) => photos[i].id);
+  // The archive's own order is the colour order.
+  const sorted = [...order].sort((x, y) => x - y).map((i) => photos[i].id);
   await shows(p, sorted);
   await until(async () => (await albums())[0].photos.join() === sorted.join(), 'saved');
   await p.reload({ waitUntil: 'load' });
@@ -335,9 +346,11 @@ test('#197 Sort by colour; Undo brings the order by hand back; dragging still wo
   await p.locator('#album-collage').evaluate((el) => el.scrollIntoView());
   await p.waitForTimeout(400);
   const [from, to] = await Promise.all(['first', 'last'].map((c) => p.locator(`#album-collage .mcol:${c}-child > .frame`).first().boundingBox()));
-  await p.mouse.move(from!.x + 100, from!.y + 60);
+  // Their middles: the collage sits at the top of the window, under the desk's
+  // top bar, which takes a press 60 px down from a photo's top.
+  await p.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2);
   await p.mouse.down();
-  await p.mouse.move(to!.x + 100, to!.y + 60, { steps: 12 });
+  await p.mouse.move(to!.x + to!.width / 2, to!.y + to!.height / 2, { steps: 12 });
   await p.mouse.up();
   await until(async () => (await albums())[0].photos.indexOf(hand[1]) > 0, 'dragged by the mouse');
 });
