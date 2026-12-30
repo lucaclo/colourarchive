@@ -671,9 +671,9 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
         {byShoot && (
           <template id="sheets-tpl" data-mac={STATIC ? undefined : ''}>
             {sheetViews.map((s) => (
-              <section class="sheet" data-sheet={s.key} data-kind={s.kind} aria-labelledby={`sh-${s.key}`}>
+              <section class="sheet" data-sheet={s.key} data-kind={s.kind}>
                 <header class="sh-head">
-                  <h2 class="sh-title" id={`sh-${s.key}`}><span class="sh-name">{s.name}</span>{s.scanned && <span class="sh-when">{` ${s.scanned}`}</span>}<span class="sh-place"></span></h2>
+                  <h2 class="sh-title"><span class="sh-name">{s.name}</span>{s.scanned && <span class="sh-when">{` ${s.scanned}`}</span>}<span class="sh-place"></span></h2>
                   <span class="sh-end">
                     {!STATIC && <a class="btn btn-sm" href={`/book/zine?ids=${s.ids.join(',')}`}>Zine from this</a>}
                     {!STATIC && s.kind === 'digital' && <a class="btn btn-sm sh-plan" href="/scout" hidden>Plan again</a>}
