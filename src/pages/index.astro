@@ -22,7 +22,7 @@ import { decideTitle, fieldsOf, titleOf } from '../lib/cover-title';
 import { needsSmoothing } from '../lib/motion/smooth';
 import { notInAlbum } from '../lib/album-sets';
 import { MADE, notSeenLately, thisDay } from '../lib/resurface';
-import { BY_SHOOT, groupShoots, sheetHead } from '../lib/shoots';
+import { BY_SHOOT, groupShoots, sheetHead, shootInput } from '../lib/shoots';
 import '../styles/sheets.css';
 import { bandBackground, colourCalendar } from '../lib/colour-calendar';
 import { readSeen } from '../lib/seen';
@@ -85,7 +85,7 @@ const loose = new Set(onRequest && everyAlbum.length ? notInAlbum([...rankOf.key
 // sheet there carries a date and a count, never a place or a roll's given name. None
 // with no dated photo and no film, or when an album of the person's own has its address.
 const sheets = hasPhotos
-  ? groupShoots(manifest.chapters.flatMap((c) => c.photos).map((p) => ({ id: p.id, filename: p.filename, medium: p.medium, camera: p.exif.camera, software: p.exif.software, capturedAt: p.exif.capturedAt })))
+  ? groupShoots(manifest.chapters.flatMap((c) => c.photos).map(shootInput))
   : [];
 const byShoot = sheets.length && !albums.some((a) => a.slug === BY_SHOOT)
   ? resolveAlbums([{ slug: BY_SHOOT, name: 'By shoot', photos: sheets.flatMap((s) => s.ids), public: false, created: `made:${BY_SHOOT}`, updated: '' }], manifest)[0]

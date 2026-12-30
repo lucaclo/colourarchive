@@ -24,6 +24,10 @@ export interface ShootInput extends RollInput {
   medium?: string;
 }
 
+/** What groupShoots reads of an archive photo. */
+export const shootInput = (p: { id: string; filename: string; medium?: string; exif: { camera?: string; software?: string; capturedAt?: string } }): ShootInput =>
+  ({ id: p.id, filename: p.filename, medium: p.medium, camera: p.exif.camera, software: p.exif.software, capturedAt: p.exif.capturedAt });
+
 interface SheetBase {
   /** Stable while the photos are: the first frame's id, or the roll's key. */
   key: string;

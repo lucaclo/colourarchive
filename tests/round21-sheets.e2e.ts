@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Browser, Page } from 'playwright';
 import { DATA, launch, open, ORIGIN, type Opened } from './r13';
-import { groupShoots, sheetHead, type Sheet } from '../src/lib/shoots';
+import { groupShoots, sheetHead, shootInput, type Sheet } from '../src/lib/shoots';
 import { spreadAcross } from '../src/lib/zine/fill';
 import { COVER_PANEL, readingOrder, type ZineFormat } from '../src/lib/zine/imposition';
 import { freshDoc } from '../src/lib/zine/doc';
@@ -32,7 +32,7 @@ before(async () => {
   // What the page should show, from the archive the server reads.
   const manifest = JSON.parse(fs.readFileSync(path.join(DATA, '.archive', 'src', 'data', 'manifest.json'), 'utf8'));
   photos = manifest.chapters.flatMap((c: { photos: Stored[] }) => c.photos);
-  sheets = groupShoots(photos.map((p) => ({ id: p.id, filename: p.filename, medium: p.medium, camera: p.exif.camera, software: p.exif.software, capturedAt: p.exif.capturedAt })));
+  sheets = groupShoots(photos.map(shootInput));
   assert.ok(sheets.some((s) => s.kind === 'digital') && sheets.some((s) => s.kind === 'film'), 'the throwaway has shoots and rolls');
   for (const f of [zineFile(), `${zineFile()}.bak`]) kept.set(f, fs.existsSync(f) ? fs.readFileSync(f) : null);
 });

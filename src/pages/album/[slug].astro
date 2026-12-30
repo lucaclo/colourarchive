@@ -8,20 +8,17 @@ import Archive from '../index.astro';
 import { readAlbums } from '../../lib/albums';
 import { readManifest } from '../../lib/manifest';
 import { MADE } from '../../lib/resurface';
-import { BY_SHOOT, groupShoots } from '../../lib/shoots';
+import { BY_SHOOT, groupShoots, shootInput } from '../../lib/shoots';
 
 export const prerender = true;
 
-/** By shoot (lib/shoots.ts) is drawn wherever there's a dated photo or a film scan, published copy included. */
-async function hasSheets(): Promise<boolean> {
-  const photos = (await readManifest()).chapters.flatMap((c) => c.photos);
-  return groupShoots(photos.map((p) => ({ id: p.id, filename: p.filename, medium: p.medium, capturedAt: p.exif.capturedAt }))).length > 0;
-}
-
+// By shoot (lib/shoots.ts) is drawn wherever there's a dated photo or a film scan,
+// published copy included. (getStaticPaths sees only imports, so it asks on its own.)
 export async function getStaticPaths() {
   const { albums } = await readAlbums();
   const paths = albums.filter((a) => a.public).map((a) => ({ params: { slug: a.slug } }));
-  if (!paths.some((p) => p.params.slug === BY_SHOOT) && (await hasSheets())) paths.push({ params: { slug: BY_SHOOT } });
+  const sheets = groupShoots((await readManifest()).chapters.flatMap((c) => c.photos).map(shootInput));
+  if (sheets.length && !paths.some((p) => p.params.slug === BY_SHOOT)) paths.push({ params: { slug: BY_SHOOT } });
   return paths;
 }
 
@@ -31,7 +28,8 @@ const { slug } = Astro.params;
 const { albums } = await readAlbums();
 // No such album (or a private one on the published copy): Astro answers with the 404 page.
 // This day and Not seen lately (lib/resurface.ts) live only where the page is drawn on request.
-const made = (onRequest && Object.values(MADE).includes(slug as never)) || (slug === BY_SHOOT && (await hasSheets()));
+const made = (onRequest && Object.values(MADE).includes(slug as never))
+  || (slug === BY_SHOOT && groupShoots((await readManifest()).chapters.flatMap((c) => c.photos).map(shootInput)).length > 0);
 if (!made && !albums.some((a) => a.slug === slug && (a.public || onRequest))) return new Response(null, { status: 404 });
 ---
 

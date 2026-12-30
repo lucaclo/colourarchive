@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import { readManifest } from '../../lib/manifest';
 import { readGpsLocations, readPlacedLocations } from '../../lib/photo-locations';
 import { reverseGeocode } from '../../lib/scout/geocode';
-import { groupShoots } from '../../lib/shoots';
+import { groupShoots, shootInput } from '../../lib/shoots';
 import { ROLLS_PATH } from '../../lib/paths';
 
 export const prerender = false;
@@ -21,7 +21,7 @@ async function readNames(): Promise<Record<string, string>> {
 export const GET: APIRoute = async () => {
   const [manifest, names, placed, gps] = await Promise.all([readManifest(), readNames(), readPlacedLocations(), readGpsLocations()]);
   const photos = manifest.chapters.flatMap((c) => c.photos);
-  const sheets = groupShoots(photos.map((p) => ({ id: p.id, filename: p.filename, medium: p.medium, camera: p.exif.camera, software: p.exif.software, capturedAt: p.exif.capturedAt })));
+  const sheets = groupShoots(photos.map(shootInput));
   const out: Record<string, { place?: string; name?: string }> = {};
   for (const sheet of sheets) {
     const name = sheet.kind === 'film' ? names[sheet.key]?.trim() : '';
