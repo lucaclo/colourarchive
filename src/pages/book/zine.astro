@@ -268,7 +268,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   .zn-top {
     grid-area: top; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
     padding: calc(env(safe-area-inset-top, 0px) + 0.7rem) var(--edge) 0.7rem;
-    border-bottom: 1px solid var(--separator);
+    border-bottom: var(--hl) solid var(--separator);
   }
   .zn-back {
     display: inline-flex; align-items: center; gap: 0.2rem; min-height: var(--hit);
@@ -315,7 +315,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   /* ── Rail ──────────────────────────────────────────────────────────── */
   /* contain: size, so a long rail (sixteen pages is nine thumbnails) scrolls
      inside its column instead of making the stage and editor rows taller. */
-  .zn-rail { grid-area: rail; border-right: 1px solid var(--separator); overflow-y: auto; contain: size; }
+  .zn-rail { grid-area: rail; border-right: var(--hl) solid var(--separator); overflow-y: auto; contain: size; }
   .zn-rail ol { list-style: none; margin: 0; padding: 0.9rem 0.8rem; display: flex; flex-direction: column; gap: 0.9rem; }
   .zn-rail :global(li) { position: relative; }
   .zn-rail :global(.zn-thumb) {
@@ -347,7 +347,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   }
 
   /* ── Edit panel ────────────────────────────────────────────────────── */
-  .zn-edit { grid-area: edit; border-top: 1px solid var(--separator); padding: 1rem var(--edge) 1.2rem; }
+  .zn-edit { grid-area: edit; border-top: var(--hl) solid var(--separator); padding: 1rem var(--edge) 1.2rem; }
   .zn-edit :global(.zn-cols) { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 1.4rem; align-items: start; }
   .zn-edit :global(.zn-cols.one) { grid-template-columns: minmax(0, 1fr) auto; }
   .zn-edit :global(.zn-cover) { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 1.2rem; }
@@ -367,7 +367,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   .zn-edit :global(.zn-well) {
     position: relative; display: flex; align-items: center; justify-content: center; text-align: center;
     width: 100%; aspect-ratio: var(--page-aspect, 0.7); padding: 0.4rem; cursor: pointer; overflow: hidden;
-    appearance: none; border: 1px solid var(--separator); border-radius: 0; color: var(--secondary);
+    appearance: none; border: var(--hl) solid var(--separator); border-radius: 0; color: var(--secondary);
     background: transparent;
     background-image: var(--cropmarks-image); background-size: var(--cropmarks-size);
     background-position: var(--cropmarks-pos); background-repeat: no-repeat;
@@ -390,7 +390,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     font-family: var(--font-display); font-style: italic; font-size: var(--t-footnote); color: var(--secondary);
   }
   .zn-edit :global(.zn-field input), .zn-edit :global(.zn-field textarea) {
-    width: 100%; background: transparent; color: var(--fg); border: 0; border-bottom: 1px solid var(--rule);
+    width: 100%; background: transparent; color: var(--fg); border: 0; border-bottom: var(--hl) solid var(--rule);
     border-radius: 0; padding: 0.4rem 0.05rem; font: inherit; font-size: 16px; resize: vertical;
   }
   .zn-edit :global(.zn-field textarea) { min-height: 2.6rem; }
@@ -401,7 +401,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   /* The selected cut-out's Size and Turn (#218). */
   .zn-edit :global(.zn-cutrow .range) { width: 9rem; max-width: 100%; }
   .zn-edit :global(.zn-ctl .zn-seg svg) { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.8; display: block; }
-  .zn-edit :global(.zn-group) { border-top: 1px solid var(--separator); }
+  .zn-edit :global(.zn-group) { border-top: var(--hl) solid var(--separator); }
   .zn-edit :global(.zn-group > .zn-row) { padding: 0.2rem 0 0.8rem; }
   .zn-edit :global(.zn-grouphead) {
     list-style: none; display: flex; align-items: baseline; gap: 0.6rem; cursor: pointer; min-height: 2.75rem; padding-top: 0.75rem;
@@ -425,12 +425,12 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   .zn-edit :global(.zn-chips button[aria-checked='true']) { background: var(--fg); color: var(--bg); border-color: var(--fg); }
   .zn-edit :global(.zn-ink) { display: flex; gap: 0.5rem; }
   .zn-edit :global(.zn-ink button) {
-    width: 2.25rem; height: 2.25rem; border-radius: 50%; cursor: pointer; border: 1px solid var(--rule);
+    width: 2.25rem; height: 2.25rem; border-radius: 50%; cursor: pointer; border: var(--hl) solid var(--rule);
   }
   .zn-edit :global(.zn-ink button[aria-checked='true']) { outline: 2px solid var(--fg); outline-offset: 2px; }
   .zn-edit :global(.zn-icon) {
     appearance: none; display: grid; place-items: center; width: var(--hit); height: var(--hit); cursor: pointer;
-    background: none; color: var(--fg); border: 1px solid var(--rule); border-radius: 2px;
+    background: none; color: var(--fg); border: var(--hl) solid var(--rule); border-radius: 2px;
   }
   .zn-edit :global(.zn-icon:hover) { border-color: var(--fg); }
   .zn-edit :global(.zn-icon:disabled) { opacity: 0.35; cursor: default; border-color: var(--rule, currentColor); }
@@ -439,20 +439,20 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
 
   .zn-foot {
     grid-area: foot; display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.3rem;
-    padding: 0.5rem calc(var(--edge) - 0.95rem) 0.8rem; border-top: 1px solid var(--separator);
+    padding: 0.5rem calc(var(--edge) - 0.95rem) 0.8rem; border-top: var(--hl) solid var(--separator);
   }
   .zn-note { margin-left: auto; font-size: var(--t-caption); color: var(--muted); }
 
   /* ── Dialogs ───────────────────────────────────────────────────────── */
   .zn-dialog {
-    border: 1px solid var(--glass-edge); border-radius: var(--r-lg); padding: 0; color: var(--fg); background: var(--bg);
+    border: var(--hl) solid var(--glass-edge); border-radius: var(--r-lg); padding: 0; color: var(--fg); background: var(--bg);
     box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.8);
     max-width: min(60rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); width: 100%;
   }
   .zn-dialog::backdrop { background: rgb(0 0 0 / 0.72); }
   .zn-dhead {
     position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 0.8rem;
-    padding: 0.8rem 1rem; background: var(--bg); border-bottom: 1px solid var(--separator);
+    padding: 0.8rem 1rem; background: var(--bg); border-bottom: var(--hl) solid var(--separator);
   }
   .zn-dhead h2 { margin: 0; font-family: var(--font-display); font-style: italic; font-weight: 500; font-size: 1.3rem; }
   .zn-close {
@@ -466,7 +466,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     margin: 1rem 0 0.5rem; font-family: var(--font-display); font-style: italic; font-weight: 500; font-size: 1.05rem;
     display: flex; align-items: center; gap: 0.7rem;
   }
-  .zn-pickgrid :global(h3)::after { content: ''; flex: 1; height: 1px; background: var(--separator); }
+  .zn-pickgrid :global(h3)::after { content: ''; flex: 1; height: var(--hl); background: var(--separator); }
   .zn-pickgrid :global(.zn-pickrow) { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 4px; }
   .zn-pickgrid :global(button) {
     appearance: none; border: 0; padding: 0; cursor: pointer; aspect-ratio: 1; background: var(--surface-2);
@@ -487,7 +487,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   .zn-viewbody canvas { box-shadow: 0 20px 50px -20px rgb(0 0 0 / 0.9); }
   .zn-nav {
     flex: 0 0 auto; appearance: none; width: 3rem; height: 3rem; border-radius: 50%; cursor: pointer;
-    background: none; border: 1px solid var(--rule); color: var(--fg); display: grid; place-items: center;
+    background: none; border: var(--hl) solid var(--rule); color: var(--fg); display: grid; place-items: center;
   }
   .zn-nav:disabled { opacity: 0.25; cursor: default; }
   .zn-nav svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 1.8; }
@@ -504,35 +504,35 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   .zn-steps { margin: 0; padding-left: 1.4rem; display: grid; gap: 0.7rem; font-size: var(--t-body); line-height: 1.5; color: var(--secondary); }
   .zn-steps[hidden] { display: none; }
   .zn-steps strong { display: block; color: var(--fg); font-family: var(--font-display); font-style: italic; font-weight: 500; font-size: 1.05rem; }
-  .zn-foldtip { margin: 1.1rem 0 0; padding-top: 0.8rem; border-top: 1px solid var(--separator); font-size: var(--t-footnote); color: var(--secondary); }
+  .zn-foldtip { margin: 1.1rem 0 0; padding-top: 0.8rem; border-top: var(--hl) solid var(--separator); font-size: var(--t-footnote); color: var(--secondary); }
 
   :global(.zn .zn-theorygrid), :global(.zn-wheel .zn-theorygrid) { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: 0.4rem; width: 100%; }
   :global(.zn .zn-theorygrid) { grid-template-columns: repeat(auto-fill, minmax(9.4rem, 1fr)); }
   :global(.zn-theory) {
     appearance: none; display: grid; grid-template-columns: 1.9rem minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 0.55rem;
     align-items: center; padding: 0.35rem 0.5rem 0.35rem 0.35rem; cursor: pointer; text-align: left; font: inherit;
-    background: none; color: var(--fg); border: 1px solid var(--rule); border-radius: 2px;
+    background: none; color: var(--fg); border: var(--hl) solid var(--rule); border-radius: 2px;
   }
   :global(.zn-theory:hover) { border-color: var(--fg); }
   :global(.zn-theory[aria-pressed='true']) { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
-  :global(.zn-theory i) { grid-row: 1 / 3; width: 1.9rem; height: 1.9rem; border-radius: 50%; border: 1px solid var(--rule); }
+  :global(.zn-theory i) { grid-row: 1 / 3; width: 1.9rem; height: 1.9rem; border-radius: 50%; border: var(--hl) solid var(--rule); }
   :global(.zn-theory span) { font-family: var(--font-display); font-style: italic; font-size: 0.92rem; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :global(.zn-theory small) { font-size: var(--t-caption); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   :global(.zn-key) { display: inline-flex; align-items: center; gap: 0.45rem; font-size: var(--t-footnote); color: var(--secondary); }
-  :global(.zn-key i) { width: 1.1rem; height: 1.1rem; border-radius: 2px; border: 1px solid var(--rule); }
+  :global(.zn-key i) { width: 1.1rem; height: 1.1rem; border-radius: 2px; border: var(--hl) solid var(--rule); }
   :global(.zn-key b) { font-family: var(--font-display); font-style: italic; font-weight: 500; color: var(--fg); }
   .zn-edit :global(.zn-suggest) { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.9rem; }
   .zn-edit :global(.zn-suggest:empty) { display: none; }
   .zn-edit :global(.zn-suglabel) { font-family: var(--font-display); font-style: italic; font-size: var(--t-footnote); color: var(--secondary); flex-basis: 100%; }
   .zn-edit :global(.zn-sugnote) { font-size: var(--t-caption); color: var(--muted); }
-  .zn-edit :global(.zn-ink .zn-pal-sep) { width: 1px; align-self: stretch; background: var(--rule); margin: 0 0.15rem; }
+  .zn-edit :global(.zn-ink .zn-pal-sep) { width: var(--hl); align-self: stretch; background: var(--rule); margin: 0 0.15rem; }
   .zn-edit :global(.zn-wheelbtn) {
-    width: 2.25rem; height: 2.25rem; border-radius: 50%; cursor: pointer; border: 1px solid var(--rule); padding: 0;
+    width: 2.25rem; height: 2.25rem; border-radius: 50%; cursor: pointer; border: var(--hl) solid var(--rule); padding: 0;
     background: radial-gradient(circle, #fff 0 18%, transparent 62%), conic-gradient(red, yellow, lime, aqua, blue, magenta, red);
   }
 
   .zn-wheel { max-width: 46rem; }
-  .zn-wheeltheory { display: grid; gap: 0.5rem; padding-bottom: 0.6rem; border-bottom: 1px solid var(--separator); }
+  .zn-wheeltheory { display: grid; gap: 0.5rem; padding-bottom: 0.6rem; border-bottom: var(--hl) solid var(--separator); }
   .zn-wheelbody { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1.4rem; padding: 1.1rem 1.2rem 1.3rem; }
   .zn-wheelpick { display: grid; gap: 0.7rem; justify-items: start; }
   #zn-wheelcanvas { width: 240px; height: 240px; touch-action: none; cursor: crosshair; border-radius: 50%; }
@@ -541,16 +541,16 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   .zn-wheelrow > span:first-child:not(.zn-wheelchip) { font-family: var(--font-display); font-style: italic; font-size: var(--t-footnote); color: var(--secondary); }
   .zn-wheelrow input[type='range'] { flex: 1; accent-color: var(--fg); }
   #zn-wheelhex {
-    flex: 1; background: transparent; color: var(--fg); border: 0; border-bottom: 1px solid var(--rule);
+    flex: 1; background: transparent; color: var(--fg); border: 0; border-bottom: var(--hl) solid var(--rule);
     font-family: var(--font-label); font-size: 16px; padding: 0.3rem 0.05rem; text-transform: lowercase;
   }
   #zn-wheelhex:focus-visible { outline: none; border-bottom-color: var(--fg); }
-  .zn-wheelchip { display: inline-block; width: 1.9rem; height: 1.9rem; border-radius: 50%; border: 1px solid var(--rule); flex: 0 0 auto; }
+  .zn-wheelchip { display: inline-block; width: 1.9rem; height: 1.9rem; border-radius: 50%; border: var(--hl) solid var(--rule); flex: 0 0 auto; }
   .zn-wheelside { min-width: 0; display: grid; align-content: start; gap: 0.5rem; }
   .zn-wheelsub { margin: 0.3rem 0 0; font-family: var(--font-ui); font-size: var(--t-caption); color: var(--muted); }
   .zn-wada {
     appearance: none; display: flex; align-items: center; gap: 0.6rem; padding: 0.4rem 0.6rem; cursor: pointer; text-align: left;
-    background: none; color: var(--fg); border: 1px solid var(--rule); border-radius: 2px; font: inherit;
+    background: none; color: var(--fg); border: var(--hl) solid var(--rule); border-radius: 2px; font: inherit;
   }
   .zn-wada:hover { border-color: var(--fg); }
   .zn-wadaname { font-family: var(--font-display); font-style: italic; font-size: 1.02rem; }
@@ -577,7 +577,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   .zn-palgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 0.5rem; }
   .zn-palfoot {
     position: sticky; bottom: 0; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
-    padding: 0.7rem 1rem; background: var(--bg); border-top: 1px solid var(--separator);
+    padding: 0.7rem 1rem; background: var(--bg); border-top: var(--hl) solid var(--separator);
   }
   .zn-palfoot p { margin: 0 auto 0 0; font-family: var(--font-display); font-style: italic; color: var(--secondary); }
   .zn-palcredit { margin: 0; padding: 0 1rem 0.9rem; font-size: var(--t-caption); color: var(--muted); }
@@ -599,7 +599,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   .zn-edgegrid .e-t { grid-area: t; } .zn-edgegrid .e-b { grid-area: b; } .zn-edgegrid .e-l { grid-area: l; } .zn-edgegrid .e-r { grid-area: r; }
   .zn-edgegrid input {
     inline-size: 4.5rem; min-block-size: var(--hit, 36px); padding: 0 0.5rem; font: inherit; font-size: 16px;
-    color: var(--fg); background: var(--surface-2); border: 1px solid var(--separator); border-radius: 8px;
+    color: var(--fg); background: var(--surface-2); border: var(--hl) solid var(--separator); border-radius: 8px;
   }
   .zn-confirm h2 { margin: 0 0 0.4rem; font-family: var(--font-display); font-style: italic; font-weight: 500; font-size: 1.3rem; }
   .zn-confirm p { margin: 0 0 1.1rem; color: var(--secondary); font-size: var(--t-body); line-height: 1.5; }
@@ -617,7 +617,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     position: fixed; right: var(--edge, 1rem); bottom: calc(var(--tabbar-space) + 0.6rem); z-index: 45;
     display: flex; align-items: center; gap: 0.5rem; max-width: calc(100vw - 2rem);
     padding: 0.3rem 0.3rem 0.3rem 0.9rem; border-radius: var(--r-pill);
-    background: var(--glass-bg-strong); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+    background: var(--glass-bg-strong); border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
     -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
     font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--secondary);
   }
@@ -645,7 +645,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     /* Short enough that the page row under it clears the tab bar at first
        view (R13-42): 18.5rem is the header and the row, roughly. */
     .zn-stage { height: max(15rem, min(54svh, calc(100svh - 18.5rem - var(--tabbar-space)))); padding: 1rem 1rem 1.6rem; }
-    .zn-rail { border-right: 0; border-bottom: 1px solid var(--separator); overflow-x: auto; contain: none; }
+    .zn-rail { border-right: 0; border-bottom: var(--hl) solid var(--separator); overflow-x: auto; contain: none; }
     .zn-rail ol { flex-direction: row; padding: 0.6rem 1rem; gap: 0.5rem; }
     .zn-rail :global(li) { flex: 0 0 auto; }
     .zn-edit { padding-inline: 1rem; }
@@ -680,6 +680,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   import { drawPage, drawSpread, drawSheet, drawGutter, drawTestSheet, coverGeometry, photoBox, textOnPhoto, type RenderOpts } from '../../lib/zine/render';
   import { chooseSpot, pixelLuminance, type LumGrid, type MaskGrid, type Spot } from '../../lib/zine/caption-spot';
   import { jpegsToPdf } from '../../lib/zine/pdf';
+  import { shutter } from '../../lib/ui/sound';
   import { pairsFor } from '../../lib/zine/pair';
   import {
     isHex, luminance, hexToRgb, rgbToHex, hsvToRgb, rgbToHsv, nearestWada, readCover, RULE_LABEL, type CoverReading, combination, combinationsWith, dominantColours, rankCombinations, type Swatch,
@@ -2646,6 +2647,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
         const pt = sheetPoints(doc.paper);
         const images = await Promise.all(sheets.map(async (s) => ({ jpeg: new Uint8Array(await s.jpeg.arrayBuffer()), pxW: s.w, pxH: s.h })));
         saveBlob(new Blob([jpegsToPdf(images, pt.w, pt.h)], { type: 'application/pdf' }), fileName('pdf'));
+        shutter();
       }
       toast(sheets.length > 1
         ? `Print both sheets on ${PAPER[doc.paper].label} at 100%, one side each.`

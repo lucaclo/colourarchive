@@ -269,7 +269,7 @@ const accent = manifest.chapters[0]
   .drop[hidden] { display: none; }
   .drop-veil {
     position: fixed; inset: 0.8rem; z-index: 80; display: grid; place-items: center; pointer-events: none;
-    border: 1px solid var(--rule); border-radius: 4px;
+    border: var(--hl) solid var(--rule); border-radius: 4px;
     background: color-mix(in oklab, var(--bg) 82%, transparent);
     background-image: var(--cropmarks-image); background-size: var(--cropmarks-size);
     background-position: var(--cropmarks-pos); background-repeat: no-repeat;
@@ -280,7 +280,7 @@ const accent = manifest.chapters[0]
   /* Printer's crop marks, the same drop target Inspiration uses — one
      vocabulary for "put a file here" across the app, not two. */
   .drop-inner {
-    border: 1px solid var(--separator); border-radius: 2px;
+    border: var(--hl) solid var(--separator); border-radius: 2px;
     padding: 4.5rem 2rem; text-align: center; cursor: pointer;
     transition: border-color 160ms, background-color 160ms, transform 120ms ease-out;
     background-color: transparent;
@@ -319,7 +319,7 @@ const accent = manifest.chapters[0]
      not apply to them. */
   .results { list-style: none; margin: 1.4rem 0 0; padding: 0; display: grid; gap: 0.5rem; }
   :global(.results li) {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem 0.8rem; padding: 0.5rem 0; border-bottom: 1px solid var(--border); font-size: 0.86rem;
+    display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem 0.8rem; padding: 0.5rem 0; border-bottom: var(--hl) solid var(--border); font-size: 0.86rem;
     /* Same shape as .just-added below — a result arriving is the same kind of
        event as a cell arriving, so it gets the same entrance rather than a
        second, slightly different one. */
@@ -398,7 +398,7 @@ const accent = manifest.chapters[0]
     display: grid; grid-template-columns: auto auto; align-items: center;
     max-width: min(22rem, calc(100% - 1.8rem)); padding: 0.2rem 0.2rem 0.2rem 0.75rem;
     background: var(--glass-bg-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-edge); border-radius: var(--r-md); box-shadow: var(--glass-shadow); font-family: var(--font-ui);
+    border: var(--hl) solid var(--glass-edge); border-radius: var(--r-md); box-shadow: var(--glass-shadow); font-family: var(--font-ui);
   }
   :global(.inbox-note[hidden]) { display: none; }
   :global(.inbox-note-title) {
@@ -430,7 +430,7 @@ const accent = manifest.chapters[0]
   .manage-note { color: var(--muted); font-size: 0.8rem; margin: 0 0 1.4rem; }
   .manage-note code { font-size: 0.92em; }
   /* A field you can see: bare text and a glass read as a label, not a box. */
-  .manage-search { flex: 1 1 14rem; max-width: 22rem; min-height: var(--hit); border: 1px solid var(--separator); background: var(--fill); }
+  .manage-search { flex: 1 1 14rem; max-width: 22rem; min-height: var(--hit); border: var(--hl) solid var(--separator); background: var(--fill); }
   .manage-search[hidden] { display: none; }
   .manage-none { margin: 0 0 1rem; color: var(--secondary); font-size: var(--t-footnote); }
   .manage-search:focus-within { border-color: color-mix(in oklab, var(--fg) 30%, transparent); }
@@ -439,7 +439,7 @@ const accent = manifest.chapters[0]
   .bulk-bar {
     display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
     margin: -0.4rem 0 1rem; padding: 0.45rem 0.45rem 0.45rem 1rem;
-    border: 1px solid var(--separator); border-radius: var(--r-pill);
+    border: var(--hl) solid var(--separator); border-radius: var(--r-pill);
     background: var(--surface-1);
   }
   /* `display: flex` above outranks the UA's [hidden], so the bar showed
@@ -665,7 +665,7 @@ const accent = manifest.chapters[0]
   .edge-filter {
     appearance: none; cursor: pointer; display: inline-flex; align-items: center; gap: 0.4rem;
     margin: 0; min-height: var(--hit); padding: 0 1rem;
-    border: 1px solid var(--separator); border-radius: var(--r-pill); background: var(--surface-1); color: var(--fg);
+    border: var(--hl) solid var(--separator); border-radius: var(--r-pill); background: var(--surface-1); color: var(--fg);
     font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500;
     transition: background 140ms, border-color 140ms;
   }
@@ -692,22 +692,22 @@ const accent = manifest.chapters[0]
     display: flex; flex-direction: column; overflow: hidden;
     /* Opaque: a long list over glass let the page's own words show through it. */
     background: var(--surface-1);
-    border: 1px solid var(--glass-edge); border-radius: var(--r-lg);
+    border: var(--hl) solid var(--glass-edge); border-radius: var(--r-lg);
     box-shadow: var(--glass-shadow), 0 24px 60px rgb(0 0 0 / 0.45);
     animation: popIn 300ms var(--spring-move) both;
   }
-  .removed-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.5rem 0.5rem 0.5rem 1.1rem; border-bottom: 1px solid var(--separator); }
+  .removed-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.5rem 0.5rem 0.5rem 1.1rem; border-bottom: var(--hl) solid var(--separator); }
   .removed-title { margin: 0; font-family: var(--font-display); font-style: italic; font-weight: 500; font-size: 1.35rem; }
   .removed-n { font-family: var(--font-data); font-style: normal; font-size: var(--t-footnote); color: var(--muted); margin-left: 0.35rem; }
   .removed-close { font-size: 1.2rem; }
   .removed-list { list-style: none; margin: 0; padding: 0.35rem 0.6rem; overflow: auto; flex: 1 1 auto; }
-  :global(.removed-list li) { display: flex; align-items: center; gap: 0.75rem; padding: 0.45rem 0.4rem; border-bottom: 1px solid var(--border); font-family: var(--font-ui); font-size: var(--t-footnote); }
+  :global(.removed-list li) { display: flex; align-items: center; gap: 0.75rem; padding: 0.45rem 0.4rem; border-bottom: var(--hl) solid var(--border); font-family: var(--font-ui); font-size: var(--t-footnote); }
   :global(.removed-list li:last-child) { border-bottom: 0; }
   :global(.removed-list .rm-th) { width: 44px; height: 44px; flex: 0 0 auto; object-fit: cover; border-radius: 3px; background: var(--border); }
   :global(.removed-list .rm-name) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
   :global(.removed-list .rm-size) { flex: 0 0 auto; font-family: var(--font-data); color: var(--muted); font-variant-numeric: tabular-nums; }
   :global(.removed-list .rm-err) { flex: 0 0 auto; color: #e0603a; }
-  .removed-foot { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 0.5rem; padding: 0.6rem; border-top: 1px solid var(--separator); }
+  .removed-foot { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 0.5rem; padding: 0.6rem; border-top: var(--hl) solid var(--separator); }
   .removed-foot .btn[hidden] { display: none; }
   .removed-confirm { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--fg); }
   .removed-confirm[hidden] { display: none; }
@@ -728,7 +728,7 @@ const accent = manifest.chapters[0]
     font-size: var(--t-footnote); color: var(--muted);
   }
   :global(.results .row-chapter), :global(.results .row-album), :global(.results .edge-move) {
-    appearance: none; cursor: pointer; border: 1px solid var(--separator); border-radius: 999px;
+    appearance: none; cursor: pointer; border: var(--hl) solid var(--separator); border-radius: 999px;
     background: var(--fill); color: var(--fg); font-family: var(--font-ui);
     font-size: var(--t-footnote); min-height: 2rem; padding: 0 0.8rem;
   }
@@ -1081,6 +1081,8 @@ const accent = manifest.chapters[0]
     cancelBtn.hidden = true;
     zone.removeAttribute('aria-busy');
     input.value = '';
+    // Kept for good: the shutter, if sounds are on (lib/ui/sound.ts, Round 20 D12).
+    if (added) window.caShutter?.();
     if (cancelled) {
       files.forEach((f, i) => { if (!finished.has(i)) rawsAlone(f); });
       statusText.textContent = `Stopped. ${added} added, ${files.length - done} not sent.`;
@@ -2112,6 +2114,7 @@ const accent = manifest.chapters[0]
     const it = rvList[rvAt];
     if (!it || it.out || window.caBusy?.isBusy(rvUndo)) return;
     it.out = true;
+    window.caTick?.('out');
     rvRun.push(it);
     const cell = cellFor(it.id);
     if (cell) {

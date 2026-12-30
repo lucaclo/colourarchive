@@ -84,6 +84,25 @@ const STATIC = import.meta.env.PUBLIC_STATIC === 'true';
     <!-- The palette is fixed; tell the UA so form controls, scrollbars and
          the pre-paint canvas match instead of flashing white. -->
     <meta name="color-scheme" content="dark" />
+    <script is:inline>
+      // Before first paint (Round 20). Inside the Mac app (its user agent ends in
+      // ColourArchiveMac/<version>, desktop/main.cjs) the page runs up to the
+      // window's top edge round the window buttons: html.mac-app, and
+      // html.mac-full in full screen, where macOS hides the buttons.
+      // A picture that fails keeps its placeholder, not the broken-image icon
+      // (img.img-broken in global.css); one that loads after all shows again.
+      (function () {
+        const root = document.documentElement;
+        if (/ColourArchiveMac\//.test(navigator.userAgent)) {
+          root.classList.add('mac-app');
+          const full = () => root.classList.toggle('mac-full', outerWidth >= screen.width && outerHeight >= screen.height);
+          full();
+          addEventListener('resize', full);
+        }
+        document.addEventListener('error', (e) => { if (e.target instanceof HTMLImageElement) e.target.classList.add('img-broken'); }, true);
+        document.addEventListener('load', (e) => { if (e.target instanceof HTMLImageElement) e.target.classList.remove('img-broken'); }, true);
+      })();
+    </script>
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href={canonicalURL} />
     <meta property="og:type" content="website" />

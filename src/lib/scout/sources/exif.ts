@@ -14,6 +14,7 @@
  */
 
 import { COMMONS_API, type UrlOptions } from './wikimedia';
+import { apertureText, focalText, isoText, shutterText } from '../../exif-text';
 import { FLICKR_API } from './flickr';
 
 export interface ExposureSettings {
@@ -165,16 +166,16 @@ export function parseFlickrExif(payload: unknown): ExposureSettings | null {
 }
 
 /**
- * One line: "f/7.1 · 1/500 · ISO 200 · 70 mm". The 35 mm-equivalent focal
- * length is preferred where the camera gave one, and says so, since "20 mm"
- * on a Micro Four Thirds body is a 40 mm view.
+ * One line: "ƒ/7.1 · 1/500 s · ISO 200 · 70 mm", set by lib/exif-text.ts. The
+ * 35 mm-equivalent focal length is preferred where the camera gave one, and
+ * says so, since "20 mm" on a Micro Four Thirds body is a 40 mm view.
  */
 export function formatSettings(s: ExposureSettings): string {
   const parts: string[] = [];
-  if (s.fNumber) parts.push(`f/${Number(s.fNumber.toFixed(1))}`);
-  if (s.shutter) parts.push(s.shutter);
-  if (s.iso) parts.push(`ISO ${Math.round(s.iso)}`);
-  if (s.focal35Mm) parts.push(`${Math.round(s.focal35Mm)} mm eq.`);
-  else if (s.focalMm) parts.push(`${Number(s.focalMm.toFixed(1))} mm`);
+  if (s.fNumber) parts.push(apertureText(s.fNumber));
+  if (s.shutter) parts.push(shutterText(s.shutter));
+  if (s.iso) parts.push(isoText(Math.round(s.iso)));
+  if (s.focal35Mm) parts.push(focalText(Math.round(s.focal35Mm), true));
+  else if (s.focalMm) parts.push(focalText(s.focalMm));
   return parts.join(' · ');
 }

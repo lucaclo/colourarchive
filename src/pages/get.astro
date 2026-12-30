@@ -350,11 +350,11 @@ const glyphs: Record<string, string> = {
   .get-steps {
     list-style: none; margin: var(--sp-7) 0 0; padding: 0;
     width: min(26rem, 100%);
-    border-top: 1px solid var(--hair);
+    border-top: var(--hl) solid var(--hair);
   }
   .get-steps :global(li) {
     display: grid; grid-template-columns: 1.5rem 28px 1fr; align-items: center; gap: var(--sp-3);
-    padding: var(--sp-4) 0; border-bottom: 1px solid var(--hair);
+    padding: var(--sp-4) 0; border-bottom: var(--hl) solid var(--hair);
     font-size: var(--t-body); color: var(--muted);
   }
   .get-steps :global(b) { color: var(--fg); font-weight: 600; }

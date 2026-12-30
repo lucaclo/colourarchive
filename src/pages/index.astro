@@ -997,7 +997,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     color: var(--muted); text-align: center;
   }
   .colophon p { margin: 0; }
-  kbd { font-family: var(--font-label); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; font-size: 0.72em; }
+  kbd { font-family: var(--font-label); border: var(--hl) solid var(--border); border-radius: 4px; padding: 0 4px; font-size: 0.72em; }
 
   /* "More like this" — same full-screen shape as .insights (global.css),
      ranking the rest of the archive against the photo currently open. */
@@ -1086,7 +1086,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     border-radius: var(--r-lg);
     background: color-mix(in oklab, #000 78%, transparent);
     -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2);
-    border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+    border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
     font-family: var(--font-ui); color: var(--fg);
   }
   .lb-notes[hidden] { display: none; }
@@ -1101,7 +1101,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   .lbn-row .field { flex: 1 1 auto; min-width: 0; }
   .lbn-row .btn { flex: none; }
   .lbn-points {
-    list-style: none; margin: 0.9rem 0 0; padding: 0.85rem 0 0; border-top: 1px solid var(--rule);
+    list-style: none; margin: 0.9rem 0 0; padding: 0.85rem 0 0; border-top: var(--hl) solid var(--rule);
     display: grid; gap: 0.85rem;
   }
   .lbn-points[hidden] { display: none; }
@@ -1503,6 +1503,8 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   // --- Press `i` to reveal / hide metadata for the photo in view ----------
   const panel = document.getElementById('meta');
   const body = document.getElementById('meta-body');
+  // EXIF set as a printer would: ƒ/2.8 · 1/250 s · 35 mm (lib/exif-text.ts, Round 20 D9).
+  const exif = (k, v) => (window.caExif ? window.caExif(k, v) : k === 'iso' ? `ISO ${v}` : v);
   const FIELDS = [
     ['file', 'File'], ['chapter', 'Chapter'], ['captured', 'Captured'],
     ['camera', 'Camera'], ['lens', 'Lens'], ['focal', 'Focal length'],
@@ -1573,7 +1575,8 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
         if (sl) dd.append(sl);
       } else {
         // In UTC, the calendar the search reads, so the date shown is the one searched.
-        const shown = key === 'captured' ? new Date(v).toLocaleString(undefined, { timeZone: 'UTC' }) : v;
+        const shown = key === 'captured' ? new Date(v).toLocaleString(undefined, { timeZone: 'UTC' })
+          : key === 'focal' || key === 'aperture' || key === 'shutter' ? exif(key, v) : v;
         const q = factQuery(key, v);
         if (q) dd.append(factButton(q, shown));
         else dd.textContent = shown;
@@ -1863,8 +1866,8 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       !album && d.chapter && fact('chapter', d.chapter),
       // In UTC, the calendar the search reads (factQuery, lib/search-facts.ts).
       d.captured && fact('captured', new Date(d.captured).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })),
-      d.camera && fact('camera', d.camera), d.lens && fact('lens', d.lens), d.focal, d.aperture, d.shutter,
-      d.iso && `ISO ${d.iso}`,
+      d.camera && fact('camera', d.camera), d.lens && fact('lens', d.lens),
+      ...['focal', 'aperture', 'shutter', 'iso'].map((k) => d[k] && exif(k, d[k])),
     ].filter(Boolean);
     const loc = d.location;
     if (loc) {
