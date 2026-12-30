@@ -6,13 +6,23 @@
 // renderOnRequest), so a new or private album opens at once there.
 import Archive from '../index.astro';
 import { readAlbums } from '../../lib/albums';
+import { readManifest } from '../../lib/manifest';
 import { MADE } from '../../lib/resurface';
+import { BY_SHOOT, groupShoots } from '../../lib/shoots';
 
 export const prerender = true;
 
+/** By shoot (lib/shoots.ts) is drawn wherever there's a dated photo or a film scan, published copy included. */
+async function hasSheets(): Promise<boolean> {
+  const photos = (await readManifest()).chapters.flatMap((c) => c.photos);
+  return groupShoots(photos.map((p) => ({ id: p.id, filename: p.filename, medium: p.medium, capturedAt: p.exif.capturedAt }))).length > 0;
+}
+
 export async function getStaticPaths() {
   const { albums } = await readAlbums();
-  return albums.filter((a) => a.public).map((a) => ({ params: { slug: a.slug } }));
+  const paths = albums.filter((a) => a.public).map((a) => ({ params: { slug: a.slug } }));
+  if (!paths.some((p) => p.params.slug === BY_SHOOT) && (await hasSheets())) paths.push({ params: { slug: BY_SHOOT } });
+  return paths;
 }
 
 // Astro.isPrerendered is the route's prerender flag, true in dev too, so dev is named on its own.
@@ -21,7 +31,7 @@ const { slug } = Astro.params;
 const { albums } = await readAlbums();
 // No such album (or a private one on the published copy): Astro answers with the 404 page.
 // This day and Not seen lately (lib/resurface.ts) live only where the page is drawn on request.
-const made = onRequest && Object.values(MADE).includes(slug as never);
+const made = (onRequest && Object.values(MADE).includes(slug as never)) || (slug === BY_SHOOT && (await hasSheets()));
 if (!made && !albums.some((a) => a.slug === slug && (a.public || onRequest))) return new Response(null, { status: 404 });
 ---
 

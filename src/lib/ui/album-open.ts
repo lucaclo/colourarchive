@@ -8,6 +8,7 @@
 
 import type { AlbumView } from '../albums';
 import { titleOf } from '../cover-title';
+import { BY_SHOOT } from '../shoots';
 import { homeCover, homeScroll, homeTitle, showCover } from './cover-photo';
 
 const TITLE = 'Colour Archive';
@@ -27,6 +28,8 @@ function draw() {
   document.documentElement.classList.toggle('in-album', Boolean(now));
   document.documentElement.classList.toggle('empty-album', now?.count === 0);
   document.documentElement.classList.toggle('made-album', Boolean(now?.created.startsWith('made:')));
+  // By shoot lays its photos out as contact sheets (index.astro, lib/shoots.ts).
+  document.documentElement.classList.toggle('by-shoot', now?.created === `made:${BY_SHOOT}`);
   document.title = now ? `${now.name} — ${TITLE}` : TITLE;
   document.getElementById('cover-title')!.textContent = now?.name ?? TITLE;
   for (const el of document.querySelectorAll<HTMLElement>('[data-count]')) {

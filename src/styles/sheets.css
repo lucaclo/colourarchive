@@ -1,0 +1,55 @@
+/* ---- By shoot (round 21, L3) ---------------------------------------------------
+   The archive as contact sheets, one per shoot or roll, in an album's place on the
+   Archive. lib/shoots.ts groups them; index.astro draws them into a <template> and
+   moves each photo into its cell at runtime, so these rules are global. */
+
+/* Nothing to edit or save as a whole, and no overview: the sheets already are one. */
+.by-shoot :is(.album-actions, #overview-btn) { display: none !important; }
+
+/* Newest first, left to right, as prints laid out on a table. Each is as wide as its head
+   or its frames, whichever is wider, up to the page: a short shoot is a small print. */
+#album-collage.sheets {
+  display: flex; flex-wrap: wrap; align-items: flex-start; columns: auto;
+  gap: clamp(2.25rem, 5vw, 3.5rem) clamp(1.5rem, 3vw, 2.5rem); padding: 0 var(--edge);
+}
+.sheet { display: grid; width: fit-content; max-width: 100%; }
+.sheet[hidden], .sh-cell[hidden] { display: none; }
+
+/* One line: the date or roll, when it was scanned, the place (the Mac's); then the
+   actions and the count at its end. */
+.sh-head {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: 0.4rem 1rem; margin: 0 0 0.65rem;
+}
+.sh-title {
+  margin: 0; min-width: 0;
+  font-family: var(--font-display); font-style: italic; font-weight: 500;
+  font-size: var(--t-title-2); line-height: 1.15; letter-spacing: 0; color: var(--fg);
+}
+.sh-when, .sh-place { color: var(--secondary); }
+.sh-end { display: inline-flex; align-items: center; gap: 0.5rem; margin-left: auto; }
+.sh-count {
+  min-width: 2ch; text-align: right;
+  font-family: var(--font-data); font-style: normal; font-size: var(--t-footnote);
+  font-variant-numeric: tabular-nums; color: var(--secondary);
+}
+
+/* The frames' colours in capture order, then the frames on a strip darker than the page. */
+.sh-band { height: 6px; }
+.sh-strip {
+  list-style: none; margin: 0; padding: 12px;
+  display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px;
+  background: color-mix(in oklab, var(--bg) 62%, #000);
+}
+.sh-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+.sh-cell .frame { flex: none; width: auto; height: 132px; margin: 0; }
+.sh-n {
+  font-family: var(--font-data); font-size: var(--t-caption); line-height: 1;
+  font-variant-numeric: tabular-nums; color: var(--secondary);
+}
+
+@media (max-width: 640px) {
+  .sh-title { font-size: 1.25rem; }
+  .sh-strip { padding: 8px; }
+  .sh-cell .frame { height: 84px; }
+}

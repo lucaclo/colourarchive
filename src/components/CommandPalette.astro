@@ -13,6 +13,7 @@
 import { readAlbums, resolveAlbums } from '../lib/albums';
 import { readManifest } from '../lib/manifest';
 import { oklchToHex } from '../lib/colour-search';
+import { BY_SHOOT, groupShoots } from '../lib/shoots';
 import type { Command } from '../lib/command-palette';
 
 const STATIC = import.meta.env.PUBLIC_STATIC === 'true';
@@ -49,6 +50,11 @@ const albums: Command[] = resolveAlbums((await readAlbums()).albums.filter((a) =
   keywords: ['album'],
   swatch: a.cover ? oklchToHex(a.cover.oklch) : undefined,
 }));
+// By shoot (lib/shoots.ts), as the brand menu has it: wherever there are sheets to show.
+const sheets = groupShoots(manifest.chapters.flatMap((c) => c.photos).map((p) => ({ id: p.id, filename: p.filename, medium: p.medium, capturedAt: p.exif.capturedAt })));
+if (sheets.length && !albums.some((a) => a.id === `album:${BY_SHOOT}`)) {
+  albums.push({ id: `album:${BY_SHOOT}`, title: 'By shoot', group: 'Albums', href: `/album/${BY_SHOOT}`, keywords: ['contact sheet', 'roll', 'film', 'date', 'day'] });
+}
 // Opens the brand menu's name field on the Archive (lib/ui/albums-menu.ts).
 if (!STATIC) albums.push({ id: 'album+', title: 'New album', group: 'Albums', href: '/#new-album', keywords: ['create'] });
 const commands = [

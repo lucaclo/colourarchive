@@ -22,6 +22,8 @@ import { decideTitle, fieldsOf, titleOf } from '../lib/cover-title';
 import { needsSmoothing } from '../lib/motion/smooth';
 import { notInAlbum } from '../lib/album-sets';
 import { MADE, notSeenLately, thisDay } from '../lib/resurface';
+import { BY_SHOOT, groupShoots, sheetHead } from '../lib/shoots';
+import '../styles/sheets.css';
 import { bandBackground, colourCalendar } from '../lib/colour-calendar';
 import { readSeen } from '../lib/seen';
 import AlbumMenu from '../components/AlbumMenu.astro';
@@ -78,7 +80,26 @@ const albums = resolveAlbums(everyAlbum.filter((a) => a.public || onRequest), ma
 // they are known: a page rendered when asked for.
 const rankOf = new Map(manifest.chapters.flatMap((c) => c.photos).map((p, i) => [p.id, i] as const));
 const loose = new Set(onRequest && everyAlbum.length ? notInAlbum([...rankOf.keys()], everyAlbum) : []);
-const brandMenu = hasPhotos && (!STATIC || albums.length > 0);
+// By shoot (round 21, L3; lib/shoots.ts): the archive as contact sheets, one per shoot
+// or roll, newest first, opened in place like an album. On the published site too: a
+// sheet there carries a date and a count, never a place or a roll's given name. None
+// with no dated photo and no film, or when an album of the person's own has its address.
+const sheets = hasPhotos
+  ? groupShoots(manifest.chapters.flatMap((c) => c.photos).map((p) => ({ id: p.id, filename: p.filename, medium: p.medium, camera: p.exif.camera, software: p.exif.software, capturedAt: p.exif.capturedAt })))
+  : [];
+const byShoot = sheets.length && !albums.some((a) => a.slug === BY_SHOOT)
+  ? resolveAlbums([{ slug: BY_SHOOT, name: 'By shoot', photos: sheets.flatMap((s) => s.ids), public: false, created: `made:${BY_SHOOT}`, updated: '' }], manifest)[0]
+  : undefined;
+const photoOf = new Map(manifest.chapters.flatMap((c) => c.photos).map((p) => [p.id, p] as const));
+// Each sheet's colour band: its frames' colours in capture order, lifted like By month's.
+const sheetViews = byShoot
+  ? sheets.map((s) => ({
+      ...s,
+      ...sheetHead(s),
+      band: bandBackground(s.ids.map((id) => { const o = photoOf.get(id)!.oklch; return oklchCss({ ...o, L: Math.max(o.L, 0.5) }); })),
+    }))
+  : [];
+const brandMenu = hasPhotos && (!STATIC || albums.length > 0 || Boolean(byShoot));
 // This day and Not seen lately (A3, lib/resurface.ts): rules, not picks, drawn
 // here when the page is asked for and opened in place like any album. Only on
 // the Mac (the record of what was opened stays there); hidden when empty; an
@@ -94,7 +115,7 @@ const madeAlbums = onRequest && hasPhotos
       ...madeAlbum(MADE.notSeen, 'Not seen lately', notSeenLately(archiveIds, await readSeen(), new Date())),
     ]
   : [];
-const opened = [...albums, ...madeAlbums].find((a) => a.slug === Astro.props.album);
+const opened = [...albums, ...madeAlbums, ...(byShoot ? [byShoot] : [])].find((a) => a.slug === Astro.props.album);
 // A moving cover that reveals its title: the title is hidden from the first paint
 // until lib/ui/title-reveal.ts plays, so it never shows and then goes.
 const coverPhoto = opened ? opened.cover : home.id ? manifest.chapters.flatMap((c) => c.photos).find((p) => p.id === home.id) : undefined;
@@ -268,6 +289,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   {/* Before anything is drawn, so the chapters never show (lib/ui/album-open.ts). */}
   {opened && <script is:inline>document.documentElement.classList.add('in-album');</script>}
   {opened?.created.startsWith('made:') && <script is:inline>document.documentElement.classList.add('made-album');</script>}
+  {byShoot && opened === byShoot && <script is:inline>document.documentElement.classList.add('by-shoot');</script>}
   {/* A persistent 3px reading-progress rail across the very top edge — the
       archive's real chapter colours, dim until you've scrolled into or past
       them. Independent of the side/foot spectrum scrubber (that one jumps to
@@ -315,6 +337,15 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
                   <span class="bm-count">{a.count}</span>
                 </a>
               ))}
+              {byShoot && (
+                <a class="bm-item bm-album bm-made" role="menuitem" tabindex="-1" href={`/album/${BY_SHOOT}`} data-slug={BY_SHOOT} data-album={JSON.stringify(viewOf(byShoot))}>
+                  {byShoot.cover
+                    ? <img class="bm-thumb" src={byShoot.cover.derivatives[0]?.avif} alt="" width="28" height="28" loading="lazy" decoding="async" style={`--frame-bg:${oklchCss(byShoot.cover.oklch)}`} />
+                    : <span class="bm-thumb" aria-hidden="true" />}
+                  <span class="bm-name">{byShoot.name}</span>
+                  <span class="bm-count">{byShoot.count}</span>
+                </a>
+              )}
               {onRequest && (
                 <button type="button" class="bm-item" id="bm-loose" role="menuitem" tabindex="-1" hidden={loose.size === 0}>
                   <span class="bm-name">Not in an album</span>
@@ -634,6 +665,29 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
         })}
         {/* An open album's photos move here out of their chapters, in the album's order. */}
         <div class="collage album-collage" id="album-collage" data-ids={opened?.photos.map((p) => p.id).join(' ')}></div>
+        {/* By shoot's contact sheets (lib/shoots.ts), drawn in the album's place when it is
+            open; the script below moves each photo into its cell. The Mac adds its places
+            (/api/shoots) and its two actions; the published copy has neither. */}
+        {byShoot && (
+          <template id="sheets-tpl" data-mac={STATIC ? undefined : ''}>
+            {sheetViews.map((s) => (
+              <section class="sheet" data-sheet={s.key} data-kind={s.kind} aria-labelledby={`sh-${s.key}`}>
+                <header class="sh-head">
+                  <h2 class="sh-title" id={`sh-${s.key}`}><span class="sh-name">{s.name}</span>{s.scanned && <span class="sh-when">{` ${s.scanned}`}</span>}<span class="sh-place"></span></h2>
+                  <span class="sh-end">
+                    {!STATIC && <a class="btn btn-sm" href={`/book/zine?ids=${s.ids.join(',')}`}>Zine from this</a>}
+                    {!STATIC && s.kind === 'digital' && <a class="btn btn-sm sh-plan" href="/scout" hidden>Plan again</a>}
+                    <span class="sh-count">{s.ids.length}<span class="visually-hidden"> photographs</span></span>
+                  </span>
+                </header>
+                <div class="sh-band" style={`background:${s.band}`} aria-hidden="true"></div>
+                <ol class="sh-strip">
+                  {s.ids.map((id) => <li class="sh-cell" data-id={id}><span class="sh-n" aria-hidden="true">{s.frames[id]}</span></li>)}
+                </ol>
+              </section>
+            ))}
+          </template>
+        )}
       </main>
 
       <!-- Outside <main>: .archive becomes a grid in the pinch-to-zoom overview,
@@ -1469,6 +1523,53 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     collage.classList.add('balanced');
   };
 
+  // ---- By shoot (lib/shoots.ts): contact sheets in the album's place -------
+  // The server draws the sheets into a <template>; each photo moves into its cell
+  // here. The album's order is the sheets' order, so the viewer steps through them
+  // in turn. A filter hides frames, and a sheet it leaves with none. On the Mac the
+  // places (and a roll's given name) come after, from /api/shoots.
+  const sheetsTpl = document.getElementById('sheets-tpl');
+  const sheetsOpen = () => Boolean(sheetsTpl) && document.documentElement.classList.contains('by-shoot');
+  let sheetPlaces = null; // key -> { place?, name? }
+  const paintPlaces = () => {
+    if (!sheetPlaces || !albumEl) return;
+    for (const sheet of albumEl.querySelectorAll('.sheet')) {
+      const at = sheetPlaces[sheet.dataset.sheet];
+      if (at?.name) sheet.querySelector('.sh-name').textContent = at.name;
+      if (at?.place) sheet.querySelector('.sh-place').textContent = ` · ${at.place}`;
+    }
+  };
+  const layoutSheets = () => {
+    const byId = new Map(frameEls.map((f) => [f.dataset.id, f]));
+    const drawn = sheetsTpl.content.cloneNode(true);
+    for (const sheet of drawn.querySelectorAll('.sheet')) {
+      let shown = 0;
+      for (const cell of sheet.querySelectorAll('.sh-cell')) {
+        const f = byId.get(cell.dataset.id);
+        if (!f) { cell.remove(); continue; }
+        cell.prepend(f);
+        cell.hidden = !frameShown(f);
+        if (!cell.hidden) shown++;
+      }
+      sheet.hidden = shown === 0;
+      sheet.querySelector('.sh-count').firstChild.textContent = String(shown);
+      const plan = sheet.querySelector('.sh-plan');
+      const query = plan && Array.from(sheet.querySelectorAll('.frame')).find((f) => f.dataset.plan)?.dataset.plan;
+      if (plan) { plan.hidden = !query; if (query) plan.href = `/scout?${query}`; }
+    }
+    albumEl.classList.remove('balanced');
+    albumEl.classList.add('sheets');
+    albumEl.replaceChildren(drawn);
+    paintPlaces();
+    if (sheetPlaces === null && sheetsTpl.dataset.mac !== undefined) {
+      sheetPlaces = {};
+      fetch('/api/shoots', { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((d) => { if (d.ok) { sheetPlaces = d.sheets; paintPlaces(); } })
+        .catch((err) => console.warn('[sheets] no places', err));
+    }
+  };
+
   const colCount = () =>
     parseInt(getComputedStyle(document.documentElement).getPropertyValue('--cols'), 10) || 3;
   let lastK = 0;
@@ -1478,7 +1579,8 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     if (albumEl) {
       albumEl._frames = album ?? [];
       albumEl.replaceChildren();
-      layoutCollage(albumEl, lastK);
+      if (sheetsOpen()) layoutSheets();
+      else { albumEl.classList.remove('sheets'); layoutCollage(albumEl, lastK); }
     }
     trackable = (album ?? frameEls).filter(frameShown);   // recomputed once, not per scroll
     trackableSet = new Set(trackable);
@@ -1663,7 +1765,8 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       scrollBy(0, anchor.getBoundingClientRect().top - before);
     }
   };
-  const setZoom = (nz, x, y) => { z = Math.min(1, Math.max(0, nz)); applyZoom(x, y); };
+  // Contact sheets are already the overview: By shoot stays in reading.
+  const setZoom = (nz, x, y) => { z = sheetsOpen() ? 1 : Math.min(1, Math.max(0, nz)); applyZoom(x, y); };
 
   const lbActive = () => { const el = document.getElementById('lightbox'); return el && !el.hidden; };
 
