@@ -270,6 +270,8 @@ import {
 } from './dome-layer';
 import { createTerrainShadows, type TerrainShadows } from './terrain-shadows';
 import { doneOn } from '../../ui/done';
+import { scrubTo, tick, type Scrub } from '../../ui/haptics';
+import { growFrom } from '../../ui/grow-from';
 import { DESPIKED_TERRAIN_PROTOCOL, registerDespikedTerrainProtocol } from './terrain-protocol';
 import { SATELLITE_TILES, registerSatelliteProtocol } from './satellite-protocol';
 import { loadStars } from './stars-loader';
@@ -8178,6 +8180,8 @@ export async function startScout(): Promise<void> {
     const open = panel.hidden;
     panel.hidden = !open;
     $('layers-button').setAttribute('aria-expanded', String(open));
+    // It grows from its button (Round 20, L3), above it or below.
+    if (open) growFrom(panel, $('layers-button'));
     // Below 820px the info panel goes full width (see the .panel media rule)
     // and would sit directly under this one — .panel × .layers in the overlap
     // audit. Above that width the two never touch, so only a narrow layout
@@ -8220,6 +8224,7 @@ export async function startScout(): Promise<void> {
     menu.style.bottom = below ? '' : `${stage.bottom - above + gap}px`;
     const room = below ? stage.bottom - at.bottom : above - stage.top;
     menu.style.maxHeight = `${Math.max(120, room - 2 * gap)}px`;
+    growFrom(menu, $('share-button'));
   }
 
   function closeShare({ refocus = false } = {}) {
@@ -11455,10 +11460,38 @@ export async function startScout(): Promise<void> {
 
   /* ── Time controls ───────────────────────────────────────────────────── */
 
+  /* A finger on the bar feels sunrise, golden hour's start and end, noon and
+     sunset, and the bar holds on each from 7 minutes either side (Round 20,
+     D8). Touch only: the mouse and the arrows go where they are sent. */
+  let finger: Scrub | null = null;
+  let moments: number[] = [];
+  const dayMoments = (): number[] => {
+    if (!day) return [];
+    const at: number[] = [];
+    for (const row of sunEventRows(day.times)) {
+      if (row.key === 'sunrise' || row.key === 'solarNoon' || row.key === 'sunset') at.push(eventMinute(row.start) ?? NaN);
+      if (row.key === 'goldenMorning' || row.key === 'goldenEvening') at.push(eventMinute(row.start) ?? NaN, eventMinute(row.end) ?? NaN);
+    }
+    return [...new Set(at.filter(Number.isFinite))].sort((a, b) => a - b);
+  };
+  timeInput.addEventListener('pointerdown', (event) => {
+    finger = event.pointerType === 'touch' ? { minute, held: null } : null;
+    if (finger) moments = dayMoments();
+  });
+  for (const type of ['pointerup', 'change', 'keydown']) timeInput.addEventListener(type, () => { finger = null; });
+
   timeInput.addEventListener('input', () => {
     scrubbing = true;
     handsOnTheClock();
-    setMinute(Number(timeInput.value), { fromSlider: true });
+    let next = Number(timeInput.value);
+    if (finger) {
+      const at = scrubTo(finger, next, moments);
+      finger = at;
+      if (at.minute !== next) timeInput.value = String(at.minute);
+      if (at.tick) tick('moment');
+      next = at.minute;
+    }
+    setMinute(next, { fromSlider: true });
   });
 
 
@@ -12380,7 +12413,11 @@ export async function startScout(): Promise<void> {
     });
 
     // Tap cycles, as a grabber does on iOS: up through the heights, then home.
-    const cycle = () => setDetent(order[(order.indexOf(detent) + 1) % order.length]);
+    // Settling at a height ticks on touch (Round 20, D8).
+    const cycle = () => {
+      setDetent(order[(order.indexOf(detent) + 1) % order.length]);
+      tick('detent');
+    };
 
     /* Drag from the grabber or the place row. A move of under 6px is a tap;
        otherwise the sheet follows the finger and, on release, settles on the
@@ -12429,6 +12466,7 @@ export async function startScout(): Promise<void> {
         : velocity < -0.45 ? order[Math.min(order.length - 1, i + (heightOf(byDistance) > h ? 0 : 1))]
         : byDistance;
       setDetent(flicked);
+      tick('detent');
     };
     dock.addEventListener('pointerup', release);
     dock.addEventListener('pointercancel', release);

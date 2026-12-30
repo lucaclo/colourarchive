@@ -70,8 +70,8 @@ describe('Commons EXIF', () => {
       focalMm: 70,
       focal35Mm: undefined,
     });
-    assert.equal(formatSettings(settings.get('83054390')!), 'f/7.1 · 1/500 · ISO 200 · 70 mm');
-    assert.equal(formatSettings(settings.get('148721736')!), 'f/7.1 · 1/320 · ISO 320 · 40 mm eq.');
+    assert.equal(formatSettings(settings.get('83054390')!), 'ƒ/7.1 · 1/500\u202Fs · ISO 200 · 70\u202Fmm');
+    assert.equal(formatSettings(settings.get('148721736')!), 'ƒ/7.1 · 1/320\u202Fs · ISO 320 · 40\u202Fmm eq.');
     assert.equal(settings.get('148721736')!.camera, 'Olympus E-M5MarkII');
   });
 
@@ -103,7 +103,7 @@ describe('Flickr EXIF', () => {
   it('reads the documented response', () => {
     const s = parseFlickrExif(payload)!;
     assert.equal(s.camera, 'Fujifilm X-T5');
-    assert.equal(formatSettings(s), 'f/8 · 1/250 · ISO 160 · 35 mm eq.');
+    assert.equal(formatSettings(s), 'ƒ/8 · 1/250\u202Fs · ISO 160 · 35\u202Fmm eq.');
   });
 
   it('treats hidden EXIF as no settings', () => {

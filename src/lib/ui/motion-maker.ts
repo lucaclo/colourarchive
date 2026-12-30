@@ -14,6 +14,7 @@
 import { MIN_LOOP, SLOW, defaultRecipe, maxSpan, shownLength } from '../motion/recipe';
 import { subjectRect } from '../motion/subject-fit';
 import { isBusy, setBusy } from './busy';
+import { shutter } from './sound';
 
 export type MakerRow = { filename: string; status: string; error?: string; [key: string]: unknown };
 
@@ -740,6 +741,7 @@ async function addIt() {
     const data = await res.json();
     if (data.ok) {
       s.token = ''; // the Mac has kept the clip with the photo
+      shutter();
       finish(data.results as MakerRow[]);
       return;
     }

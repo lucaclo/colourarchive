@@ -4,6 +4,37 @@ Settled calls, newest first within each section. Don't re-open one without a rea
 from this session; if you do, say which line and why. Add new ones with the date.
 
 ## Product
+- 2026-12-30 · Round 21 (Luca: "do everything", after the 30 Dec list; plan
+  `replica/round-21/plan.md`). Calls made while building, Luca's to confirm, are marked (confirm).
+- 2026-12-30 · Releases are signed with one self-signed certificate, "Colour Archive Release"
+  (to 2046): `MAC_RELEASE_CERT_P12_BASE64` and `MAC_RELEASE_CERT_PASSWORD` set on 30 Dec (#167).
+  The `.p12` lives in `~/Library/Application Support/Colour Archive Signing/`, its password in the
+  login keychain; never in the repo. Done when two releases in a row print the same
+  `certificate leaf` requirement.
+- 2026-12-30 · #174 at home: photos shared from the iPad's Shortcut or brought by the inbox are
+  arrivals (`.archive/arrivals.json`, git-ignored): one upload request or one inbox scan is one
+  batch; the page's own uploads (`from=page`) aren't. Add & remove shows "Arrived 3" between the
+  head and the toolbar, Keep all, each tile's Chapter and Remove with Undo, and Check on a tile
+  whose camera name matches a Match download (only while its report is still on the Mac
+  (confirm)). The strip fills on the next load, not live. The Shortcut is made and signed
+  (`shortcuts sign --mode anyone`) on the Mac per request, with its own address, never in git, and
+  sends `Origin` (the built server refuses a form POST with none; Astro `checkOrigin`). /get shows
+  Get Shortcut only when the Mac serves it. The Mac app says "3 photos arrived." with no title when
+  no window is in front. Away from home waits on #171.
+- 2026-12-30 · **By shoot** (L3): contact sheets in the brand menu and ⌘K, opening in place like an
+  album at `/album/by-shoot`. A digital shoot ends at a gap of 3 h; film is a roll
+  (`inferRolls`); undated digital is left out; newest first, film by its first scan. A sheet: the
+  date or "Roll 4 · scanned Jul 2025" (S4: every roll title says "scanned"), the place on the Mac
+  only, the count in mono, a 6 px band of its frames' colours, the frames numbered on a dark
+  strip (132 px desk; on a phone rows fill the strip by each frame's shape). Mac only: Zine from
+  this, Plan again. Published sheets carry date and count only. Short sheets sit side by side on
+  the desk; By shoot hides the album actions (confirm).
+- 2026-12-30 · The zine fills from a list: `/book/zine?ids=a,b,c` spreads them across the pages in
+  order, once each, the rest blank; a zine that isn't empty asks "Replace these pages?" first;
+  unknown ids change nothing.
+- 2026-12-30 · A chapter move has Undo everywhere (#116): the Book already had it; Add & remove's
+  moves use the shared bar ("Moved to Blue", "Moved 3 to Blue"); the viewer's sits in the chapter
+  menu's own status line, never over the photo (confirm).
 - 2026-12-25 · Recolour overhaul (Luca, 25 Dec, after the audit: "do all of these and completely
   overhaul the feature's design and UI"; plan in `replica/recolour-overhaul/plan.md`). Masks come
   next (Phase 2, Apple's models); #231's 1.3 (light first), 1.4 (the board's own light) and 1.7
@@ -433,6 +464,17 @@ from this session; if you do, say which line and why. Add new ones with the date
   sharpening, NR.
 
 ## Design
+- 2026-12-30 · Round 20's details are built (`replica/round-20/plan.md`, all of A, B and C).
+  Settled on the way (confirm): chapter counts and the cover's count follow filters and search;
+  the viewer's Share says "Shared" on the button and no longer adds "after the next publish";
+  Book Share (a link to /book/view) gets no done state; the undo fuse still burns under Reduce
+  Motion (it tells time; rise and leave are cut); Sounds on/off sits in ⌘K under This page and the
+  Mac app's View menu; haptics never on a tab change; the 7-minute hold on Scout's time bar is
+  for fingers only; squircles show in Chromium only. In the Mac app the window buttons sit at
+  {x 14, y 30} (not yet seen in Electron); the viewer's count and Scout's sidebar step clear of
+  them (76 px, 28 px).
+- 2026-12-30 · Inspiration under 360 px: Add drops to its icon (the word stays for VoiceOver),
+  and the colour dot can take its own row under the grouping control.
 - 2026-12-29 · Scout's sheet holds five sections as one row of tabs, Day, Night, Plan, Camera,
   Yours, one open at a time (supersedes the five stacked folds). Each is still its
   `<details class="group">` (summary hidden, one `name`), so code that opens a group or fold

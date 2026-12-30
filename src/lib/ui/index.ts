@@ -19,6 +19,10 @@ import { startFocusGlide } from './focus-glide';
 import { startTips } from './tips';
 import { startResizing } from './resizing';
 import { blinkThen } from './menu-blink';
+// Round 20 C: ticks you feel, a shutter for things kept, EXIF set properly.
+import { startHaptics, tick } from './haptics';
+import { setSound, shutter, soundOn } from './sound';
+import { exifText } from '../exif-text';
 
 startPress();
 startSegments();
@@ -41,13 +45,23 @@ startRing();
 startFocusGlide();
 startTips();
 startResizing();
+startHaptics();
 // For the pages' is:inline scripts, which can't import: by the time anyone
 // presses a button, this module has run.
 declare global {
   interface Window {
     caBusy?: { setBusy: typeof setBusy; isBusy: typeof isBusy };
     caBlink?: typeof blinkThen;
+    caTick?: typeof tick;
+    caShutter?: typeof shutter;
+    caSound?: { on: typeof soundOn; set: typeof setSound };
+    caExif?: typeof exifText;
   }
 }
 window.caBusy = { setBusy, isBusy };
 window.caBlink = blinkThen;
+window.caTick = tick;
+window.caShutter = shutter;
+// Also how the Mac app's View menu reads and sets it (desktop/main.cjs).
+window.caSound = { on: () => soundOn(), set: (on: boolean) => setSound(on) };
+window.caExif = exifText;
