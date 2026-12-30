@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { readStore } from '../../lib/manifest';
 import { readInspStore } from '../../lib/inspiration';
-import { groupOutliers, rankSimilarGroup } from '../../lib/similar';
+import { groupOutliers, similarScores } from '../../lib/similar';
 import { oklchCss } from '../../lib/color';
 import type { Photo } from '../../lib/types';
 
@@ -46,15 +46,17 @@ export const GET: APIRoute = async ({ url }) => {
 
     const embeddedRefs = refs.filter((r) => r.embedding).length;
     const embeddedCandidates = candidates.filter((p) => p.embedding).length;
-    const rows = rankSimilarGroup(refs, candidates)
+    // Scored by the same call the published site's lists are baked with
+    // (`bakeSimilar`, /similar.json), so the two can't drift apart.
+    const rows = similarScores(refs, candidates)
       .map((r) => ({
         id: r.photo.id,
         avif: r.photo.derivatives[0]?.avif,
         w: r.photo.width,
         h: r.photo.height,
         swatch: oklchCss(r.photo.oklch),
-        comp: Math.round(r.comp * 1000) / 1000,
-        col: Math.round(r.col * 1000) / 1000,
+        comp: r.comp,
+        col: r.col,
       }));
 
     return json({

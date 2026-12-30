@@ -157,6 +157,7 @@ import { disablePush, enablePush, isMuted, pushOn, pushSupported, syncPush, test
 import { keptOrder, lightSpots, lightWords, type NextLight } from '../kept-light';
 import { spotKey } from '../push-plan';
 import { knownPicture, satellitePicture } from './kept-picture';
+import { directionsUrl, onApple } from '../directions';
 import {
   MINUTES_PER_DAY,
   PHASE_LABEL,
@@ -10143,6 +10144,16 @@ export async function startScout(): Promise<void> {
         body.append(detail);
         li.append(body);
 
+        // S8: the way there, in this device's own maps (lib/scout/directions.ts).
+        const go = document.createElement('a');
+        go.className = 'dir-spot';
+        go.href = directionsUrl(spot, onApple(navigator.userAgent));
+        go.target = '_blank';
+        go.rel = 'noopener';
+        go.textContent = 'Directions';
+        go.setAttribute('aria-label', `Directions to ${spot.name}`);
+        li.append(go);
+
         if (PUSH && pushEnabled) {
           const bell = document.createElement('button');
           bell.type = 'button';
@@ -11317,6 +11328,8 @@ export async function startScout(): Promise<void> {
 
   on('kept-list', 'click', (event) => {
     const target = event.target as HTMLElement;
+    // Directions opens the maps; the row stays where it is.
+    if (target.closest('.dir-spot')) return;
     const bell = target.closest<HTMLElement>('[data-bell]');
     if (bell) {
       const spot = keptSpots[Number(bell.dataset.bell)];

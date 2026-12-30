@@ -940,6 +940,9 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
                     <p class="plan-help" id="plan-help">Choose two to six kept spots.</p>
                     <ul class="plan-pick" id="plan-pick"></ul>
                     <ol class="plan-stops" id="plan-stops"></ol>
+                    <!-- S8: the way to the first stop, and the time to be there. -->
+                    <a class="btn btn-sm ghost plan-go" id="plan-directions" target="_blank" rel="noopener" hidden>Directions</a>
+                    <p class="plan-by" id="plan-by" hidden></p>
                     <p class="plan-total" id="plan-total"></p>
                     <ul class="plan-trouble" id="plan-trouble"></ul>
                     <p class="plan-assume" id="plan-assume"></p>
@@ -2585,6 +2588,10 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     color: var(--fg);
   }
   .plan-total:empty { display: none; }
+  /* S8: Directions to the first stop, and the time to be there under it. */
+  .plan-go { align-self: flex-start; }
+  .plan-by { margin: 0; font-family: var(--font-ui); font-size: var(--t-caption); color: var(--fg); }
+  .plan-by[hidden] { display: none; }
   .plan-trouble { display: flex; flex-direction: column; gap: 0.25rem; }
   /* What did not fit is not a footnote. It is the other half of the answer, so
      it is drawn as loudly as the plan itself. */
@@ -3961,6 +3968,21 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .kept :global(.bell-spot svg) { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
   .kept :global(.bell-spot[aria-pressed='false']) { color: var(--muted); opacity: 0.6; }
   @media (pointer: coarse) { .kept :global(.bell-spot) { min-width: var(--hit); min-height: var(--hit); } }
+  /* S8: Directions, a pill like the notification buttons above the list. */
+  .kept :global(.dir-spot) {
+    flex: none; align-self: center; display: inline-flex; align-items: center;
+    min-height: 30px; padding: 0 0.75rem; border-radius: var(--r-pill);
+    border: 1px solid var(--rule); color: var(--fg); text-decoration: none;
+    font: 500 var(--t-caption-2) var(--font-ui); white-space: nowrap;
+    transition: background 140ms var(--ease);
+  }
+  .kept :global(.dir-spot:hover) { background: color-mix(in oklab, var(--fg) 10%, transparent); }
+  .kept :global(.dir-spot:focus-visible) { outline: 2px solid var(--accent-mix); outline-offset: 2px; }
+  /* The pill stays 30 px; its reach grows to the phone's 36 (decision 2026-11-17). */
+  @media (pointer: coarse) {
+    .kept :global(.dir-spot) { position: relative; }
+    .kept :global(.dir-spot::after) { content: ''; position: absolute; inset: calc((30px - var(--hit)) / 2) 0; }
+  }
   /* Issue #173: a picture at each kept row's leading edge, like Add & remove's
      result thumbnails. It sets the row's height, so nothing moves when the
      picture or the light arrives; until then, the box. */

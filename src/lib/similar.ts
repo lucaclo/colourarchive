@@ -149,6 +149,61 @@ export function rankSimilar(ref: Photo, candidates: Photo[]): SimRow[] {
   return rankSimilarGroup([ref], candidates);
 }
 
+/** Where the archive's "More like this" slider starts, 0 (colour) … 100
+ *  (composition): `#arc-similar-w` in index.astro. */
+export const SIMILAR_WEIGHT = 60;
+/** How many the published lightbox shows (issue #175). */
+export const SIMILAR_BAKED = 12;
+
+/** `rankSimilarGroup`'s scores as `/api/similar` sends them, rounded to three
+ *  places. The rounding is part of the answer: the Mac's slider blends these
+ *  rounded numbers, so a near tie can order differently without it. */
+export function similarScores(refs: Photo[], candidates: Photo[]): SimRow[] {
+  return rankSimilarGroup(refs, candidates).map((r) => ({
+    photo: r.photo,
+    comp: Math.round(r.comp * 1000) / 1000,
+    col: Math.round(r.col * 1000) / 1000,
+  }));
+}
+
+/** The order the Mac's "More like this" shows at slider value `weight`:
+ *  index.astro's `renderArcSimilar`, the same sum and the same stable sort. */
+export function blendSimilar<T extends { comp: number; col: number }>(rows: T[], weight: number): T[] {
+  const v = weight / 100;
+  return rows
+    .map((m) => ({ m, score: v * m.comp + (1 - v) * m.col }))
+    .sort((a, b) => a.score - b.score)
+    .map((s) => s.m);
+}
+
+/**
+ * Each published photo's nearest, in the order the Mac shows them at the
+ * slider's default, as ids and nothing else: the published lightbox's
+ * Similar (issue #175, `/similar.json`). Ranked over the whole store, as
+ * `/api/similar` ranks, so the scores are normalised over the same set; a
+ * photo the published page doesn't carry is dropped after ranking.
+ */
+export function bakeSimilar(
+  store: Photo[],
+  published: string[],
+  weight = SIMILAR_WEIGHT,
+  count = SIMILAR_BAKED,
+): Record<string, string[]> {
+  const byId = new Map(store.map((p) => [p.id, p]));
+  const shown = new Set(published);
+  const lists: Record<string, string[]> = {};
+  for (const id of published) {
+    const ref = byId.get(id);
+    if (!ref) continue;
+    const candidates = store.filter((p) => p.id !== id);
+    lists[id] = blendSimilar(similarScores([ref], candidates), weight)
+      .map((r) => r.photo.id)
+      .filter((other) => shown.has(other))
+      .slice(0, count);
+  }
+  return lists;
+}
+
 /** How far a group member's colours sit from what the *rest* of the group
  *  agrees on — the raw signal `groupOutliers` thresholds. Exported for the
  *  UI to show *how* far, not just a yes/no flag.
