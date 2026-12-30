@@ -21,6 +21,7 @@ import { readPhotographers } from '../lib/photographers/store';
 import { readInstagram } from '../lib/photographers/instagram-api';
 import { RAW_EXTENSIONS } from '../lib/raw-formats';
 import { RAW_MESSAGE } from '../lib/ingest-batch';
+import { readDownload } from '../lib/match/roundtrip-store';
 
 export const prerender = false;
 
@@ -119,6 +120,32 @@ if (matchIds.length) {
     matchArchiveRefs.push({ id: photo.id, full: largest.avif, name: photo.filename, swatches, ar: photo.width / photo.height });
   }
 }
+// An arrival named like a Match download (#174, Add & remove's Check):
+// ?check=<download id>&photo=<archive id> opens that download's report at its
+// Check tab with the arrival in place of the drop zone. Nothing runs until
+// it's pressed. Resolved here because the report needn't be a kept one.
+const checkArrival = await (async () => {
+  const downloadId = Astro.url.searchParams.get('check') ?? '';
+  const photoId = Astro.url.searchParams.get('photo') ?? '';
+  if (!downloadId || !photoId) return null;
+  const download = await readDownload(downloadId);
+  const photo = download && (await readManifest()).chapters.flatMap((c) => c.photos).find((p) => p.id === photoId);
+  if (!download || !photo) return null;
+  const { getMatch, leanAnalyses } = await import('../lib/match/session');
+  const record = getMatch(download.matchId);
+  if (!record) return null;
+  return {
+    downloadId,
+    photo: { id: photo.id, name: photo.filename.replace(`.${photo.id}`, ''), thumb: photo.derivatives[0]?.avif ?? '' },
+    report: {
+      ok: true, id: record.id, ...leanAnalyses(record),
+      solution: record.solution, preview: record.preview, maskChannels: record.maskChannels,
+      referenceName: record.referenceName, myName: record.myName, kept: record.kept,
+      referenceCount: record.referenceCount, referenceIds: record.referenceIds,
+      outlierIds: record.outlierIds, calibrated: record.calibrated ?? [],
+    },
+  };
+})();
 // Recolour's "From your archive" (#227): every archive photo by chapter, in the
 // Archive's order, as the Archive's own frames give them to the picker
 // (/api/photos has no chapters, and sorts by date).
@@ -314,6 +341,7 @@ const accent = manifest.chapters[0]
   </main>
 
   <script type="application/json" id="match-archive-data" is:inline set:html={JSON.stringify(matchArchiveRefs)} />
+  {checkArrival && <script type="application/json" id="check-arrival-data" is:inline set:html={JSON.stringify(checkArrival).replace(/</g, '\\u003c')} />}
 
   <!-- Floating tray: the group of similarly-edited references being built up
        across the board, one "+ group" tap at a time. Only ever visible with
@@ -1390,6 +1418,18 @@ const accent = manifest.chapters[0]
   :global(.mx-rt-drop:hover), :global(.mx-rt-drop:focus-visible), :global(.mx-rt-drop.over) { border-color: var(--accent-mix); outline: none; }
   :global(.mx-rt-drop.busy) { cursor: progress; color: var(--muted); }
   :global(.mx-rt-drop .link) { text-decoration: underline; text-underline-offset: 3px; }
+  /* An arrival from Add & remove, where the drop zone was (#174). */
+  :global(.mx-rt-arrival) {
+    display: flex; align-items: center; gap: 0.8rem; padding: 0.6rem; border-radius: var(--r-lg);
+    border: 1px solid var(--separator); background: var(--surface-1);
+  }
+  :global(.mx-rt-arrival img) { width: 56px; height: 56px; object-fit: cover; border-radius: var(--r-sm); flex: none; }
+  :global(.mx-rt-arrival-name) {
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: var(--t-footnote); color: var(--fg);
+  }
+  :global(.mx-rt-arrival.busy .mx-rt-arrival-name) { color: var(--muted); }
+  @media (pointer: coarse) { :global(.mx-rt-arrival .btn) { min-height: var(--hit); } }
   :global(.mx-rt-empty), :global(.mx-rt-error) { font-size: var(--t-footnote); color: var(--muted); max-width: 40rem; }
   :global(.mx-rt-error) { color: #e0603a; }
   :global(.mx-rt-result) { border-top: 1px solid var(--accent-hair); padding-top: 1.2rem; margin-bottom: 1.8rem; max-width: 46rem; }
@@ -3413,6 +3453,12 @@ const accent = manifest.chapters[0]
       data = { ok: false };
     }
     if (!data?.ok) { void loadKept(); return; }   // gone since the strip loaded — refresh it away
+    await openReport(data);
+  }
+
+  /** Opens a report the Mac already holds, kept or not (openKept, and an
+   *  arrival's Check from Add & remove). */
+  async function openReport(data: { kept?: boolean; referenceIds?: string[] } & Record<string, unknown>) {
     current = { ...data, local: false };
     // The ground of the reference it was matched to, when that is on the board.
     const firstRef = (data.referenceIds as string[] | undefined)?.[0];
@@ -3426,6 +3472,7 @@ const accent = manifest.chapters[0]
     requestAnimationFrame(() => panel.classList.add('show'));
     document.body.style.overflow = 'hidden';
     await showResult(current);
+    if (!data.kept) return;
     const keepBtn = $<HTMLButtonElement>('mx-keep');
     keepBtn.disabled = false;
     keepBtn.textContent = 'Kept';
@@ -4480,7 +4527,9 @@ const accent = manifest.chapters[0]
   const rt: {
     downloads: any[]; history: any[]; calibration: any; result: any;
     busy: boolean; error: string; appliedAs: 'unchanged' | 'changed'; downloadId: string;
-  } = { downloads: [], history: [], calibration: null, result: null, busy: false, error: '', appliedAs: 'unchanged', downloadId: '' };
+    /** An arrival from Add & remove to check in place of a dropped export, on report `matchId`. */
+    arrival: { matchId: string; id: string; name: string; thumb: string } | null;
+  } = { downloads: [], history: [], calibration: null, result: null, busy: false, error: '', appliedAs: 'unchanged', downloadId: '', arrival: null };
 
   const pctText = (v: number) => `${Math.round(v * 100)}`;
   const whenText = (iso: string) => {
@@ -4529,6 +4578,7 @@ const accent = manifest.chapters[0]
     const options = rt.downloads
       .map((d) => `<option value="${esc(d.id)}"${d.id === rt.downloadId ? ' selected' : ''}>${esc(downloadLabel(d))}</option>`)
       .join('');
+    const arrival = rt.arrival && rt.arrival.matchId === current?.id ? rt.arrival : null;
     rtPanel.innerHTML = intro +
       `<div class="mx-rt-form">
         <label class="mx-rt-field"><span>Compare with the preset from</span>
@@ -4537,9 +4587,15 @@ const accent = manifest.chapters[0]
           <label><input type="radio" name="mx-rt-applied" value="unchanged"${rt.appliedAs === 'unchanged' ? ' checked' : ''}> left every slider as the preset set it</label>
           <label><input type="radio" name="mx-rt-applied" value="changed"${rt.appliedAs === 'changed' ? ' checked' : ''}> changed something</label>
         </fieldset>
-        <div class="mx-rt-drop${rt.busy ? ' busy' : ''}" id="mx-rt-drop" role="button" tabindex="0" aria-busy="${rt.busy}">
+        ${arrival
+          ? `<div class="mx-rt-arrival${rt.busy ? ' busy' : ''}" aria-busy="${rt.busy}">
+              <img src="${esc(arrival.thumb)}" alt="" width="56" height="56" />
+              <span class="mx-rt-arrival-name">${esc(rt.busy ? 'Measuring your export…' : arrival.name)}</span>
+              <button type="button" class="btn btn-sm" id="mx-rt-arrival-go"${rt.busy ? ' disabled' : ''}>Check</button>
+            </div>`
+          : `<div class="mx-rt-drop${rt.busy ? ' busy' : ''}" id="mx-rt-drop" role="button" tabindex="0" aria-busy="${rt.busy}">
           ${rt.busy ? 'Measuring your export…' : 'Drop the export here, or <span class="link">choose it</span>'}
-        </div>
+        </div>`}
         <input type="file" id="mx-rt-file" accept="image/jpeg,image/png,image/tiff,image/webp,image/avif,image/heic" hidden />
       </div>` +
       (rt.error ? `<p class="mx-rt-error">${esc(rt.error)}</p>` : '') +
@@ -4687,6 +4743,36 @@ const accent = manifest.chapters[0]
     const f = (e as DragEvent).dataTransfer?.files?.[0];
     if (f) void checkExport(f);
   });
+
+  // An arrival's Check from Add & remove (#check-arrival-data, frontmatter):
+  // its report opens at the Check tab, with the download it matched chosen
+  // and the arrival where the drop zone was. Checking waits for the press.
+  rtPanel.addEventListener('click', async (e) => {
+    const go = (e.target as HTMLElement).closest<HTMLButtonElement>('#mx-rt-arrival-go');
+    if (!go || !rt.arrival || rt.busy) return;
+    const { id, name } = rt.arrival;
+    let file: File;
+    try {
+      const res = await fetch(`/api/original/${encodeURIComponent(id)}`);
+      if (!res.ok) throw new Error(String(res.status));
+      file = new File([await res.blob()], name, { type: res.headers.get('content-type') || 'image/jpeg' });
+    } catch {
+      rt.error = 'Couldn’t read that photo from the archive.';
+      renderRoundTrip();
+      return;
+    }
+    await checkExport(file);
+  });
+  {
+    const raw = document.getElementById('check-arrival-data')?.textContent;
+    const arrival = raw ? JSON.parse(raw) : null;
+    if (arrival) queueMicrotask(async () => {
+      rt.downloadId = arrival.downloadId;
+      rt.arrival = { matchId: arrival.report.id, ...arrival.photo };
+      await openReport(arrival.report);
+      showTab('check');
+    });
+  }
 
   // ── Actions ────────────────────────────────────────────────────────────
   const saveAs = (href: string, filename: string) => {

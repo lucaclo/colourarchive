@@ -22,6 +22,8 @@ book.json.bak
 *.json.*.tmp
 # What the iCloud inbox imported — local only
 inbox.json
+# What arrived while Add & remove wasn't open (src/lib/arrivals.ts) — local only
+arrivals.json
 # Push keys and subscriptions — private
 push.json
 # Devices that opened pages from the Mac (src/lib/devices.ts) — local only

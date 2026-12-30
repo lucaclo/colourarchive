@@ -9,7 +9,8 @@
 // Run it from the repository with `npm run app` (after `npm run app:build`);
 // `npm run app:dist` packages it into a .dmg, and the .zip updater.cjs installs.
 
-const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, safeStorage, shell, utilityProcess } = require('electron');
+const { app, BrowserWindow, Menu, Notification, clipboard, dialog, ipcMain, safeStorage, shell, utilityProcess } = require('electron');
+const { createArrivalNotes } = require('./arrivals-note.cjs');
 const { ensureCerts, localHostName } = require('./certs.cjs');
 const { createNotesKey } = require('./notes-key.cjs');
 const { createUpdater, logUpdate, menuItems: updateMenuItems } = require('./updater.cjs');
@@ -342,6 +343,8 @@ async function openArchive(dataDir) {
       buildMenu();
     } else if (msg?.type === 'activity') {
       activity = { inflight: msg.inflight ?? 0, busy: msg.busy ?? 0, lastDeviceAt: msg.lastDeviceAt ?? null };
+    } else if (msg?.type === 'arrived') {
+      arrivalNotes.arrived(msg.count);
     }
   });
   child.on('exit', (code) => {
@@ -423,6 +426,28 @@ function openMainWindow(page = '/', { inactive = false } = {}) {
   });
   mainWindow.loadURL(`${origin}${page}`);
 }
+
+// --- Photos arriving (#174) ----------------------------------------------
+// A share from the iPad's Shortcut or the iCloud inbox, said in a notification
+// when no window of the app is in front (arrivals-note.cjs). A click opens Add
+// & remove at its Arrived strip.
+
+function openPage(page) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.loadURL(`${origin}${page}`);
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  } else if (server && origin) {
+    openMainWindow(page);
+  }
+}
+
+const arrivalNotes = createArrivalNotes({
+  Notification,
+  front: () => BrowserWindow.getFocusedWindow() !== null,
+  open: openPage,
+});
 
 // --- Choosing where the archive lives ----------------------------------
 

@@ -80,11 +80,14 @@ setInterval(() => {
 // main.cjs to check, install now, or show the app in Finder.
 // capture() asks main.cjs for a picture of the archive window, for the
 // feedback sheet (src/pages/api/feedback/capture.ts); null after 3 s.
+// arrived() passes on photos that arrived, for the app's notification.
 const captures = new Map();
 let captureSeq = 0;
 const macApp = {
   status: null,
   act: (action, page, loopback) => tell({ type: 'app-action', action, page, loopback }),
+  // Photos that arrived (src/lib/arrivals.ts, #174): main.cjs says so when no window is in front.
+  arrived: (count) => tell({ type: 'arrived', count }),
   capture: () =>
     new Promise((resolve) => {
       const id = ++captureSeq;

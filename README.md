@@ -169,16 +169,8 @@ individually and nothing ever claims two photographs were given the same edit.
 
 ### Saving from the share sheet
 
-To send something to the board from any app on the iPad, make an Apple
-Shortcut once (Shortcuts → +):
-
-1. Shortcut details → **Show in Share Sheet**, receiving **URLs** and **Images**.
-2. **If** *Shortcut Input* has any value of type Image:
-   **Get Contents of URL** `https://<your-mac>.local:4321/api/inspiration/add`,
-   method POST, request body Form, field `images` = *Shortcut Input* (File).
-3. **Otherwise**: **Open URLs**
-   `https://<your-mac>.local:4321/inspiration/add?url=` + *Shortcut Input*
-   (URL-encoded with **URL Encode**).
+On the iPad, open `/get` from the Mac and press **Get Shortcut**: photos shared
+to it go to the archive (Add & remove's Arrived strip), links to the board.
 
 A shared page (a post, an article) is followed to the picture it names as its
 own (`og:image`), so sharing a link usually works without saving the image

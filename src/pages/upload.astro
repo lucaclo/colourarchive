@@ -1,14 +1,16 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { readAlbums } from '../lib/albums';
-import { readManifest, readOverrides } from '../lib/manifest';
+import { readManifest, readOverrides, readStore } from '../lib/manifest';
 import { oklchCss, baseKeyOf } from '../lib/color';
-import { GENRE_LABEL } from '../lib/types';
+import { GENRE_LABEL, type Photo } from '../lib/types';
 import { borderlineOf, chapterChoices } from '../lib/borderline';
-import { readInboxLog, latestImport, INBOX_NAME } from '../lib/inbox';
+import { readInboxLog, INBOX_NAME } from '../lib/inbox';
 import { listRemoved } from '../lib/removed';
 import { RAW_EXTENSIONS } from '../lib/raw-formats';
-import { MAX_UPLOAD_BYTES, TOO_BIG_MESSAGE } from '../lib/ingest-batch';
+import { MAX_UPLOAD_BYTES, TOO_BIG_MESSAGE, nearDuplicateNote } from '../lib/ingest-batch';
+import { pendingBatches, readArrivals } from '../lib/arrivals';
+import { downloadForName, listAllDownloads } from '../lib/match/roundtrip-store';
 
 export const prerender = false;
 const manifest = await readManifest();
@@ -41,17 +43,41 @@ const band = manifest.chapters
   })
   .filter((s) => s.n > 0);
 const { albums } = await readAlbums();
-// Issue #137: what the iCloud inbox last brought in (said in Newest order),
-// and anything it had to leave there (a quiet corner note).
+// Issue #137: anything the iCloud inbox had to leave there (a quiet corner note).
 const inbox = await readInboxLog();
 const present = new Set(allPhotos.map((p) => p.id));
-const lastImport = latestImport(inbox.added.filter((a) => present.has(a.id)));
-const importDay = (() => {
-  if (!lastImport) return '';
-  const d = new Date(lastImport.at);
-  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86_400_000);
-  return days === 0 ? 'today' : days === 1 ? 'yesterday' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+// Issue #174: what came in while this page wasn't open (a share from the
+// iPad's Shortcut, the inbox), batch by batch, newest first, until Keep all.
+// Each tile carries its chapter's colour, the edge mark, a near duplicate's
+// name (the test ingest gives a new arrival, against its whole chapter now),
+// and the Check when its camera name matches a Match download.
+const arrivedBatches = pendingBatches(await readArrivals(), present);
+const arrived = await (async () => {
+  if (arrivedBatches.length === 0) return [];
+  const byId = new Map(allPhotos.map((p) => [p.id, p]));
+  const chapterOf = new Map(manifest.chapters.flatMap((c) => c.photos.map((p) => [p.id, c] as const)));
+  const vectors = new Map((await readStore()).map((p) => [p.id, p]));
+  const withVectors = (p: Photo): Photo => ({ ...p, embedding: vectors.get(p.id)?.embedding ?? p.embedding, clipEmbedding: vectors.get(p.id)?.clipEmbedding });
+  const downloads = await listAllDownloads();
+  const named = new Map(arrivedBatches.flatMap((b) => b.ids).map((id) => [id, downloadForName(byId.get(id)!.filename, downloads)]));
+  // The Check opens on the report the preset came from, so only while this Mac
+  // still holds it (kept, or matched since it started). Loaded only when a
+  // name matches: the match session is heavy.
+  const getMatch = [...named.values()].some(Boolean) ? (await import('../lib/match/session')).getMatch : null;
+  return arrivedBatches.flatMap((b) => b.ids.map((id) => {
+    const p = byId.get(id)!;
+    const ch = chapterOf.get(id)!;
+    const found = named.get(id);
+    const download = found && getMatch?.(found.matchId) ? found : null;
+    return {
+      batch: b.id, p, colour: oklchCss(ch.oklch), chapterName: ch.name,
+      dup: nearDuplicateNote(withVectors(p), ch.photos.filter((q) => q.id !== id).map(withVectors)) ?? '',
+      check: download ? `/inspiration?check=${encodeURIComponent(download.id)}&photo=${encodeURIComponent(id)}` : '',
+    };
+  }));
 })();
+// Each chapter's colour by key, for a tile's swatch after a move.
+const chapterColours = Object.fromEntries(manifest.chapters.map((c) => [c.key, oklchCss(c.oklch)]));
 const inboxNoteTitle = inbox.problem
   ? 'The inbox can’t be read'
   : inbox.held.length
@@ -82,6 +108,36 @@ const accent = manifest.chapters[0]
         <button class="btn btn-primary ingest-addbtn" id="add-photos" type="button" data-cmdk="Add photos" data-cmdk-keywords="upload, import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add<span class="ingest-addbtn-more"> photos</span></span></button>
       </div>
     </header>
+
+    {/* Issue #174: what arrived while this page wasn't open, until Keep all.
+        Each photo keeps the grid's own Chapter and Remove (the script gives
+        each tile its chapter picker); nothing arrived, no strip. */}
+    {arrived.length > 0 && (
+      <section class="arrived" id="arrived" aria-labelledby="arrived-title"
+        data-batches={arrivedBatches.map((b) => b.id).join(' ')} data-colours={JSON.stringify(chapterColours)}>
+        <div class="arrived-head">
+          <h2 class="arrived-title" id="arrived-title">Arrived <span class="arrived-n" id="arrived-n">{arrived.length}</span></h2>
+          <button type="button" class="btn btn-sm arrived-keep" id="arrived-keep" data-cmdk="Keep all arrived">Keep all</button>
+        </div>
+        <ul class="arrived-row" id="arrived-row">
+          {arrived.map((a) => (
+            <li class:list={['arr', { moved: a.p.moved }]} data-id={a.p.id} data-batch={a.batch} data-auto={a.p.auto} data-base={a.p.base} data-edge={a.p.edge} data-file={a.p.filename}>
+              <img class="arr-img" src={a.p.derivatives[0].avif} alt={a.p.shown} width="72" height="72" decoding="async" />
+              <div class="arr-foot">
+                <span class="arr-marks" title={[a.chapterName, a.p.edge && !a.p.moved ? '≈' : '', a.dup].filter(Boolean).join(' · ')}>
+                  <span class="arr-swatch" style={`background:${a.colour}`}></span>
+                  {a.p.edge && <span class="arr-edge" aria-hidden="true">≈</span>}
+                  {a.dup && <svg class="arr-dup" viewBox="0 0 12 12" aria-hidden="true"><rect x="0.75" y="0.75" width="7" height="7" /><rect x="4.25" y="4.25" width="7" height="7" /></svg>}
+                </span>
+                <button class="arr-remove" type="button" aria-label={`Remove ${a.p.filename}`}>×</button>
+              </div>
+              {a.dup && <span class="visually-hidden">{a.dup}</span>}
+              {a.check && <a class="arr-check" href={a.check} aria-label={`Check ${a.p.shown}`}>Check</a>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
 
     <form id="form" class="drop" aria-label="Upload photographs" hidden={allPhotos.length > 0}>
       {/* The shared RAW list (#122) and the size ceiling (#113), for the
@@ -162,11 +218,6 @@ const accent = manifest.chapters[0]
             style={`background:${c.colour};flex-grow:${c.n}`} title={`${c.name} ${c.n}`} aria-label={`${c.name} ${c.n}`}></button>
         ))}
       </nav>
-      {lastImport && (
-        <p class="manage-inbox" id="manage-inbox" data-ids={lastImport.ids.join(' ')} hidden>
-          {lastImport.count} added from the inbox, {importDay}
-        </p>
-      )}
       <p class="manage-none" id="manage-none" role="status" hidden></p>
       <div class="bulk-bar" id="bulk-bar" hidden>
         <span class="bulk-count" id="bulk-count">0 selected</span>
@@ -344,6 +395,73 @@ const accent = manifest.chapters[0]
   :global(.results .fit-keeps) { color: color-mix(in oklab, var(--fg) 70%, transparent); }
   :global(.results .fit-new-look) { color: #e0a63a; }
 
+  /* --- Arrived (#174): under the head, one row of 72 px tiles that scrolls
+     sideways on a phone and wraps at the desk; Keep all at its trailing end.
+     It comes in with a short slide (a fade with Reduce Motion). The chapter
+     picker in each tile is built by the script, hence :global. --------- */
+  .arrived {
+    margin: 0 0 var(--sp-4); padding-bottom: var(--sp-4); border-bottom: 1px solid var(--hair);
+    animation: arrivedIn 420ms var(--ease) both;
+  }
+  .arrived[hidden] { display: none; }
+  .arrived.leaving { animation: arrivedOut 220ms var(--ease) both; }
+  @keyframes arrivedIn { from { opacity: 0; translate: 0 -8px; } }
+  @keyframes arrivedOut { to { opacity: 0; translate: 0 -8px; } }
+  @media (prefers-reduced-motion: reduce) {
+    .arrived { animation-name: vtFadeIn; animation-duration: 200ms; }
+    .arrived.leaving { animation: none; }
+  }
+  .arrived-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+  .arrived-title { margin: 0; font-family: var(--font-display); font-style: italic; font-weight: 500; font-size: var(--t-title-2); line-height: 1.1; }
+  .arrived-n { font-family: var(--font-data); font-style: normal; font-size: var(--t-footnote); color: var(--muted); margin-left: 0.35rem; }
+  .arrived-keep { position: relative; flex: 0 0 auto; }
+  .arrived-row { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-3) var(--sp-2); }
+  .arr { --arr-foot: 28px; position: relative; display: flex; flex-direction: column; width: 72px; flex: 0 0 72px; }
+  .arr[hidden] { display: none; }
+  .arr-img { display: block; width: 72px; height: 72px; object-fit: cover; background: var(--border); }
+  .arr-foot { position: relative; display: flex; align-items: center; height: var(--arr-foot); padding-top: 4px; }
+  .arr-foot:has(:global(.arr-chapter:focus-visible)) { outline: 2px solid var(--accent-mix); outline-offset: -2px; }
+  .arr-marks { flex: 1 1 auto; min-width: 0; height: 100%; display: inline-flex; align-items: center; gap: 4px; pointer-events: none; }
+  /* The chapter's colour as a field under the photo, as wide as it, like the band's. */
+  .arr-swatch { position: absolute; top: 0; left: 0; width: 72px; height: 4px; }
+  .arr-edge { color: #f0b54a; font-family: var(--font-ui); font-size: var(--t-caption); line-height: 1; }
+  .arr.moved .arr-edge { display: none; }
+  .arr-dup { flex: 0 0 auto; width: 11px; height: 11px; fill: none; stroke: var(--secondary); stroke-width: 1.3; }
+  .arr-remove {
+    appearance: none; border: 0; background: none; cursor: pointer; flex: 0 0 auto;
+    width: var(--arr-foot); height: var(--arr-foot); margin-right: -6px; border-radius: 50%;
+    font: 400 15px/1 var(--font-ui); color: var(--secondary);
+    transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+  }
+  .arr-remove:hover { color: var(--fg); background: var(--fill); }
+  .arr-remove:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: -2px; }
+  /* The marks are the chapter control, as a cell's caption is: a native
+     picker laid invisibly over them, so a tap opens the system's. */
+  :global(.arr .arr-chapter) {
+    position: absolute; top: 0; bottom: 0; left: 0; width: calc(100% - var(--arr-foot) + 6px);
+    opacity: 0; cursor: pointer; font-size: 16px; appearance: none; border: 0; background: transparent;
+  }
+  .arr-check {
+    display: inline-flex; align-items: center; align-self: flex-start; min-height: var(--arr-foot);
+    font-family: var(--font-ui); font-size: var(--t-caption); font-weight: 500; color: var(--fg);
+    text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule);
+  }
+  .arr-check:hover { text-decoration-color: currentColor; }
+  @media (max-width: 640px) {
+    .arrived-row {
+      flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+      scroll-snap-type: x mandatory; scroll-padding-inline: var(--page-pad);
+      margin-inline: calc(-1 * var(--page-pad)); padding-inline: var(--page-pad);
+    }
+    .arrived-row::-webkit-scrollbar { display: none; }
+    .arr { --arr-foot: var(--hit); scroll-snap-align: start; }
+    .arr-remove { margin-right: 0; }
+    :global(.arr .arr-chapter) { width: calc(100% - var(--arr-foot)); }
+  }
+  /* Keep all draws as a small pill; a finger gets the full height. */
+  /* From the padding box, inside the 1px border: hence the 1px more. */
+  @media (pointer: coarse) { .arrived-keep::after { content: ''; position: absolute; inset: calc((2rem - var(--hit)) / 2 - 1px) 0; } }
+
   .manage { margin-top: 0.8rem; }
   .drop:not([hidden]) ~ .manage { margin-top: 4rem; }
   .manage-top { display: flex; align-items: center; gap: var(--sp-2) var(--sp-3); flex-wrap: wrap; margin-bottom: var(--sp-4); }
@@ -386,9 +504,6 @@ const accent = manifest.chapters[0]
     .manage { --mb-h: 14px; }
     .manage-band { height: var(--hit); padding: 0; margin: calc(-1 * var(--sp-2)) 0 0; align-items: center; }
   }
-  .manage-inbox { margin: 0 0 0.8rem; font-size: var(--t-footnote); color: var(--secondary); }
-  .manage-inbox::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--fg); margin-right: 0.5rem; vertical-align: 0.1em; }
-  :global(.cell.from-inbox)::after { content: ''; position: absolute; top: 6px; left: 6px; width: 7px; height: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.35); pointer-events: none; }
 
   /* Issue #137: a note in the bottom-left corner, clear of the tab bar, not a
      card over the grid — Scout's map note, in the same words. Global, because
@@ -788,6 +903,8 @@ const accent = manifest.chapters[0]
   const manage = document.getElementById('manage');
   const manageCount = document.getElementById('manage-count');
   const manageSearchBox = document.getElementById('manage-search-box');
+  // The Arrived strip (#174); its wiring is near the end.
+  const arrivedEl = document.getElementById('arrived');
   // The chapter band (its press and its mark are further down). Shown in
   // Colour order over a full grid: not in Newest, nor with the edge filter
   // on, nor while a search is showing its photos, nor over no photos.
@@ -924,6 +1041,8 @@ const accent = manifest.chapters[0]
       xhr.addEventListener('abort', () => { run.inflight.delete(xhr); resolve(null); });
       const fd = new FormData();
       fd.append('photos', file);
+      // Sent from here, so it isn't an arrival for the strip (#174).
+      fd.append('from', 'page');
       xhr.send(fd);
     });
   }
@@ -1324,6 +1443,7 @@ const accent = manifest.chapters[0]
         if (sel) sel.value = where.auto ? 'auto' : where.base;
         paintCaption(cell, where.name, where.key);
       }
+      paintTile(id, where);
       const row = results.querySelector(`li[data-id="${id}"]`);
       if (row) {
         const ch = row.querySelector('.ch');
@@ -1384,10 +1504,6 @@ const accent = manifest.chapters[0]
       : [...fresh, ...colourOrder.filter((c) => c.isConnected)];
     grid.append(...sorted);
     for (const b of orderBox.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.order === order));
-    const inboxLine = document.getElementById('manage-inbox');
-    if (inboxLine) inboxLine.hidden = order !== 'newest';
-    const fromInbox = new Set((inboxLine?.dataset.ids || '').split(' ').filter(Boolean));
-    for (const c of cells) c.classList.toggle('from-inbox', order === 'newest' && fromInbox.has(c.dataset.id));
     syncBand();
     try { localStorage.setItem(ORDER_KEY, order); } catch {}
   }
@@ -1497,6 +1613,7 @@ const accent = manifest.chapters[0]
     // Real cells only: the pending tile (U1) for this photo is still there.
     if (manageCount) countTo(manageCount, grid.querySelectorAll(':scope > .cell').length);
     syncBand();
+    syncArrived();
   }
 
   // ======================================================================
@@ -1803,6 +1920,7 @@ const accent = manifest.chapters[0]
     if (manage) manage.hidden = empty && Boolean(document.getElementById('removed-open')?.hidden);
     if (manageSearchBox) manageSearchBox.hidden = empty;
     syncBand();
+    syncArrived();
   }
   // Its rise, fuse, held clock and swipe are lib/ui/undo-life.ts (round 20), which
   // runs the Undo window when it's there; a plain timer when it isn't.
@@ -2294,6 +2412,70 @@ const accent = manifest.chapters[0]
 
     // --- remove (Undo for a few seconds after) ---
     if (target.classList.contains('cell-remove')) removeLater([cell.dataset.id]);
+  });
+
+  // ======================================================================
+  //  Arrived (#174): the photos that came in while the page wasn't open.
+  //  Each is in the grid too, and its tile follows its cell: a move repaints
+  //  the swatch, a removal takes the tile out and Undo brings it back. Keep
+  //  all marks the batches the page was served with as seen.
+  // ======================================================================
+  const arrivedN = document.getElementById('arrived-n');
+  const ARRIVED_COLOURS = JSON.parse(arrivedEl?.dataset.colours || '{}');
+  const tileFor = (id) => arrivedEl?.querySelector(`.arr[data-id="${CSS.escape(id)}"]`);
+  let arrivedKept = false;
+  /** Tiles shown for the photos still in the grid; no strip when none is. */
+  function syncArrived() {
+    if (!arrivedEl || arrivedKept) return;
+    let n = 0;
+    for (const t of arrivedEl.querySelectorAll('.arr')) {
+      t.hidden = !cellFor(t.dataset.id);
+      if (!t.hidden) n++;
+    }
+    arrivedN.textContent = String(n);
+    arrivedEl.hidden = n === 0;
+  }
+  /** A tile after its photo moved: the chapter's colour, the picker, the edge mark. */
+  function paintTile(id, where) {
+    const tile = tileFor(id);
+    if (!tile) return;
+    tile.dataset.base = where.base;
+    tile.classList.toggle('moved', where.base !== tile.dataset.auto);
+    const swatch = tile.querySelector('.arr-swatch');
+    if (swatch && ARRIVED_COLOURS[where.key]) swatch.style.background = ARRIVED_COLOURS[where.key];
+    const sel = tile.querySelector('.arr-chapter');
+    if (sel) { sel.value = where.auto ? 'auto' : where.base; sel.title = where.name; }
+  }
+  for (const tile of arrivedEl?.querySelectorAll('.arr') || []) {
+    const sel = chapterSelect('arr-chapter', tile.dataset.id, tile.dataset.auto, tile.dataset.base, tile.dataset.file || 'this photo');
+    sel.title = tile.querySelector('.arr-marks')?.title || '';
+    tile.querySelector('.arr-foot')?.prepend(sel);
+  }
+  arrivedEl?.addEventListener('change', (e) => {
+    const sel = e.target.closest('.arr-chapter');
+    if (sel) onChapterChange(sel);
+  });
+  arrivedEl?.addEventListener('click', async (e) => {
+    const remove = e.target.closest('.arr-remove');
+    if (remove) {
+      const tile = remove.closest('.arr');
+      removeLater([tile.dataset.id]);
+      // On to the next photo's ×, as Removed's list goes on to the next Restore.
+      const next = [...arrivedEl.querySelectorAll('.arr:not([hidden]) .arr-remove')];
+      (next[0] || document.getElementById('add-photos'))?.focus({ preventScroll: true });
+      return;
+    }
+    const keep = e.target.closest('#arrived-keep');
+    if (!keep || window.caBusy?.isBusy(keep)) return;
+    window.caBusy?.setBusy(keep, true);
+    const ok = await post('/api/arrivals', { keep: (arrivedEl.dataset.batches || '').split(' ').filter(Boolean) });
+    window.caBusy?.setBusy(keep, false);
+    if (!ok) { showUndo('Couldn’t keep them', false); setTimeout(hideUndo, 4000); return; }
+    arrivedKept = true;
+    document.getElementById('add-photos')?.focus({ preventScroll: true });
+    const away = () => { arrivedEl.hidden = true; arrivedEl.classList.remove('leaving'); };
+    if (lessMotion.matches) away();
+    else { arrivedEl.classList.add('leaving'); arrivedEl.addEventListener('animationend', away, { once: true }); }
   });
 
   async function post(url, body) {

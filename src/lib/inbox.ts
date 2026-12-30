@@ -6,6 +6,7 @@ import { MAX_UPLOAD_BYTES, RAW_MESSAGE, ingestBatch } from './ingest-batch';
 import { isRawFilename } from './raw-formats';
 import { readStore } from './manifest';
 import { whileBusy } from './busy';
+import { recordArrival } from './arrivals';
 
 // Issue #137: an inbox folder in iCloud Drive that Lightroom on the iPad
 // exports straight into, so adding a photo no longer needs the Mac's server
@@ -244,6 +245,8 @@ async function scanOnce(s: State): Promise<InboxLog> {
       }
     }
     if (added.length) console.log(`[inbox] ${added.length} added from the inbox`);
+    // One scan, one batch for Add & remove's Arrived strip (#174).
+    await recordArrival('inbox', added.map((a) => a.id));
   }
 
   const changed =
