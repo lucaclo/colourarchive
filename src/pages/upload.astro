@@ -59,10 +59,16 @@ const arrived = await (async () => {
   const vectors = new Map((await readStore()).map((p) => [p.id, p]));
   const withVectors = (p: Photo): Photo => ({ ...p, embedding: vectors.get(p.id)?.embedding ?? p.embedding, clipEmbedding: vectors.get(p.id)?.clipEmbedding });
   const downloads = await listAllDownloads();
+  const named = new Map(arrivedBatches.flatMap((b) => b.ids).map((id) => [id, downloadForName(byId.get(id)!.filename, downloads)]));
+  // The Check opens on the report the preset came from, so only while this Mac
+  // still holds it (kept, or matched since it started). Loaded only when a
+  // name matches: the match session is heavy.
+  const getMatch = [...named.values()].some(Boolean) ? (await import('../lib/match/session')).getMatch : null;
   return arrivedBatches.flatMap((b) => b.ids.map((id) => {
     const p = byId.get(id)!;
     const ch = chapterOf.get(id)!;
-    const download = downloadForName(p.filename, downloads);
+    const found = named.get(id);
+    const download = found && getMatch?.(found.matchId) ? found : null;
     return {
       batch: b.id, p, colour: oklchCss(ch.oklch), chapterName: ch.name,
       dup: nearDuplicateNote(withVectors(p), ch.photos.filter((q) => q.id !== id).map(withVectors)) ?? '',
