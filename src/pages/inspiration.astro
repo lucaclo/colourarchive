@@ -495,7 +495,7 @@ const accent = manifest.chapters[0]
 
         <!-- Tabs mirror Lightroom's own panel order, so what you read here maps
              onto where you'll type it there. -->
-        <nav class="mx-tabs" id="mx-tabs" role="tablist" data-seg="line">
+        <nav class="mx-tabs" id="mx-tabs" role="tablist" data-seg="line" data-edges>
           <button type="button" role="tab" data-tab="light" class="on" aria-selected="true">Light</button>
           <button type="button" role="tab" data-tab="colour" aria-selected="false">Colour</button>
           <button type="button" role="tab" data-tab="details" aria-selected="false">Details</button>
@@ -3046,6 +3046,7 @@ const accent = manifest.chapters[0]
       const row = document.createElement('ul');
       row.className = 'mx-ref-thumbs';
       row.setAttribute('aria-label', 'More references');
+      row.dataset.edges = '';   // its edges fade where there's more (lib/ui/edges.ts)
       row.append(...rest.map((r, k) => {
         const li = document.createElement('li');
         li.className = 'mx-ref mx-ref-thumb';

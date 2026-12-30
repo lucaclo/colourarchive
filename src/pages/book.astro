@@ -136,7 +136,7 @@ const accent = manifest.chapters[0]
 
     <section class="book-floor" id="book-floor" hidden aria-label="Order read from the floor">
       <p class="book-floor-head" id="book-floor-head"></p>
-      <ol class="book-floor-strip" id="book-floor-strip"></ol>
+      <ol class="book-floor-strip" id="book-floor-strip" data-edges></ol>
       <div class="book-floor-actions">
         <button type="button" class="book-floor-use" id="book-floor-use">Use this order</button>
         <button type="button" class="book-floor-cancel" id="book-floor-cancel">Leave it</button>
@@ -169,11 +169,11 @@ const accent = manifest.chapters[0]
           to place from; the order is never changed for you. */}
       <div class="book-rhymes" id="book-rhymes" hidden>
         <p class="book-rhymes-head" id="book-rhymes-head"></p>
-        <ul class="book-rhymes-list" id="book-rhymes-list"></ul>
+        <ul class="book-rhymes-list" id="book-rhymes-list" data-edges></ul>
       </div>
       {/* Issue #141: one tick per page, its height the page's lightness, its
           colour the page's colour; a mark where neighbouring spreads jolt. */}
-      <div class="book-rhythm" id="book-rhythm" role="img" aria-label="The book’s rhythm, page by page"></div>
+      <div class="book-rhythm" id="book-rhythm" data-edges role="img" aria-label="The book’s rhythm, page by page"></div>
       <p class="book-rhythm-note" id="book-rhythm-note"></p>
       <div class="book-spread-list" id="book-spread-list"></div>
     </section>
@@ -641,7 +641,9 @@ const accent = manifest.chapters[0]
     const el = document.getElementById('book-count');
     // The page count lives in the tools row (#book-check), with the print
     // service's limits beside it.
-    if (el) el.textContent = `${included} of ${cells.length}`;
+    // It rolls to its new number (lib/ui/roll.ts, Round 20 D2).
+    if (el && window.caRoll) window.caRoll(el, [included, ' of ', cells.length]);
+    else if (el) el.textContent = `${included} of ${cells.length}`;
   }
 
   // --- Chapter menus, filled on first touch ---------------------------------

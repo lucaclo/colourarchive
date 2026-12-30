@@ -71,7 +71,8 @@ export interface UndoLife {
   hide(now?: boolean): void;
 }
 
-const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+// Lazily, so Clock can be tested without a window.
+const reduce = { get matches() { return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; } };
 const curve = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 
 export function undoLife(bar: HTMLElement): UndoLife {

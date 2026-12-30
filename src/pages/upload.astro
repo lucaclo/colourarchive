@@ -1471,7 +1471,7 @@ const accent = manifest.chapters[0]
     if (manage) manage.hidden = false;
     if (manageSearchBox) manageSearchBox.hidden = false;
     // Real cells only: the pending tile (U1) for this photo is still there.
-    if (manageCount) manageCount.textContent = String(grid.querySelectorAll(':scope > .cell').length);
+    if (manageCount) countTo(manageCount, grid.querySelectorAll(':scope > .cell').length);
     syncBand();
   }
 
@@ -1766,9 +1766,14 @@ const accent = manifest.chapters[0]
   undoBar.append(undoText, undoBtn);
   document.body.appendChild(undoBar);
 
+  // Counts roll to their new number (lib/ui/roll.ts, Round 20 D2).
+  function countTo(el, n) {
+    if (window.caRoll) window.caRoll(el, [n]);
+    else el.textContent = String(n);
+  }
   function refreshCounts() {
     if (!grid) return;
-    if (manageCount) manageCount.textContent = String(grid.querySelectorAll(':scope > .cell').length);
+    if (manageCount) countTo(manageCount, grid.querySelectorAll(':scope > .cell').length);
     const empty = grid.children.length === 0;
     // Kept while Removed has something in it, so the last photo can come back.
     if (manage) manage.hidden = empty && Boolean(document.getElementById('removed-open')?.hidden);
@@ -1863,7 +1868,7 @@ const accent = manifest.chapters[0]
 
   function setRemovedCount(n) {
     removedTotal = Math.max(0, n);
-    if (removedCountEl) removedCountEl.textContent = String(removedTotal);
+    if (removedCountEl) countTo(removedCountEl, removedTotal);
     if (removedOpen) removedOpen.hidden = removedTotal === 0;
     refreshCounts();
   }
@@ -1881,7 +1886,7 @@ const accent = manifest.chapters[0]
     return li;
   }
   function paintRemoved() {
-    removedN.textContent = String(removedItems.length);
+    countTo(removedN, removedItems.length);
     removedEmpty.textContent = `Empty · ${fmtBytes(removedItems.reduce((sum, i) => sum + i.bytes, 0))}`;
     removedConfirmText.textContent = `Delete ${removedItems.length} for good?`;
   }

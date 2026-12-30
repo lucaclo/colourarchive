@@ -15,7 +15,7 @@ export function edgeSizes(scrollLeft: number, scrollWidth: number, clientWidth: 
   const room = scrollWidth - clientWidth;
   if (room <= 1) return { l: 0, r: 0, over: false };
   // Safari's rubber band can take scrollLeft past either end.
-  const x = Math.min(Math.max(Math.abs(scrollLeft), 0), room);
+  const x = Math.min(Math.max(scrollLeft, 0), room);
   return { l: Math.min(x, edge), r: Math.min(room - x, edge), over: true };
 }
 
@@ -32,11 +32,21 @@ function watch(row: HTMLElement) {
   if (watched.has(row)) return;
   watched.add(row);
   let queued = 0;
-  const soon = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; paint(row); }); };
-  row.addEventListener('scroll', soon, { passive: true });
   // Its own size, and what's in it: cards arriving, a strip filled at runtime.
-  new ResizeObserver(soon).observe(row);
-  new MutationObserver(soon).observe(row, { childList: true, subtree: true });
+  // A row taken off the page (Match's references, rebuilt each time) lets go.
+  const sized = new ResizeObserver(() => soon());
+  const filled = new MutationObserver(() => soon());
+  const soon = () => {
+    if (queued) return;
+    queued = requestAnimationFrame(() => {
+      queued = 0;
+      if (!row.isConnected) { sized.disconnect(); filled.disconnect(); watched.delete(row); return; }
+      paint(row);
+    });
+  };
+  row.addEventListener('scroll', soon, { passive: true });
+  sized.observe(row);
+  filled.observe(row, { childList: true, subtree: true });
   row.addEventListener('load', soon, true);
   paint(row);
 }

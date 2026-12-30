@@ -2179,7 +2179,8 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       if (d.ok) {
         if (next) state?.shared.add(id); else state?.shared.delete(id);
         syncShare(f);
-        showNote(next ? 'Shared. It shows on the published Scout after the next publish.' : 'No longer shared, from the next publish.');
+        // The button says so itself, where the note at the foot used to (Round 20 D7).
+        if (next) window.caDone?.(shareBtn, 'Shared');
       } else if (d.needsPlace) {
         showNote('It needs a place to appear on the map.', { label: 'Place it in Scout', href: `/scout?place=${encodeURIComponent(id)}&then=share` });
       } else showNote('Couldn’t save that. Try again.');
@@ -2572,7 +2573,8 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   });
   lbChapters?.addEventListener('click', async (e) => {
     const opt = e.target.closest('.lbc-opt[data-chapter]');
-    if (opt) return moveOpenPhoto(opt);
+    // The chosen row blinks as it's taken (Round 20 D13); the menu stays to say where it went.
+    if (opt) { window.caBlink?.(opt, () => {}); return moveOpenPhoto(opt); }
     // The page is ordered at render time, so a moved photo only takes its
     // new place on the next load — reopened on the same photo.
     if (e.target.closest('[data-reload]')) {
@@ -3399,7 +3401,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       d.style.background = hex;
       return d;
     }));
-    trayCount.textContent = String(ranked.length);
+    countTo(trayCount, [ranked.length]);
     trayClear.hidden = ranked.length > 0;
     const items = [];
     for (const hit of ranked.slice(0, TRAY_MAX)) {
@@ -3516,7 +3518,8 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     // The pieces are buttons: the row is hidden from screen readers only while it holds colour dots.
     trayDots.removeAttribute('aria-hidden');
     if (had >= 0) (facts[Math.min(had, facts.length - 1)] || trayClear).focus();
-    trayCount.textContent = pending ? '' : closest ? `Closest ${matches.length}` : String(matches.length);
+    if (pending) trayCount.textContent = '';
+    else countTo(trayCount, closest ? ['Closest ', matches.length] : [matches.length]);
     trayClear.hidden = false;
     if (pending) { if (!matches.length) trayList.replaceChildren(); return; }
     trayList.setAttribute('aria-label', `${closest ? 'Closest to' : 'Best matches for'} ${q}`);
@@ -3626,6 +3629,35 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       archiveEmpty.hidden = anyVisible;
       if (!anyVisible) updateArchiveEmptyMessage();
     }
+    paintCounts();
+  }
+  // The counts follow what's shown (Round 20, D2): the cover's and the
+  // colophon's "N photographs · M chapters" (an album's "N photographs"), and
+  // each chapter's own count, under a filter or a search. A change after
+  // something was pressed rolls (lib/ui/roll.ts); at load the number is set.
+  function plural(n, word) { return `${word}${n === 1 ? '' : 's'}`; }
+  function countTo(el, parts) {
+    if (window.caRoll) window.caRoll(el, parts);
+    else el.textContent = parts.join('');
+  }
+  function paintCounts() {
+    if (!frameEls.length) return;
+    let shown = 0;
+    let chapters = 0;
+    collageEls.forEach((c) => {
+      const n = countVisible(c);
+      shown += n;
+      if (n) chapters++;
+      const num = c.previousElementSibling?.querySelector?.('.chapter-count-n');
+      if (!num || !n) return;
+      countTo(num, [n]);
+      const word = num.nextSibling;
+      if (word && word.nodeType === Node.TEXT_NODE && word.data !== ` ${plural(n, 'photograph')}`) word.data = ` ${plural(n, 'photograph')}`;
+    });
+    const parts = album
+      ? [album.filter(frameShown).length, ` ${plural(album.filter(frameShown).length, 'photograph')}`]
+      : [shown, ` ${plural(shown, 'photograph')} · `, chapters, ` ${plural(chapters, 'chapter')}`];
+    for (const el of document.querySelectorAll('[data-count]')) countTo(el, parts);
   }
   function applyView(v) {
     view = v;
@@ -3720,8 +3752,9 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   genreMenu?.addEventListener('click', (e) => {
     const li = e.target.closest('[data-genre]');
     if (!li) return;
-    closeGenre();
     if (li.dataset.genre !== genre) relayout(() => applyGenre(li.dataset.genre, li.dataset.label || li.textContent.trim()));
+    // The chosen row blinks, then the menu goes (lib/ui/menu-blink.ts, Round 20 D13).
+    if (window.caBlink) window.caBlink(li, closeGenre); else closeGenre();
   });
   document.addEventListener('click', (e) => {
     // A piece in the tray belongs to the search in the menu.
@@ -4034,7 +4067,8 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     void import('../lib/ui/save-photos').then(({ startSave }) => {
       const btn = document.getElementById('lb-save') as HTMLButtonElement;
       const photo = document.getElementById('lb-img') as HTMLImageElement;
-      const save = startSave({ btn, photos: () => (photo.dataset.id ? [photo.dataset.id] : []) });
+      // Saved, the button says so itself (lib/ui/done.ts, Round 20 D7).
+      const save = startSave({ btn, photos: () => (photo.dataset.id ? [photo.dataset.id] : []), done: () => window.caDone?.(btn, 'Saved') });
       new MutationObserver(save.reset).observe(photo, { attributeFilter: ['data-id'] });
     });
   }

@@ -70,8 +70,9 @@ type Aim = { kind: 'wrap' | 'photo' | 'free'; el: Element | null };
 
 export function startRing() {
   if (matchMedia(TOUCH).matches) return;
-  const ring = document.getElementById('cursor-ring');
-  if (!ring) return;
+  const found = document.getElementById('cursor-ring');
+  if (!found) return;
+  const ring: HTMLElement = found;
   const wraps = document.body.classList.contains('ring-pointer');
   let mx = -100;
   let my = -100;

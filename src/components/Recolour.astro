@@ -85,7 +85,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
 
       <section class="rc-strip" id="rc-strip" aria-labelledby="rc-strip-k" hidden>
         <h3 class="rc-k" id="rc-strip-k">From Inspiration<span class="rc-count" id="rc-strip-count"></span></h3>
-        <ul class="rc-strip-list" id="rc-strip-list"></ul>
+        <ul class="rc-strip-list" id="rc-strip-list" data-edges></ul>
       </section>
     </div>
 
@@ -449,7 +449,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
   .rc-strip-list {
     display: flex; gap: 10px; margin: 0; padding: 0 0 6px; list-style: none;
     overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none;
-    mask-image: linear-gradient(90deg, #000 calc(100% - 2.5rem), transparent);
+    /* Its edges fade where there's more (data-edges, Round 20 D6). */
   }
   .rc-strip-list::-webkit-scrollbar { display: none; }
   .rc-strip-list > li { flex: none; scroll-snap-align: start; }
