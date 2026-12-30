@@ -1295,7 +1295,12 @@ const accent = manifest.chapters[0]
     if (edgeFilter) edgeFilter.hidden = n === 0 && edgeFilter.getAttribute('aria-pressed') !== 'true';
   }
 
-  async function moveTo(ids, value) {
+  async function moveTo(ids, value, undoing = false) {
+    // Where each was filed, by hand or automatic, for Undo (#116).
+    const was = ids.flatMap((id) => {
+      const c = cellFor(id);
+      return c ? [[id, c.dataset.base !== c.dataset.auto ? c.dataset.base : 'auto']] : [];
+    });
     let data;
     try {
       const res = await fetch('/api/chapter', {
@@ -1329,7 +1334,26 @@ const accent = manifest.chapters[0]
       }
     }
     refreshEdgeCount();
+    if (!undoing) offerUndo(was, data.landed);
     return data.landed;
+  }
+
+  // #116: a move has an Undo, like Remove, in the bar albums use (lib/ui/undo-bar,
+  // handed over by the module script below). One bar at a time: a removal waiting
+  // on its own Undo goes now. Undo files each photo back as it was, one call per chapter.
+  function offerUndo(was, landed) {
+    const back = was.filter(([id, from]) => landed[id] && (landed[id].auto ? 'auto' : landed[id].base) !== from);
+    if (!back.length || !window.caUndo) return;
+    if (pending) commitRemoval();
+    hideUndo();
+    const names = [...new Set(back.map(([id]) => landed[id].name))];
+    const text = back.length === 1 ? `Moved to ${names[0]}` : names.length === 1 ? `Moved ${back.length} to ${names[0]}` : `Moved ${back.length}`;
+    window.caUndo.showUndoBar({ text, undo: async () => {
+      const by = new Map();
+      for (const [id, from] of back) by.set(from, [...(by.get(from) || []), id]);
+      const ok = await Promise.all([...by].map(([from, group]) => moveTo(group, from, true)));
+      if (ok.includes(null)) { showUndo('Couldn’t move it back', false); setTimeout(hideUndo, 4000); }
+    } });
   }
 
   // Restore the picker to what the photo is filed under when a move fails,
@@ -1786,6 +1810,7 @@ const accent = manifest.chapters[0]
   const undoLife = () => (undoLifeOf ??= window.caUndoLife?.(undoBar) ?? null);
   /** True when the bar's own clock runs `o.ms`. */
   function showUndo(text, withUndo, o = {}) {
+    window.caUndo?.hideUndoBar(); // a move's Undo (#116) shares the spot
     undoText.textContent = text;
     undoBtn.hidden = !withUndo;
     const life = undoLife();
@@ -2290,9 +2315,12 @@ const accent = manifest.chapters[0]
   import '../lib/ui/motion-maker';
   import { startAlbumSelect } from '../lib/ui/album-select';
   import { pairRaws } from '../lib/raw-formats';
+  import { hideUndoBar, showUndoBar } from '../lib/ui/undo-bar';
 
   // U3: the inline script above pairs each batch's RAWs with their JPEGs.
   (window as Window & { pairRaws?: typeof pairRaws }).pairRaws = pairRaws;
+  // #116: and a chapter move offers Undo in the shared bar.
+  (window as Window & { caUndo?: { showUndoBar: typeof showUndoBar; hideUndoBar: typeof hideUndoBar } }).caUndo = { showUndoBar, hideUndoBar };
 
   startAlbumSelect();
 </script>

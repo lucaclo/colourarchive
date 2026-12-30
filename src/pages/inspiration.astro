@@ -1923,10 +1923,20 @@ const accent = manifest.chapters[0]
   .urlrow button { border-radius: var(--r-pill); }
   .results :global(.ch) { font-family: var(--font-note); font-style: italic; text-transform: none; letter-spacing: 0; font-size: var(--t-footnote); }
 
-  /* Four choices and the colour dot don't fit a phone's width at full pad. */
+  /* Four choices and the colour dot don't fit a phone's width at full pad.
+     At 0.7rem the dot stuck out 4 px at 375 px and the page zoomed out; under
+     360 px it takes the next row rather than leave the screen. */
   @media (max-width: 640px) {
-    .insp-groupby button { padding: 0 0.7rem; }
-    .insp-groupbar { gap: var(--sp-2); }
+    .insp-groupby button { padding: 0 0.55rem; }
+    .insp-groupbar { gap: var(--sp-2); flex-wrap: wrap; }
+    .insp-cf { margin-left: 0; }
+  }
+  /* Under 360 px the title, its count, Recolour and the word Add don't fit one
+     row: Add drops to its icon too (the word stays for VoiceOver). */
+  @media (max-width: 359px) {
+    .insp-groupby button { padding: 0 0.45rem; }
+    .insp-addbtn { width: var(--hit); padding: 0; }
+    #add-toggle-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
 
   .insp-chtitle {
