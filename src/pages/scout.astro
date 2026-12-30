@@ -1529,7 +1529,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .round,
   .seg {
     background: color-mix(in oklab, var(--bg) 86%, #000);
-    border: 1px solid var(--border);
+    border: var(--hl) solid var(--border);
     /* Regular variant — this is the single most load-bearing glass surface on
        the page (every panel, sheet, chip and round button shares it), text
        and control-heavy, floating over the map. Was 10px, well under Apple's
@@ -1582,7 +1582,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     max-width: min(26rem, calc(100vw - 2.4rem));
     padding: 0.6rem 0.7rem;
     background: color-mix(in oklab, var(--bg) 92%, #000);
-    border: 1px solid var(--border);
+    border: var(--hl) solid var(--border);
     border-left: 2px solid #e0603a;
     border-radius: 2px;
     box-shadow: 0 6px 20px -6px color-mix(in oklab, black 45%, transparent),
@@ -1619,7 +1619,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     background: var(--glass-bg-strong);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-edge);
+    border: var(--hl) solid var(--glass-edge);
     border-radius: var(--r-md);
     box-shadow: var(--glass-shadow);
     font-family: var(--font-ui);
@@ -1701,7 +1701,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     max-width: min(17rem, calc(100vw - 1.6rem));
     padding: 0.55rem 0.7rem;
     background: color-mix(in oklab, var(--bg) 92%, #000);
-    border: 1px solid var(--border);
+    border: var(--hl) solid var(--border);
     border-left: 2px solid #e0603a;
     border-radius: 2px;
     box-shadow: 0 6px 20px -6px color-mix(in oklab, black 45%, transparent),
@@ -1753,7 +1753,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     width: min(32rem, calc(100vw - 2rem));
     max-height: min(44rem, calc(100dvh - 3rem));
     padding: 0;
-    border: 1px solid var(--border);
+    border: var(--hl) solid var(--border);
     border-radius: var(--r-md);
     background: color-mix(in oklab, var(--bg) 96%, #000);
     color: var(--fg);
@@ -1772,7 +1772,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     align-items: center;
     justify-content: space-between;
     padding: 0.8rem 1rem 0.6rem;
-    border-bottom: 1px solid var(--rule);
+    border-bottom: var(--hl) solid var(--rule);
   }
   .glossary-title {
     margin: 0;
@@ -2288,7 +2288,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .mine-suggest-list :global(.ms-actions) { display: flex; gap: 0.25rem; }
   .mine-suggest-list :global(.ms-actions button) {
     appearance: none; cursor: pointer; font: 500 var(--t-caption) var(--font-ui); min-height: 32px; padding: 0 0.7rem;
-    border-radius: var(--r-pill); border: 1px solid var(--rule); background: none; color: var(--fg);
+    border-radius: var(--r-pill); border: var(--hl) solid var(--rule); background: none; color: var(--fg);
   }
   .mine-suggest-list :global(.ms-actions button.ms-yes) { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 
@@ -2542,7 +2542,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     /* 44px is the field target on this page; a checkbox row keeps it. */
     min-height: var(--hit);
     padding: 0 0.5rem;
-    border: 1px solid var(--border);
+    border: var(--hl) solid var(--border);
     border-radius: 999px;
     font-family: var(--font-ui);
     font-size: var(--t-caption);
@@ -2727,7 +2727,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
        floating over the map. */
     backdrop-filter: blur(20px) saturate(1.2);
     -webkit-backdrop-filter: blur(20px) saturate(1.2);
-    border: 1px solid var(--border);
+    border: var(--hl) solid var(--border);
     overflow: hidden;
   }
   .monthgrid[hidden] { display: none; }
@@ -2877,12 +2877,12 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     line-height: 1.45;
     color: var(--fg);
     background: color-mix(in oklab, var(--bg) 78%, var(--fg) 6%);
-    border: 1px solid var(--border);
+    border: var(--hl) solid var(--border);
     border-radius: 8px;
     padding: 0.45rem 0.55rem;
   }
   .note-kept, .note-say { font-size: var(--t-caption); color: var(--muted); margin: 0; }
-  .note-check { display: grid; gap: 0.4rem; padding: 0.5rem 0; border-top: 1px solid var(--separator); border-bottom: 1px solid var(--separator); }
+  .note-check { display: grid; gap: 0.4rem; padding: 0.5rem 0; border-top: var(--hl) solid var(--separator); border-bottom: var(--hl) solid var(--separator); }
   .note-check[hidden] { display: none; }
   .note-check-lines { margin: 0; font-family: var(--font-ui); font-size: var(--t-caption); color: var(--fg); white-space: pre-line; }
   .note-check-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; max-height: 14rem; overflow-y: auto; }
@@ -2923,7 +2923,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     font-size: var(--t-caption);
     color: var(--fg);
     background: var(--fill);
-    border: 1px solid var(--separator);
+    border: var(--hl) solid var(--separator);
     border-radius: var(--r-sm);
     padding: 0.35rem 0.7rem;
     transition: border-color 160ms var(--ease), box-shadow 260ms var(--ease);
@@ -3008,7 +3008,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .mx-addref-strip[hidden] { display: none; }
   .mx-addref-strip { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0 0; padding: 0; list-style: none; max-height: 11rem; overflow-y: auto; }
   :global(.mx-addref-pick) {
-    appearance: none; background: transparent; border: 1px solid var(--border); cursor: pointer;
+    appearance: none; background: transparent; border: var(--hl) solid var(--border); cursor: pointer;
     padding: 0; border-radius: 2px; overflow: hidden; width: 3rem; height: 3rem; flex: 0 0 auto;
     transition: border-color 160ms;
   }
@@ -3811,7 +3811,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .searchbox input {
     width: 100%;
     background: var(--fill);
-    border: 1px solid var(--separator);
+    border: var(--hl) solid var(--separator);
     border-radius: var(--r-sm);
     color: var(--fg);
     font-family: var(--font-ui);
@@ -3862,7 +3862,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     max-height: 15rem;
     overflow-y: auto;
     background: color-mix(in oklab, var(--bg) 96%, #000);
-    border: 1px solid var(--border);
+    border: var(--hl) solid var(--border);
     border-radius: 10px;
     backdrop-filter: blur(20px) saturate(1.2);
     -webkit-backdrop-filter: blur(20px) saturate(1.2);
@@ -3950,7 +3950,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .kept-push[hidden] { display: none; }
   .kept-push button {
     appearance: none; cursor: pointer; min-height: 30px; padding: 0 0.75rem; border-radius: var(--r-pill);
-    border: 1px solid var(--rule); background: none; color: var(--fg); font: 500 var(--t-caption-2) var(--font-ui);
+    border: var(--hl) solid var(--rule); background: none; color: var(--fg); font: 500 var(--t-caption-2) var(--font-ui);
   }
   .kept-push button[aria-pressed='true'] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
   .kept-push-say { font-size: var(--t-caption-2); color: var(--muted); }
@@ -3997,7 +3997,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     font-size: var(--t-caption);
     color: var(--fg);
     background: color-mix(in oklab, var(--bg) 92%, #000);
-    border: 1px solid var(--border);
+    border: var(--hl) solid var(--border);
     /* The app's small-pill tier — same value as .offline-pill in global.css. */
     backdrop-filter: blur(12px) saturate(1.15);
     -webkit-backdrop-filter: blur(12px) saturate(1.15);
@@ -4309,7 +4309,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     background-size: 100% 40%, auto, auto;
     background-position: left bottom, 0 0, 0 0;
     background-repeat: no-repeat, repeat, repeat;
-    border: 1px solid var(--border);
+    border: var(--hl) solid var(--border);
     border-radius: 3px;
     cursor: pointer;
   }
@@ -4406,7 +4406,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
      glyph, the one control on the map not in the app's glass. Same material
      as the round buttons, same edge. */
   .scout-map :global(.maplibregl-ctrl-attrib.maplibregl-compact) {
-    border-radius: 999px; border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+    border-radius: 999px; border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
     background-color: color-mix(in oklab, var(--bg) 86%, #000);
     -webkit-backdrop-filter: blur(20px) saturate(1.2); backdrop-filter: blur(20px) saturate(1.2);
   }
@@ -4705,7 +4705,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     overflow: hidden;
     border-radius: var(--r-lg);
     background: var(--glass-bg-strong);
-    border: 1px solid var(--glass-edge);
+    border: var(--hl) solid var(--glass-edge);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
     box-shadow: var(--glass-shadow);
@@ -4890,7 +4890,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    border-top: 1px solid var(--separator);
+    border-top: var(--hl) solid var(--separator);
     scrollbar-width: thin;
   }
   #dock .panel {
@@ -4955,7 +4955,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     #tools .seg,
     #tools .round {
       background: var(--glass-bg);
-      border: 1px solid var(--glass-edge);
+      border: var(--hl) solid var(--glass-edge);
       -webkit-backdrop-filter: var(--glass-blur);
       backdrop-filter: var(--glass-blur);
       box-shadow: var(--glass-shadow);
@@ -5003,7 +5003,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     top: calc(42% + 2.2rem);
     padding: 0.85rem 0.9rem;
     border-radius: var(--r-md);
-    border: 1px solid var(--glass-edge);
+    border: var(--hl) solid var(--glass-edge);
     background: var(--glass-bg-strong);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
@@ -5032,7 +5032,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
       border-radius: var(--r-pill);
       color: var(--fg);
       background: var(--glass-bg);
-      border: 1px solid var(--glass-edge);
+      border: var(--hl) solid var(--glass-edge);
       -webkit-backdrop-filter: var(--glass-blur);
       backdrop-filter: var(--glass-blur);
       box-shadow: var(--glass-shadow);
@@ -5111,7 +5111,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .card {
     flex-direction: row; align-items: baseline; gap: 0.45rem;
     padding: 0.4rem 0; background: none; border-radius: 0;
-    border-bottom: 1px solid var(--separator);
+    border-bottom: var(--hl) solid var(--separator);
   }
   .card-k {
     order: 0; flex: 0 1 auto; justify-content: flex-start; gap: 0.25rem;
@@ -5128,7 +5128,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
 
   .wx {
     background: none; border: 0; border-radius: 0;
-    border-top: 1px solid var(--separator); border-bottom: 1px solid var(--separator);
+    border-top: var(--hl) solid var(--separator); border-bottom: var(--hl) solid var(--separator);
     padding: 0.55rem 0;
   }
   .wx-label { font-family: var(--font-note); font-style: italic; font-size: 1.02rem; }
@@ -5145,7 +5145,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
 
   .fold summary {
     font-family: var(--font-note); font-style: italic; font-size: var(--t-note);
-    color: var(--fg); border-top: 1px solid var(--separator); padding-top: 0.5rem;
+    color: var(--fg); border-top: var(--hl) solid var(--separator); padding-top: 0.5rem;
   }
   .core-caveat { font-family: var(--font-note); font-style: italic; }
   .fold summary { list-style: none; display: flex; align-items: baseline; gap: 0.4rem; }
@@ -5181,7 +5181,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
 
   .tiles {
     display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-    border-top: 1px solid var(--separator); border-bottom: 1px solid var(--separator);
+    border-top: var(--hl) solid var(--separator); border-bottom: var(--hl) solid var(--separator);
     margin-bottom: 0.25rem;
   }
   .tile {
@@ -5191,7 +5191,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     cursor: pointer; position: relative;
     transition: background-color 160ms var(--ease);
   }
-  .tile + .tile { border-left: 1px solid var(--separator); }
+  .tile + .tile { border-left: var(--hl) solid var(--separator); }
   /* first-of-type: the glider (lib/ui/segments.ts) prepends a <span>, so the
      Sun tile is never :first-child and its words sat 10px in from the rest. */
   .tile:first-of-type { padding-left: 0; }
@@ -5217,7 +5217,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     white-space: normal; min-height: 2lh;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3;
   }
-  .detail { padding: 0.6rem 0 0.4rem; border-bottom: 1px solid var(--separator); margin-bottom: 0.25rem; }
+  .detail { padding: 0.6rem 0 0.4rem; border-bottom: var(--hl) solid var(--separator); margin-bottom: 0.25rem; }
   .detail .wx { margin-top: 0; }
   /* The tile above already says the condition; only a stale-forecast
      warning is worth repeating here. */
@@ -5246,7 +5246,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .group { margin-top: 0.1rem; }
   .group > summary {
     list-style: none; display: flex; align-items: baseline; gap: 0.4rem; cursor: pointer;
-    min-height: var(--hit); padding: 0.7rem 0 0.5rem; border-top: 1px solid var(--separator);
+    min-height: var(--hit); padding: 0.7rem 0 0.5rem; border-top: var(--hl) solid var(--separator);
     font-family: var(--font-note); font-style: italic; font-size: 1.05rem; color: var(--fg);
   }
   .group > summary::-webkit-details-marker { display: none; }
@@ -5317,7 +5317,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
      buttons now, label in the UI face at 11px. */
   .scout-map :global(.maplibregl-ctrl-scale) {
     background: color-mix(in oklab, var(--bg) 82%, transparent);
-    border: 1px solid var(--glass-edge);
+    border: var(--hl) solid var(--glass-edge);
     border-top: 0;
     border-radius: 0 0 6px 6px;
     color: color-mix(in oklab, var(--fg) 82%, transparent);
@@ -5374,6 +5374,27 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   @media (pointer: coarse) and (max-width: 640px) {
     /* The phone's strip shows 24 px. */
     #dock .scout-slider { margin-block: -6px; border-block-width: 6px; border-radius: 9px / 15px; }
+  }
+  /* L5 (Round 20): under the pointer or the finger the strip shows 4 px more
+     (its clear borders give 2 px each side, so nothing round it moves) and
+     the cursor grows 1.15×, on the press spring. */
+  @media (pointer: fine) {
+    #dock .scout-slider {
+      height: 34px; margin-block: -2px; border-block: 2px solid transparent;
+      border-radius: 9px / 11px; background-clip: padding-box;
+    }
+  }
+  #dock .scout-slider { transition: border-width 360ms var(--spring-press), border-radius 360ms var(--spring-press); }
+  #dock .scout-slider::-webkit-slider-thumb { transition: scale 360ms var(--spring-press), margin-top 360ms var(--spring-press); }
+  #dock .scout-slider::-moz-range-thumb { transition: scale 360ms var(--spring-press); }
+  #dock .scout-slider:is(:hover, :active) { border-block-width: 0; border-radius: 9px; }
+  #dock .scout-slider:is(:hover, :active)::-webkit-slider-thumb { margin-top: -3px; scale: 1.15; }
+  #dock .scout-slider:is(:hover, :active)::-moz-range-thumb { scale: 1.15; }
+  @media (pointer: coarse) {
+    #dock .scout-slider:active { border-block-width: 1px; border-radius: 9px / 10px; }
+  }
+  @media (pointer: coarse) and (max-width: 640px) {
+    #dock .scout-slider:active { border-block-width: 4px; border-radius: 9px / 13px; }
   }
 
   /* ── Design pass 2 (Dec 2026): the sheet reorganised ────────────────────
@@ -5460,11 +5481,11 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .about-fold { margin-top: 0.6rem; }
 
   /* The night's own switches, at the head of its section. */
-  .night-show { padding: 0.2rem 0 0.5rem; margin-bottom: 0.3rem; border-bottom: 1px solid var(--separator); }
+  .night-show { padding: 0.2rem 0 0.5rem; margin-bottom: 0.3rem; border-bottom: var(--hl) solid var(--separator); }
   .night-show .note-label { margin: 0.1rem 0 0.15rem; }
 
   /* Layers: whole-page settings at the foot, under a rule. */
-  .layers-foot { margin-top: 0.7rem; padding-top: 0.65rem; border-top: 1px solid var(--separator); }
+  .layers-foot { margin-top: 0.7rem; padding-top: 0.65rem; border-top: var(--hl) solid var(--separator); }
   .layers-foot .layers-head:first-child { margin-top: 0; }
   /* The light sweep renders the clip Time-lapse plans, so it sits at that
      pane's foot, not in Share (five actions) or Layers (layers only). */

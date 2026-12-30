@@ -71,7 +71,7 @@ const REPO = import.meta.env.PUBLIC_FEEDBACK_REPO || FEEDBACK_REPO;
      everything is global, under .fb. */
   .fb {
     width: min(92vw, 30rem); max-width: none; max-height: 92svh; padding: 0;
-    border: 1px solid var(--glass-edge); border-radius: var(--r-lg);
+    border: var(--hl) solid var(--glass-edge); border-radius: var(--r-lg);
     background: var(--bg); color: var(--fg);
   }
   .fb::backdrop { background: rgb(0 0 0 / 0.72); }
@@ -99,7 +99,7 @@ const REPO = import.meta.env.PUBLIC_FEEDBACK_REPO || FEEDBACK_REPO;
   }
   .fb-pic-x {
     position: absolute; top: -6px; right: -6px; appearance: none; cursor: pointer;
-    width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--glass-edge);
+    width: 22px; height: 22px; border-radius: 50%; border: var(--hl) solid var(--glass-edge);
     background: var(--glass-bg-strong); color: var(--fg); font-size: 0.9rem; line-height: 1; padding: 0;
     display: grid; place-items: center;
   }

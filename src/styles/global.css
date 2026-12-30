@@ -340,7 +340,7 @@ code, kbd, samp { font-family: var(--font-data); }
 }
 .archive-empty[hidden] { display: none; }
 .archive-empty-clear {
-  appearance: none; cursor: pointer; border: 1px solid var(--glass-edge); background: var(--fill); color: var(--fg);
+  appearance: none; cursor: pointer; border: var(--hl) solid var(--glass-edge); background: var(--fill); color: var(--fg);
   font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500;
   min-height: var(--hit); padding: 0 1.2rem; border-radius: var(--r-pill);
   transition: transform 110ms ease-out;
@@ -673,7 +673,7 @@ code, kbd, samp { font-family: var(--font-data); }
   max-width: min(90vw, 30rem);
   background: var(--glass-bg-strong);
   color: var(--fg);
-  border: 1px solid var(--glass-edge); border-radius: var(--r-md); box-shadow: var(--glass-shadow);
+  border: var(--hl) solid var(--glass-edge); border-radius: var(--r-md); box-shadow: var(--glass-shadow);
   /* Regular variant, matching the topbar's own fix — this is text-heavy
      metadata floating over photographs, the same case. */
   backdrop-filter: blur(20px) saturate(1.2);
@@ -876,6 +876,105 @@ html.resizing *, html.resizing *::before, html.resizing *::after { transition: n
   @starting-style { .lb-chapters:not([hidden]), .book-printpop:not([hidden]) { scale: none; } }
 }
 
+/* Round 20 C: phone, type, the Mac window, list items (replica/round-20/plan.md).
+   Nothing here moves on load, and nothing new is written on the screen. */
+
+/* D9. Type set as a printer would. Titles break into even lines; notes and
+   captions never leave a word alone on the last; quote marks hang outside the
+   edge (Safari); figures in Fraunces running text are the face's old-style
+   ones, never in data. Selection, the caret and native checks take Scout's
+   amber. */
+:root {
+  --amber: #c1863c;
+  --sel: color-mix(in oklab, var(--amber) 45%, transparent);
+  caret-color: var(--amber);
+  accent-color: var(--amber);
+}
+::selection { background: var(--sel); color: var(--fg); }
+:where(h1, h2, h3, .chapter-title, .ph-title) { text-wrap: balance; }
+:where(p, figcaption, blockquote, dd, [class*='note']) { text-wrap: pretty; }
+:where(blockquote, q, .note-label, [class*='note']:not(input, textarea, button)) { hanging-punctuation: first last; }
+:where(.cover-kicker, .chapter-index, .note-label) { font-variant-numeric: oldstyle-nums proportional-nums; }
+
+/* D13. No grey flash on a tap (the press spring is the answer); two quick taps
+   on a control stay two taps; double-clicking a control selects nothing,
+   while captions, EXIF and notes stay selectable; the page doesn't shift
+   sideways when a sheet locks it (Scout, a fixed map, has no page to keep). */
+html { -webkit-tap-highlight-color: transparent; }
+html:not(:has(.scout-stage)) { scrollbar-gutter: stable; }
+:where(button, a[href], summary, label, select, [role='button'], [role='tab'], [role='menuitem'], [role='option'], input[type='checkbox'], input[type='radio']) { touch-action: manipulation; }
+:where(button:not(.fact-search), summary, [role='button'], [role='tab'], [role='menuitem'], [role='option'], .btn, .tab,
+  label:has(> input[type='checkbox'], > input[type='radio'])) { -webkit-user-select: none; user-select: none; }
+/* A missing picture keeps its placeholder, not the broken-image icon
+   (Layout.astro marks it). */
+img.img-broken { opacity: 0 !important; }
+
+/* D5. The current tab's icon is the filled one (TabBar.astro). */
+.tab svg .solid { fill: currentColor; }
+
+/* D11. In the Mac app the page runs to the window's top edge and the window's
+   buttons sit in the top bar's first row (desktop/main.cjs: hiddenInset). The
+   row starts past them; the bar's empty strip drags the window, its controls
+   don't. Pages without a top bar keep a 28 px strip at the top that drags.
+   Full screen hides the buttons, so nothing is padded (html.mac-full). */
+html.mac-app body::before {
+  content: ''; position: fixed; top: 0; left: 0; right: 0; height: 28px; z-index: 0;
+  pointer-events: none; -webkit-app-region: drag;
+}
+html.mac-app :is(.topbar, .zn-top) { -webkit-app-region: drag; }
+html.mac-app :is(button, a[href], input, select, textarea, summary, label, [role='button'], [role='tab'], [role='slider'], [tabindex]:not([tabindex='-1']), #dock) { -webkit-app-region: no-drag; }
+html.mac-app:not(.mac-full) .topbar { padding-left: max(var(--edge), 76px); }
+html.mac-app:not(.mac-full) .zn-top { padding-left: max(var(--edge), 76px); }
+/* Get the app's first row is its home link, inside a 24 px page edge. */
+html.mac-app:not(.mac-full) .get-home { margin-left: calc(76px - var(--sp-5)); }
+/* Pages with no top bar: the viewer's count starts after the buttons, and Scout's
+   sidebar starts under them (the map still reaches the top). */
+html.mac-app:not(.mac-full) .lb-where { left: max(var(--lb-edge), 76px); }
+@media (min-width: 821px) {
+  html.mac-app:not(.mac-full) #dock { top: calc(var(--safe-top) + 0.9rem + 28px); }
+  html.mac-app:not(.mac-full) #dock:has(#panel[hidden]) { max-height: calc(100% - var(--dock-floor) - var(--safe-top) - 0.9rem - 28px); }
+}
+
+/* L4. On a 2× screen the rules and glass edges are half a pixel: one device
+   pixel, as Apple draws its separators. --hl is the width they're drawn at. */
+:root { --hl: 1px; }
+@media (min-resolution: 2dppx) { :root { --hl: 0.5px; } }
+
+/* L5. Scrubbers thicken under the hand: the track 4 → 8 px while hovered or
+   held, the thumb 1.15×, on the press spring (Scout's time bar in scout.astro,
+   the moving photo's trim here). Reduce Motion: they change at once. */
+input.range:not([data-instrument])::-webkit-slider-runnable-track { transition: height 360ms var(--spring-press); }
+input.range:not([data-instrument])::-webkit-slider-thumb { transition: scale 360ms var(--spring-press), margin-top 360ms var(--spring-press); }
+input.range:not([data-instrument]):is(:hover, :active)::-webkit-slider-runnable-track { height: 8px; }
+input.range:not([data-instrument]):is(:hover, :active)::-webkit-slider-thumb { margin-top: -6px; scale: 1.15; }
+input.range:not([data-instrument])::-moz-range-track, input.range:not([data-instrument])::-moz-range-progress { transition: height 360ms var(--spring-press); }
+input.range:not([data-instrument]):is(:hover, :active)::-moz-range-track,
+input.range:not([data-instrument]):is(:hover, :active)::-moz-range-progress { height: 8px; }
+input.range:not([data-instrument]):is(:hover, :active)::-moz-range-thumb { scale: 1.15; }
+.mm-rail, .mm-span { transition: height 360ms var(--spring-press), margin-top 360ms var(--spring-press); }
+.mm-track:is(:hover, :active) :is(.mm-rail, .mm-span) { height: 8px; margin-top: -4px; }
+.mm-handle::before { transition: scale 360ms var(--spring-press); }
+.mm-track:is(:hover, :active) .mm-handle::before { scale: 1.15; }
+/* One rule per engine: a list with a pseudo-element the browser doesn't know
+   is dropped whole. */
+@media (prefers-reduced-motion: reduce) {
+  input.range:not([data-instrument])::-webkit-slider-runnable-track, input.range:not([data-instrument])::-webkit-slider-thumb { transition: none; }
+  input.range:not([data-instrument])::-moz-range-track, input.range:not([data-instrument])::-moz-range-progress, input.range:not([data-instrument])::-moz-range-thumb { transition: none; }
+  .mm-rail, .mm-span, .mm-handle::before { transition: none; }
+}
+
+/* L7. Squircle corners on cards, sheets, popovers and tiles with a radius of
+   22 px or less, where the engine draws them (Chromium, so the Mac app);
+   Safari keeps round corners. Pills and circles stay round. */
+@supports (corner-shape: squircle) {
+  :where(
+    /* sheets */ .meta, .lb-notes, .mm-controls, .cmdk-sheet, .fb, .updates, .zn-dialog, .removed-sheet, .ph-panel, .rc-card, #dock, .panel, .photos, .monthgrid, .glossary, .group-tray,
+    /* popovers */ .genre-menu, .brand-pop, .lb-chapters, .topbar .tb-actions, .cf-pop, .cf-tray, .mx-more-menu, .book-printpop, .layers, .share-menu, .datepop, .results, .star-info, .icon-tip,
+    /* cards */ .card, .album-note, .lb-note.has-why, .inbox-note, .scout-mapmsg, .lb-caption, .book-pagectl, .book-rhymes, .book-floor, .wx,
+    /* tiles */ .tool-tabs, .tool-tabs button, .bm-item, .lbc-opt, .genre-menu li, .cmdk-item, .mine-grid button
+  ) { corner-shape: squircle; }
+}
+
 /* The bar itself is clear — only a soft scrim for the status area — and the
    controls sit in glass capsules. It carries the page's own tools, never the
    app's navigation (that is the tab bar's job, the same on every page), so on
@@ -910,17 +1009,17 @@ html.resizing *, html.resizing *::before, html.resizing *::after { transition: n
 .tb-group {
   display: flex; align-items: center; gap: 2px;
   min-height: var(--hit); padding: 4px; border-radius: var(--r-pill);
-  background: var(--glass-bg); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+  background: var(--glass-bg); border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
-.tb-sep { width: 1px; height: 1.25rem; background: var(--separator); margin: 0 var(--sp-1); flex: 0 0 auto; }
+.tb-sep { width: var(--hl); height: 1.25rem; background: var(--separator); margin: 0 var(--sp-1); flex: 0 0 auto; }
 /* A single control on its own capsule (Insights). */
 .tb-button {
   appearance: none; cursor: pointer; font: inherit;
   display: inline-flex; align-items: center; gap: 0.45rem;
   min-height: var(--hit); padding: 0 1rem 0 0.85rem; border-radius: var(--r-pill);
   font-size: var(--t-footnote); font-weight: 500; color: var(--fg); white-space: nowrap;
-  background: var(--glass-bg); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+  background: var(--glass-bg); border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   transition: background var(--dur-fast) var(--ease), transform 120ms ease-out;
 }
@@ -972,7 +1071,7 @@ html.resizing *, html.resizing *::before, html.resizing *::after { transition: n
 .tabbar-tabs, .tabbar-add {
   background: var(--glass-bg);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-edge);
+  border: var(--hl) solid var(--glass-edge);
   box-shadow: var(--glass-shadow);
 }
 .tabbar-tabs {
@@ -1013,7 +1112,7 @@ html.resizing *, html.resizing *::before, html.resizing *::after { transition: n
   background: color-mix(in oklab, var(--accent-mix) 16%, var(--fill-hover));
   view-transition-name: tab-pill;
 }
-.tab[aria-current='page'] svg { stroke-width: 1.9; }
+/* Its icon is the filled one now (D5, below), at the same line weight. */
 .tabbar-add {
   display: grid; place-items: center;
   width: var(--tabbar-h); height: var(--tabbar-h); border-radius: 50%;
@@ -1124,7 +1223,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 .insights-inner > :not(.insights-close, h2, .insights-sub) { grid-column: 1 / -1; }
 .insights-inner h2 { grid-column: 1; grid-row: 1; font-family: var(--font-display); font-style: var(--title-style); font-weight: var(--title-weight); font-size: var(--t-title-1); line-height: 1; margin: 0; }
 .insights-sub { grid-column: 1 / -1; grid-row: 2; font-family: var(--font-data); color: var(--secondary); font-size: var(--t-footnote); margin: 0.9rem 0 2.6rem; }
-.insights section { margin: 0; padding: 1.3rem 0 1.8rem; border-top: 1px solid var(--rule); }
+.insights section { margin: 0; padding: 1.3rem 0 1.8rem; border-top: var(--hl) solid var(--rule); }
 .insights h3 { font-family: var(--font-note); font-style: italic; font-size: 1.15rem; font-weight: 500; color: var(--fg); margin: 0 0 1rem; }
 @media (min-width: 1100px) {
   .insights-inner { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row dense; }
@@ -1167,7 +1266,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 @media (prefers-reduced-motion: reduce) {
   .insights.show .ins-band, .insights.show .ins-band-label { animation: none; }
 }
-.insights h3 .only { font-family: var(--font-ui); font-style: normal; border: 1px solid var(--rule); border-radius: 999px; padding: 1px 7px; margin-left: 6px; font-size: var(--t-caption); letter-spacing: 0; color: var(--secondary); }
+.insights h3 .only { font-family: var(--font-ui); font-style: normal; border: var(--hl) solid var(--rule); border-radius: 999px; padding: 1px 7px; margin-left: 6px; font-size: var(--t-caption); letter-spacing: 0; color: var(--secondary); }
 /* One column no wider than the section: a long camera name ellipsises rather
    than pushing its count off a phone's edge. */
 .insights .stat { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
@@ -1261,7 +1360,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 .insights .gear-body .num { color: var(--muted); margin-left: 0.4rem; }
 .insights .gear-note { color: var(--muted); font-size: var(--t-caption); line-height: 1.4; }
 /* Issue #144: Your look. Built at runtime, hence here rather than scoped. */
-.ins-drift-ch + .ins-drift-ch { margin-top: 0.9rem; padding-top: 0.9rem; border-top: 1px solid var(--separator); }
+.ins-drift-ch + .ins-drift-ch { margin-top: 0.9rem; padding-top: 0.9rem; border-top: var(--hl) solid var(--separator); }
 .ins-drift-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 0 0 0.6rem; font-size: var(--t-footnote); }
 .ins-drift-head .btn { margin-right: -0.85rem; }
 .ins-drift ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
@@ -1270,7 +1369,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 .insights-close {
   grid-column: -2 / -1; grid-row: 1; justify-self: end; align-self: center;
   position: sticky; top: var(--edge); z-index: 2; width: var(--hit); height: var(--hit); border-radius: 50%;
-  border: 1px solid var(--glass-edge); background: var(--glass-bg); box-shadow: var(--glass-shadow);
+  border: var(--hl) solid var(--glass-edge); background: var(--glass-bg); box-shadow: var(--glass-shadow);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   color: var(--fg); font-size: 1.2rem; cursor: pointer;
   transition: background var(--dur-fast) var(--ease);
@@ -1314,7 +1413,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 .genre-menu {
   position: absolute; top: calc(100% + 0.6rem); left: 50%;
   margin: 0; padding: 0.35rem; list-style: none; z-index: 60;
-  background: var(--glass-bg-strong); border: 1px solid var(--glass-edge);
+  background: var(--glass-bg-strong); border: var(--hl) solid var(--glass-edge);
   border-radius: var(--r-md); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   box-shadow: var(--glass-shadow), 0 24px 48px -12px rgb(0 0 0 / 0.5); min-width: 12rem;
   /* Origin-aware: it drops from the button that opened it, not from its own
@@ -1335,7 +1434,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 /* The open menu sits over the answers row that drops below the bar. */
 .tb-group:has(.genre-drop.open) { position: relative; z-index: 2; }
 /* Search by description heads the menu, a hairline above the genres. */
-.genre-search { padding-bottom: 0.35rem; margin-bottom: 0.35rem; border-bottom: 1px solid var(--glass-edge); }
+.genre-search { padding-bottom: 0.35rem; margin-bottom: 0.35rem; border-bottom: var(--hl) solid var(--glass-edge); }
 .genre-search .search-box { border-radius: var(--r-sm); background: var(--fill); }
 .genre-search .search-box input { width: 100%; }
 /* A search is open while the menu is shut: a dot on the button says so. */
@@ -1403,7 +1502,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
   display: inline-flex; align-items: center; gap: 1.1rem;
 }
 .cover-kicker::before, .cover-kicker::after {
-  content: ''; width: 2.2rem; height: 1px; background: var(--accent-hair);
+  content: ''; width: 2.2rem; height: var(--hl); background: var(--accent-hair);
 }
 /* The same eyebrow opens every page header (Inspiration, Library, Print
    sequence), left-aligned there with only the leading rule. */
@@ -1467,7 +1566,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 .cs-tip {
   position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translate(-50%, 4px);
   font-family: var(--font-ui); font-size: var(--t-caption); font-weight: 500; white-space: nowrap;
-  color: var(--fg); background: color-mix(in oklab, var(--bg) 88%, #000); border: 1px solid var(--border);
+  color: var(--fg); background: color-mix(in oklab, var(--bg) 88%, #000); border: var(--hl) solid var(--border);
   padding: 0.25rem 0.6rem; border-radius: 999px; opacity: 0; pointer-events: none;
   transition: opacity 160ms var(--ease), transform 160ms var(--ease);
 }
@@ -1535,7 +1634,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
   font-family: var(--font-ui); font-size: var(--t-caption); font-weight: 500;
   white-space: nowrap; border-radius: var(--r-xs);
   color: var(--fg); background: color-mix(in oklab, var(--bg) 80%, transparent);
-  padding: 2px 6px; border: 1px solid var(--border);
+  padding: 2px 6px; border: var(--hl) solid var(--border);
   opacity: 0; transition: opacity 140ms; pointer-events: none;
 }
 .spectrum-seg:hover .spectrum-label, .spectrum-seg:focus-visible .spectrum-label { opacity: 1; }
@@ -1675,7 +1774,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
      guideline should override. */
   -webkit-backdrop-filter: blur(10px) saturate(1.2); backdrop-filter: blur(10px) saturate(1.2);
   color: var(--fg);
-  border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+  border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
   font-size: 1.2rem; line-height: 1; width: var(--hit); height: var(--hit); padding: 0; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   opacity: 0.92;
@@ -1710,7 +1809,7 @@ a.lb-tool { text-decoration: none; }
   display: flex; align-items: center; gap: 0.7rem; max-width: calc(100vw - 2rem);
   padding: 0.5rem 0.6rem 0.5rem 0.95rem; border-radius: 999px;
   font: 500 var(--t-footnote) var(--font-ui); color: var(--fg);
-  background: color-mix(in oklab, #000 62%, transparent); border: 1px solid var(--glass-edge);
+  background: color-mix(in oklab, #000 62%, transparent); border: var(--hl) solid var(--glass-edge);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
 .lb-note[hidden] { display: none; }
@@ -1747,7 +1846,7 @@ a.lb-tool { text-decoration: none; }
 /* Dark enough to read over anything: a zoomed photo, or the white background. */
 .lb-tools::before, .lb-where::before {
   content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
-  background: color-mix(in oklab, #000 82%, transparent); border: 1px solid var(--glass-edge);
+  background: color-mix(in oklab, #000 82%, transparent); border: var(--hl) solid var(--glass-edge);
   box-shadow: inset 0 1px 0 color-mix(in oklab, #fff 9%, transparent);   /* no drop shadow: it would fall on the photo */
   -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3);
 }
@@ -1763,7 +1862,7 @@ a.lb-tool { text-decoration: none; }
 .lb-tools .lb-more, .lb-tools .lb-break { display: none; }
 /* Close is the way out, not a tool: set apart by a hairline. */
 .lb-tools .lb-close { margin-left: 0.4rem; color: var(--fg); }
-.lb-tools .lb-close::before { content: ''; position: absolute; left: -0.3rem; top: 22%; bottom: 22%; width: 1px; background: var(--separator); }
+.lb-tools .lb-close::before { content: ''; position: absolute; left: -0.3rem; top: 22%; bottom: 22%; width: var(--hl); background: var(--separator); }
 /* Background: the mat and the picture on it, filled as it is now. */
 .lb-word { display: none; }
 .lb-mat .mat { fill: var(--mat, none); transition: fill 260ms ease; }
@@ -1907,7 +2006,7 @@ body.modal-open { overflow: hidden; padding-right: var(--sbw, 0px); }
   z-index: 9999; pointer-events: none;
   font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500;
   color: var(--fg); background: var(--glass-bg-strong); box-shadow: var(--glass-shadow);
-  border: 1px solid var(--glass-edge); border-radius: 999px; padding: 0.6rem 1.05rem;
+  border: var(--hl) solid var(--glass-edge); border-radius: 999px; padding: 0.6rem 1.05rem;
   /* The app's "small transient pill" tier — Scout's own .toast is the same
      idiom and gets the same value, for one consistent step between the
      10px icon-button tier and the 20px full-panel tier. */
@@ -1966,7 +2065,7 @@ body.has-tabbar .offline-pill { bottom: calc(var(--tabbar-space) + 0.25rem); }
   .tb-more {
     display: inline-flex; align-items: center; justify-content: center; order: 4; margin-left: auto;
     appearance: none; cursor: pointer; width: var(--hit); height: var(--hit); padding: 0; color: var(--fg);
-    border-radius: var(--r-pill); background: var(--glass-bg); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+    border-radius: var(--r-pill); background: var(--glass-bg); border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
     -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   }
   .tb-more svg { width: 17px; height: 17px; fill: currentColor; }
@@ -2205,7 +2304,7 @@ body.has-tabbar .offline-pill { bottom: calc(var(--tabbar-space) + 0.25rem); }
   order: 10; flex: 0 1 auto; max-width: 100%; min-width: 0;
   display: flex; align-items: center; gap: var(--sp-3);
   padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md);
-  background: var(--glass-bg-strong); border: 1px solid var(--glass-edge);
+  background: var(--glass-bg-strong); border: var(--hl) solid var(--glass-edge);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   animation: cf-tray-in 180ms var(--spring);
   transition: translate 220ms var(--spring);
@@ -2250,7 +2349,7 @@ body.has-tabbar .offline-pill { bottom: calc(var(--tabbar-space) + 0.25rem); }
 .cf-tray-fact {
   position: relative; appearance: none; cursor: pointer; flex: none;
   display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 7px 0 9px;
-  border: 1px solid var(--glass-edge); border-radius: var(--r-pill); background: none;
+  border: var(--hl) solid var(--glass-edge); border-radius: var(--r-pill); background: none;
   font-family: var(--font-ui); font-size: var(--t-caption); font-weight: 600; color: var(--fg); white-space: nowrap;
 }
 .cf-tray-x { color: var(--secondary); font-weight: 400; }
@@ -2444,7 +2543,7 @@ html[data-night-vision] { color-scheme: dark; }
   appearance: none; width: 100%; min-height: var(--hit);
   padding: 0 0.9rem; border-radius: var(--r-sm);
   font-family: var(--font-ui); font-size: var(--t-body); color: var(--fg);
-  background: var(--fill); border: 1px solid var(--separator);
+  background: var(--fill); border: var(--hl) solid var(--separator);
   transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), box-shadow var(--dur-med) var(--ease);
 }
 .field::placeholder { color: var(--muted); }
@@ -2494,7 +2593,7 @@ html[data-night-vision] { color-scheme: dark; }
 .page-head::before {
   content: ''; position: absolute; z-index: -1; left: 50%; bottom: 0; width: 100vw; height: calc(var(--ph-bar) + 1px);
   translate: -50% 0;
-  background: var(--glass-bg-strong); border-bottom: 1px solid var(--separator);
+  background: var(--glass-bg-strong); border-bottom: var(--hl) solid var(--separator);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   opacity: 0;
 }
@@ -2565,7 +2664,9 @@ input.switch::before {
   width: 16px; height: 16px; border-radius: var(--r-pill);
   background: #f4f1ec;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.45), 0 0 0 0.5px rgb(0 0 0 / 0.25);
-  transition: translate 440ms var(--spring-move), width 220ms var(--spring-move);
+  /* L1 (Round 20): travels on the press spring, widening 4 px while held, and
+     ticks on a phone (lib/ui/haptics.ts). */
+  transition: translate 420ms var(--spring-press), width 220ms var(--spring-press);
 }
 input.switch:checked { background: var(--switch-on, color-mix(in oklab, var(--accent-mix) 78%, var(--fg))); }
 input.switch:checked::before { translate: 14px 0; }
@@ -2701,7 +2802,7 @@ select.field option { background: var(--surface-2, #1c1b1a); color: var(--fg); }
   max-width: calc(100vw - 2rem);
   padding: 0.35rem 0.4rem 0.35rem 1rem; border-radius: var(--r-pill);
   background: var(--glass-bg-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-  box-shadow: var(--glass-shadow); border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shadow); border: var(--hl) solid var(--glass-edge);
   font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--fg);
 }
 .undo-bar[hidden] { display: none; }
@@ -2846,7 +2947,7 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   position: relative; width: 100%; max-width: var(--page-max); margin: 0 auto;
   display: flex; flex-direction: column; gap: var(--sp-1);
   padding: var(--sp-2) var(--sp-4); border-radius: var(--r-lg);
-  background: color-mix(in oklab, #000 55%, transparent); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+  background: color-mix(in oklab, #000 55%, transparent); border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
   -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3);
   transition: opacity var(--dur-med) var(--ease);
 }
@@ -2951,7 +3052,7 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
   position: absolute; z-index: 2; left: 6px; bottom: 6px;
   appearance: none; cursor: pointer; min-height: var(--hit); padding: 0 0.9rem; border-radius: var(--r-pill);
   font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500; color: var(--fg);
-  background: color-mix(in oklab, #000 58%, transparent); border: 1px solid var(--glass-edge);
+  background: color-mix(in oklab, #000 58%, transparent); border: var(--hl) solid var(--glass-edge);
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
@@ -2973,7 +3074,7 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
   display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
   margin: 0 calc(-1 * var(--page-pad));
   padding: calc(env(safe-area-inset-top, 0px) + var(--sp-3)) var(--page-pad) var(--sp-3);
-  background: var(--glass-bg-strong); border-bottom: 1px solid var(--separator);
+  background: var(--glass-bg-strong); border-bottom: var(--hl) solid var(--separator);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
 .pk-add { min-width: 5.5rem; }
@@ -3016,7 +3117,7 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-1) var(--sp-4);
   margin: var(--sp-5) calc(-1 * var(--page-pad)) calc(-1 * (env(safe-area-inset-bottom, 0px) + var(--sp-7)));
   padding: var(--sp-2) var(--page-pad) calc(env(safe-area-inset-bottom, 0px) + var(--sp-2));
-  background: var(--glass-bg-strong); border-top: 1px solid var(--separator);
+  background: var(--glass-bg-strong); border-top: var(--hl) solid var(--separator);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
 .pk-foot[hidden] { display: none; }
@@ -3067,7 +3168,7 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
   display: grid; grid-template-columns: auto auto; align-items: center;
   max-width: min(22rem, calc(100% - 1.8rem)); padding: 0.2rem 0.2rem 0.2rem 0.75rem;
   background: var(--glass-bg-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-edge); border-radius: var(--r-md); box-shadow: var(--glass-shadow);
+  border: var(--hl) solid var(--glass-edge); border-radius: var(--r-md); box-shadow: var(--glass-shadow);
   font-family: var(--font-ui); animation: popIn 260ms var(--spring-move) both;
 }
 .album-note[hidden] { display: none; }
@@ -3087,7 +3188,7 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
 .album-note-text { font-size: var(--t-footnote); color: var(--fg); }
 .album-note-do {
   appearance: none; cursor: pointer; min-height: var(--hit); padding: 0 0.8rem; border-radius: var(--r-pill);
-  border: 1px solid var(--glass-edge); background: var(--fill); color: var(--fg);
+  border: var(--hl) solid var(--glass-edge); background: var(--fill); color: var(--fg);
   font: inherit; font-size: var(--t-footnote); font-weight: 500;
 }
 .album-note-do:hover { background: var(--fill-hover); }
@@ -3103,7 +3204,7 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
   width: max-content; min-width: 14rem; max-width: min(20rem, calc(100vw - 2 * var(--edge)));
   max-height: calc(100svh - 8rem); overflow-y: auto; overscroll-behavior: contain;
   padding: 0.35rem; border-radius: var(--r-md);
-  background: var(--glass-bg-strong); border: 1px solid var(--glass-edge);
+  background: var(--glass-bg-strong); border: var(--hl) solid var(--glass-edge);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   box-shadow: var(--glass-shadow), 0 24px 48px -12px rgb(0 0 0 / 0.5);
   transform-origin: top left; transform: scale(0.95); opacity: 0;
@@ -3124,11 +3225,11 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
 .bm-album { padding-left: 0.45rem; }
 .bm-thumb {
   flex: none; width: 1.75rem; height: 1.75rem; border-radius: var(--r-xs); object-fit: cover;
-  background: var(--frame-bg, var(--fill)); border: 1px solid var(--separator);
+  background: var(--frame-bg, var(--fill)); border: var(--hl) solid var(--separator);
 }
 .bm-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bm-count { flex: none; font-family: var(--font-data); font-size: var(--t-caption); color: var(--muted); }
-.bm-sep { height: 1px; margin: 0.3rem 0.5rem; background: var(--glass-edge); }
+.bm-sep { height: var(--hl); margin: 0.3rem 0.5rem; background: var(--glass-edge); }
 .bm-item[hidden], .bm-field[hidden] { display: none; }
 .bm-field { margin-top: 1px; }
 @media (hover: none), (pointer: coarse) { .bm-item { min-height: var(--hit); } }
@@ -3153,7 +3254,7 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
   padding: 0.5rem; border-radius: var(--r-lg);
   background: color-mix(in oklab, #000 62%, transparent);
   -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2);
-  border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+  border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
   font-family: var(--font-ui);
 }
 .lb-chapters[hidden] { display: none; }
@@ -3217,7 +3318,7 @@ html.selecting .archive .frame { cursor: pointer; }
   position: fixed; z-index: 70; left: 50%; bottom: var(--tabbar-bottom); transform: translateX(-50%);
   display: flex; align-items: center; gap: var(--sp-2); width: max-content; max-width: calc(100% - 2 * var(--edge));
   min-height: var(--tabbar-h); padding: 4px 4px 4px 1.1rem; border-radius: var(--r-pill);
-  background: var(--glass-bg-strong); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+  background: var(--glass-bg-strong); border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   animation: selectBarIn 260ms var(--spring-move) both;
 }

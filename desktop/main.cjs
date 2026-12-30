@@ -393,10 +393,20 @@ function openMainWindow(page = '/', { inactive = false } = {}) {
     minHeight: 520,
     title: 'Colour Archive',
     backgroundColor: '#100f0e',
+    // No grey title bar (Round 20, D11): the page runs to the top edge and the
+    // window buttons sit in the Archive's top bar, centred on its first row
+    // (the brand's middle is 38 px down at 1440 wide; the buttons are 16 px
+    // tall). The page makes room for them: html.mac-app in Layout.astro, from
+    // the user agent below.
+    titleBarStyle: 'hiddenInset',
+    trafficLightPosition: { x: 14, y: 30 },
     show: false,
     webPreferences: { contextIsolation: true, sandbox: true },
   });
   const wc = mainWindow.webContents;
+  // The View menu's Sounds follows the page's own setting (⌘K can change it).
+  wc.on('did-finish-load', syncSoundItem);
+  mainWindow.on('focus', syncSoundItem);
   // Links to anywhere else (a photographer's site, a map credit, Apple's
   // help) open in the person's browser, never inside the archive window.
   wc.setWindowOpenHandler(({ url }) => {
@@ -425,6 +435,29 @@ function openMainWindow(page = '/', { inactive = false } = {}) {
     mainWindow = null;
   });
   mainWindow.loadURL(`${origin}${page}`);
+}
+
+// --- Sounds (Round 20, D12) -----------------------------------------------
+// Kept by the page, per device (src/lib/ui/sound.ts, window.caSound); the View
+// menu sets it there and shows what the page says.
+
+let soundsOn = false;
+
+async function syncSoundItem() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  try {
+    soundsOn = Boolean(await mainWindow.webContents.executeJavaScript('Boolean(window.caSound?.on())'));
+  } catch {}
+  const item = Menu.getApplicationMenu()?.getMenuItemById('sounds');
+  if (item) item.checked = soundsOn;
+}
+
+async function setSoundFromMenu(on) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  try {
+    await mainWindow.webContents.executeJavaScript(`window.caSound?.set(${on ? 'true' : 'false'})`);
+  } catch {}
+  syncSoundItem();
 }
 
 // --- Photos arriving (#174) ----------------------------------------------
@@ -849,6 +882,8 @@ function buildMenu() {
         { role: 'zoomOut' },
         { type: 'separator' },
         { role: 'togglefullscreen' },
+        { type: 'separator' },
+        { id: 'sounds', label: 'Sounds', type: 'checkbox', checked: soundsOn, click: (item) => setSoundFromMenu(item.checked) },
       ],
     },
     { role: 'windowMenu' },

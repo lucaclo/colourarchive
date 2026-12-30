@@ -13,6 +13,8 @@
 // underline instead (tab strips, Scout's tiles), and for that a row of
 // disclosure buttons counts too: the expanded one is the chosen one.
 
+import { tick } from './haptics';
+
 const CHOSEN = ':scope > :is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], [aria-expanded="true"], .on, :has(> input:checked))';
 
 function place(seg: HTMLElement, thumb: HTMLElement) {
@@ -43,7 +45,23 @@ function wire(seg: HTMLElement) {
   place(seg, thumb);
   // First placement without motion; after that, every change glides.
   requestAnimationFrame(() => requestAnimationFrame(() => seg.classList.add('seg-ready')));
-  const update = () => place(seg, thumb);
+  // A change of choice the hand made ticks (Round 20, D8); one a page makes on
+  // its own (a reload, a link, a shortcut it answers) doesn't. Heard on the way
+  // down: a button that marks itself chosen in its own click handler has the
+  // observer run before the click bubbles back up here.
+  let chosen = seg.querySelector(CHOSEN);
+  let pressed = -Infinity;
+  seg.addEventListener('click', (e) => { if (e.isTrusted) pressed = performance.now(); }, true);
+  const update = () => {
+    place(seg, thumb);
+    const now = seg.querySelector(CHOSEN);
+    if (now === chosen) return;
+    chosen = now;
+    if (now && performance.now() - pressed < 600) {
+      pressed = -Infinity;
+      tick('segment');
+    }
+  };
   new MutationObserver(update).observe(seg, { subtree: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-checked', 'aria-selected', 'aria-expanded', 'class', 'hidden'] });
   seg.addEventListener('change', update);
   new ResizeObserver(update).observe(seg);

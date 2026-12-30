@@ -623,7 +623,7 @@ const accent = manifest.chapters[0]
   .mx-batch { margin-top: var(--sp-3); font-family: var(--font-ui); font-size: var(--t-footnote); }
   .mx-batch-head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 var(--sp-2); font-family: var(--font-data); font-size: var(--t-caption); color: var(--secondary); }
   .mx-batch-list { list-style: none; margin: 0; padding: 0; max-height: 14rem; overflow: auto; }
-  .mx-batch-list li { display: flex; justify-content: space-between; gap: var(--sp-3); padding: 0.4rem 0; border-bottom: 1px solid var(--rule); }
+  .mx-batch-list li { display: flex; justify-content: space-between; gap: var(--sp-3); padding: 0.4rem 0; border-bottom: var(--hl) solid var(--rule); }
   .mx-batch-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .mx-batch-state { color: var(--secondary); text-align: right; flex: 0 1 auto; }
   .mx-batch-list li[data-state='done'] .mx-batch-state { color: var(--fg); }
@@ -704,7 +704,7 @@ const accent = manifest.chapters[0]
   .drop-sub { color: var(--secondary); font-size: var(--t-footnote); margin: 0; }
   .link { text-decoration: underline; text-underline-offset: 3px; }
   .urlrow { display: flex; gap: 0.6rem; align-items: center; margin-top: 0.8rem; flex-wrap: wrap; }
-  .urlrow input { flex: 1 1 12rem; background: var(--surface-1); border: 1px solid var(--separator); color: var(--fg); font-family: var(--font-ui); font-size: var(--t-body); min-height: var(--hit); padding: 0 0.95rem; border-radius: var(--r-sm); }
+  .urlrow input { flex: 1 1 12rem; background: var(--surface-1); border: var(--hl) solid var(--separator); color: var(--fg); font-family: var(--font-ui); font-size: var(--t-body); min-height: var(--hit); padding: 0 0.95rem; border-radius: var(--r-sm); }
   .urlrow input::placeholder { color: var(--muted); }
   .urlrow input:focus-visible { outline: none; border-color: var(--accent-mix); }
   .urlrow .or { color: var(--muted); font-size: var(--t-footnote); flex: 0 0 auto; }
@@ -714,7 +714,7 @@ const accent = manifest.chapters[0]
   /* The result rows are built by the script, so they never carry Astro's
      scoping attribute — everything below `.results` has to be :global(). */
   .results { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 0.3rem; }
-  .results :global(li) { display: flex; align-items: center; gap: 0.7rem; font-size: 0.82rem; border-bottom: 1px solid var(--border); padding: 0.5rem 0; }
+  .results :global(li) { display: flex; align-items: center; gap: 0.7rem; font-size: 0.82rem; border-bottom: var(--hl) solid var(--border); padding: 0.5rem 0; }
   .results :global(.sw) { width: 1rem; height: 1rem; border-radius: 50%; flex: 0 0 auto; }
   .results :global(.fn) { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .results :global(.ch) { color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; font-size: var(--t-caption); }
@@ -805,7 +805,7 @@ const accent = manifest.chapters[0]
     position: fixed; left: 50%; bottom: calc(var(--tabbar-space) + 0.25rem); z-index: 40;
     display: flex; align-items: center; gap: 0.7rem;
     padding: 0.4rem 0.4rem 0.4rem 1.1rem; border-radius: 999px;
-    background: var(--glass-bg-strong); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+    background: var(--glass-bg-strong); border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
     -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
     opacity: 0; transform: translate(-50%, 12px); pointer-events: none;
     transition: opacity 200ms var(--ease), transform 200ms var(--ease);
@@ -934,7 +934,7 @@ const accent = manifest.chapters[0]
   /* Split view */
   .sim { position: fixed; inset: 0; z-index: 82; display: grid; grid-template-columns: 42% 58%; background: color-mix(in oklab, var(--bg) 97%, #000); }
   .sim[hidden] { display: none; }
-  .sim-left { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.2rem; padding: var(--edge); border-right: 1px solid var(--accent-hair); }
+  .sim-left { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.2rem; padding: var(--edge); border-right: var(--hl) solid var(--accent-hair); }
   .sim-left img { max-width: 100%; max-height: 58vh; object-fit: contain; }
   /* A group's reference strip — replaces the single centred image once there
      is more than one. Each tile stays a real, tappable photograph rather
@@ -979,7 +979,7 @@ const accent = manifest.chapters[0]
   :global(.sim-cell img.on) { opacity: 1; }
   /* Was 0.56rem (9px) — the only place the match percentage is readable. */
   :global(.sim-cell .pct) { position: absolute; left: 6px; bottom: 6px; font-family: var(--font-label); font-size: var(--t-caption); letter-spacing: 0.04em; color: #fff; background: color-mix(in oklab, #000 62%, transparent); padding: 1px 7px; border-radius: 999px; backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2); }
-  @media (max-width: 1100px) { .sim { grid-template-columns: 1fr; grid-template-rows: 42% 58%; } .sim-left { border-right: 0; border-bottom: 1px solid var(--accent-hair); } :global(.sim-grid) { columns: 4; } }
+  @media (max-width: 1100px) { .sim { grid-template-columns: 1fr; grid-template-rows: 42% 58%; } .sim-left { border-right: 0; border-bottom: var(--hl) solid var(--accent-hair); } :global(.sim-grid) { columns: 4; } }
   #lb { z-index: 88; } /* enlarge sits above the split view */
 
   /* Enlarged tone curve — sits above the match panel (z-index 84). */
@@ -1168,7 +1168,7 @@ const accent = manifest.chapters[0]
   :global(.mx-ref .mx-ref-name) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :global(.mx-ref .mx-ref-weight) { display: flex; align-items: center; gap: 0.4rem; flex: none; font-family: var(--font-label); font-size: var(--t-caption); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
   :global(.mx-ref .mx-ref-weight input) {
-    width: 4rem; min-height: 28px; padding: 0 0.45rem; border: 1px solid var(--separator); border-radius: 6px;
+    width: 4rem; min-height: 28px; padding: 0 0.45rem; border: var(--hl) solid var(--separator); border-radius: 6px;
     background: var(--fill); color: var(--fg); font-family: var(--font-data); font-size: var(--t-caption); letter-spacing: 0;
   }
   :global(.mx-ref-remove) { appearance: none; background: transparent; border: 0; cursor: pointer; color: var(--muted); font-size: 1rem; line-height: 1; padding: 0.2rem; flex: 0 0 auto; }
@@ -1197,7 +1197,7 @@ const accent = manifest.chapters[0]
   .mx-addref-strip[hidden] { display: none; }
   .mx-addref-strip { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.6rem 0 0; padding: 0; list-style: none; max-height: 14rem; overflow-y: auto; }
   :global(.mx-addref-pick) {
-    appearance: none; background: transparent; border: 1px solid var(--border); cursor: pointer;
+    appearance: none; background: transparent; border: var(--hl) solid var(--border); cursor: pointer;
     padding: 0; border-radius: 2px; overflow: hidden; width: 3.4rem; height: 3.4rem; flex: 0 0 auto;
     transition: border-color 160ms;
   }
@@ -1249,7 +1249,7 @@ const accent = manifest.chapters[0]
      pictures give their space back to the reading area as you scroll rather
      than permanently occupying half the screen. */
   .mx-result { --s: 1; display: flex; flex-direction: column; width: 100%; overflow: hidden; }
-  .mx-stage { flex: 0 0 auto; border-bottom: 1px solid var(--accent-hair); }
+  .mx-stage { flex: 0 0 auto; border-bottom: var(--hl) solid var(--accent-hair); }
   .mx-frames { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; }
   .mx-fig { margin: 0; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; min-height: 0; }
   .mx-fig canvas, .mx-fig img {
@@ -1359,7 +1359,7 @@ const accent = manifest.chapters[0]
     color: var(--muted); flex: 0 0 3.4rem;
   }
   .mx-unlink {
-    background: transparent; border: 1px solid var(--hair); border-radius: 999px; cursor: pointer;
+    background: transparent; border: var(--hl) solid var(--hair); border-radius: 999px; cursor: pointer;
     color: var(--muted); font-size: var(--t-caption); line-height: 1; width: 1.4rem; height: 1.4rem; flex: 0 0 auto;
     display: flex; align-items: center; justify-content: center; transition: color 140ms, border-color 140ms;
   }
@@ -1370,7 +1370,7 @@ const accent = manifest.chapters[0]
   .mx-unlink:hover { color: var(--fg); }
 
   /* --- Tabs --------------------------------------------------------------- */
-  .mx-tabs { flex: 0 0 auto; display: flex; gap: 0.2rem; padding: 0 var(--edge); border-bottom: 1px solid var(--accent-hair); overflow-x: auto; scrollbar-width: none; }
+  .mx-tabs { flex: 0 0 auto; display: flex; gap: 0.2rem; padding: 0 var(--edge); border-bottom: var(--hl) solid var(--accent-hair); overflow-x: auto; scrollbar-width: none; }
   .mx-tabs::-webkit-scrollbar { display: none; }
   /* Set by updateTabsOverflow() only while there's actually more to scroll
      to — a fade that outlived the content it promised would be worse than
@@ -1401,7 +1401,7 @@ const accent = manifest.chapters[0]
   :global(.mx-rt-form) { display: grid; gap: 0.9rem; max-width: 40rem; margin-bottom: 1.4rem; }
   :global(.mx-rt-field) { display: grid; gap: 0.35rem; font-size: var(--t-footnote); color: var(--muted); }
   :global(.mx-rt-field select) {
-    appearance: none; font: inherit; font-size: 16px; color: var(--fg); background: var(--fill); border: 1px solid var(--separator);
+    appearance: none; font: inherit; font-size: 16px; color: var(--fg); background: var(--fill); border: var(--hl) solid var(--separator);
     border-radius: var(--r-sm); min-height: 2.6rem; padding: 0 2.2rem 0 0.8rem;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%23a8a49d' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     background-repeat: no-repeat; background-position: right 0.8rem center; background-size: 12px;
@@ -1432,7 +1432,7 @@ const accent = manifest.chapters[0]
   @media (pointer: coarse) { :global(.mx-rt-arrival .btn) { min-height: var(--hit); } }
   :global(.mx-rt-empty), :global(.mx-rt-error) { font-size: var(--t-footnote); color: var(--muted); max-width: 40rem; }
   :global(.mx-rt-error) { color: #e0603a; }
-  :global(.mx-rt-result) { border-top: 1px solid var(--accent-hair); padding-top: 1.2rem; margin-bottom: 1.8rem; max-width: 46rem; }
+  :global(.mx-rt-result) { border-top: var(--hl) solid var(--accent-hair); padding-top: 1.2rem; margin-bottom: 1.8rem; max-width: 46rem; }
   :global(.mx-rt-overall) { margin: 0 0 0.9rem; font-size: var(--t-footnote); color: var(--muted); display: flex; align-items: baseline; gap: 0.6rem; }
   :global(.mx-rt-overall .fig) { font-family: var(--font-label); font-variant-numeric: tabular-nums; font-size: 1.9rem; color: var(--fg); line-height: 1; }
   :global(.mx-rt-overall .unit) { font-size: 1rem; color: var(--muted); }
@@ -1445,13 +1445,13 @@ const accent = manifest.chapters[0]
   :global(.mx-rt-follow) { display: grid; gap: 0.5rem; margin: 0 0 1.2rem; }
   :global(.mx-rt-follow button), :global(.mx-rt-caltable button) {
     justify-self: start; appearance: none; cursor: pointer; font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500;
-    border: 1px solid var(--separator); border-radius: 999px; background: var(--fg); color: var(--bg); min-height: 2.4rem; padding: 0 1.1rem;
+    border: var(--hl) solid var(--separator); border-radius: 999px; background: var(--fg); color: var(--bg); min-height: 2.4rem; padding: 0 1.1rem;
   }
   :global(.mx-rt-caltable button) { min-height: 2rem; padding: 0 0.8rem; }
   :global(.mx-rt-caltable button.ghost) { background: transparent; color: var(--fg); margin-left: 0.3rem; }
   :global(.mx-rt-follow p) { margin: 0; font-size: var(--t-footnote); color: var(--muted); max-width: 40rem; }
   :global(.mx-rt-moves) { border-collapse: collapse; font-size: var(--t-footnote); margin-bottom: 1.2rem; }
-  :global(.mx-rt-moves td) { padding: 0.3rem 1rem 0.3rem 0; border-bottom: 1px solid var(--border); }
+  :global(.mx-rt-moves td) { padding: 0.3rem 1rem 0.3rem 0; border-bottom: var(--hl) solid var(--border); }
   :global(.mx-rt-moves td:first-child) { color: var(--muted); }
   :global(.mx-rt-moves td:last-child) { font-family: var(--font-label); font-variant-numeric: tabular-nums; }
   :global(.mx-rt-ok) { font-size: var(--t-footnote); color: var(--fg); margin: 0; }
@@ -1461,7 +1461,7 @@ const accent = manifest.chapters[0]
   :global(.mx-rt-h) { font-family: var(--font-ui); font-size: var(--t-caption); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin: 1.6rem 0 0.5rem; }
   :global(.mx-rt-tablewrap) { overflow-x: auto; }
   :global(.mx-rt-caltable) { border-collapse: collapse; font-size: var(--t-footnote); min-width: 40rem; }
-  :global(.mx-rt-caltable th), :global(.mx-rt-caltable td) { text-align: left; padding: 0.45rem 0.9rem 0.45rem 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+  :global(.mx-rt-caltable th), :global(.mx-rt-caltable td) { text-align: left; padding: 0.45rem 0.9rem 0.45rem 0; border-bottom: var(--hl) solid var(--border); vertical-align: top; }
   :global(.mx-rt-caltable thead th) { color: var(--muted); font-weight: 500; }
   :global(.mx-rt-caltable td:nth-child(2)), :global(.mx-rt-caltable td:nth-child(3)) { font-family: var(--font-label); font-variant-numeric: tabular-nums; white-space: nowrap; }
   :global(.mx-rt-caltable .why) { color: var(--muted); max-width: 22rem; }
@@ -1536,7 +1536,7 @@ const accent = manifest.chapters[0]
   /* Cards. Grouping the panels visually is what stops a long list of numbers
      reading as one undifferentiated wall. */
   :global(.mx-group) {
-    border: 1px solid var(--border); border-radius: 3px;
+    border: var(--hl) solid var(--border); border-radius: 3px;
     padding: 0.75rem 0.9rem 0.6rem; margin-bottom: 0.8rem;
     background: color-mix(in oklab, var(--fg) 2%, transparent);
   }
@@ -1586,7 +1586,7 @@ const accent = manifest.chapters[0]
   :global(.mx-wheelglobalbox) { display: flex; justify-content: center; }
   :global(.mx-globaltoggle) {
     font-family: var(--font-ui); font-size: var(--t-caption);
-    color: var(--muted); background: none; border: 1px solid var(--border); border-radius: 999px;
+    color: var(--muted); background: none; border: var(--hl) solid var(--border); border-radius: 999px;
     padding: 0.3rem 0.8rem; cursor: pointer; transition: color 140ms, border-color 140ms;
   }
   :global(.mx-globaltoggle:hover) { color: var(--accent-mix); border-color: var(--accent-mix); }
@@ -1598,7 +1598,7 @@ const accent = manifest.chapters[0]
   :global(.mx-cw-sm .disc) { width: 5rem; }
   :global(.mx-cw .disc) {
     position: relative; margin: 0 auto 0.55rem;
-    aspect-ratio: 1; border-radius: 50%; border: 1px solid var(--border);
+    aspect-ratio: 1; border-radius: 50%; border: var(--hl) solid var(--border);
     /* Desaturating toward a NEUTRAL grey, not toward the page background —
        the centre of the wheel means "no colour", which has to look like grey
        rather than like a hole. Saturation then reads as distance from centre,
@@ -1647,7 +1647,7 @@ const accent = manifest.chapters[0]
 
   .mx-actions {
     flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 0.6rem;
-    padding: 0.85rem var(--edge); border-top: 1px solid var(--accent-hair);
+    padding: 0.85rem var(--edge); border-top: var(--hl) solid var(--accent-hair);
     background: var(--tint-highlight, color-mix(in oklab, var(--bg) 96%, #000));
   }
   /* The app's pills (`.btn`): Download is the one filled action, Keep a
@@ -1680,7 +1680,7 @@ const accent = manifest.chapters[0]
     min-width: 13rem; padding: 0.3rem;
     background: var(--glass-bg-strong);
     -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-edge); border-radius: var(--r-md, 12px); box-shadow: var(--glass-shadow);
+    border: var(--hl) solid var(--glass-edge); border-radius: var(--r-md, 12px); box-shadow: var(--glass-shadow);
   }
   .mx-more-menu:not([hidden]) { transform-origin: bottom right; animation: popIn 260ms var(--spring-move) both; }
   .mx-more-menu[hidden] { display: none; }
@@ -1698,7 +1698,7 @@ const accent = manifest.chapters[0]
   .already[hidden] { display: none; }
   .already {
     flex: none;
-    border-top: 1px solid var(--accent-hair);
+    border-top: var(--hl) solid var(--accent-hair);
     padding-top: 1.2rem;
     min-width: 0;
   }
@@ -1911,7 +1911,7 @@ const accent = manifest.chapters[0]
   /* Files dragged over the page: the whole page is the drop zone. */
   .drop-veil {
     position: fixed; inset: 0.8rem; z-index: 80; display: grid; place-items: center; pointer-events: none;
-    border: 1px solid var(--rule); border-radius: 4px;
+    border: var(--hl) solid var(--rule); border-radius: 4px;
     background: color-mix(in oklab, var(--bg) 82%, transparent);
     background-image: var(--cropmarks-image); background-size: var(--cropmarks-size);
     background-position: var(--cropmarks-pos); background-repeat: no-repeat;
@@ -1926,7 +1926,7 @@ const accent = manifest.chapters[0]
   .insp-lead { font-family: var(--font-note); font-style: italic; font-size: 1.1rem; color: var(--secondary); max-width: 34rem; }
 
   .drop {
-    border: 1px solid var(--separator); border-radius: 2px;
+    border: var(--hl) solid var(--separator); border-radius: 2px;
     background: transparent;
     background-image: var(--cropmarks-image); background-size: var(--cropmarks-size);
     background-position: var(--cropmarks-pos); background-repeat: no-repeat;
@@ -1951,7 +1951,7 @@ const accent = manifest.chapters[0]
      than the notebook's old underlines. */
   .urlrow { gap: 0.6rem; align-items: center; }
   .urlrow input {
-    background: var(--fill); border: 1px solid var(--separator); border-radius: var(--r-sm); padding: 0 0.9rem;
+    background: var(--fill); border: var(--hl) solid var(--separator); border-radius: var(--r-sm); padding: 0 0.9rem;
     transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), box-shadow var(--dur-med) var(--ease);
   }
   .urlrow input:hover { background: var(--fill-hover); }
@@ -1985,7 +1985,7 @@ const accent = manifest.chapters[0]
     align-items: baseline;
   }
   .insp-chtitle .n { font-family: var(--font-label); font-style: normal; font-size: var(--t-caption); color: var(--muted); }
-  .insp-chtitle::after { content: ''; flex: 1 1 auto; height: 1px; background: var(--separator); align-self: center; }
+  .insp-chtitle::after { content: ''; flex: 1 1 auto; height: var(--hl); background: var(--separator); align-self: center; }
 
   /* Grouped by Colour, a group opens on a field of its colour, square, the
      way the Archive's chapters open: its name in Fraunces italic in the ink
@@ -2052,7 +2052,7 @@ const accent = manifest.chapters[0]
     letter-spacing: 0; text-transform: none;
   }
   .mx-addref-toggle {
-    border: 0; border-bottom: 1px solid var(--separator); border-radius: 0; padding: 0.6rem 0;
+    border: 0; border-bottom: var(--hl) solid var(--separator); border-radius: 0; padding: 0.6rem 0;
     font-family: var(--font-note); font-style: italic; font-size: var(--t-note); color: var(--secondary);
   }
   .mx-addref-toggle:hover { border-color: var(--fg); }
@@ -2073,7 +2073,7 @@ const accent = manifest.chapters[0]
   }
   .mx-end { font-family: var(--font-note); font-style: italic; font-size: var(--t-footnote); }
   :global(.mx-globaltoggle) {
-    border: 0; border-bottom: 1px solid var(--separator); border-radius: 0; padding: 0.3rem 0;
+    border: 0; border-bottom: var(--hl) solid var(--separator); border-radius: 0; padding: 0.3rem 0;
     font-size: var(--t-caption);
   }
   .mx-grouplabel { font-family: var(--font-note); font-style: italic; font-size: var(--t-footnote); }
@@ -2091,7 +2091,7 @@ const accent = manifest.chapters[0]
 
   /* Groups: a ruled section heading, not a card. */
   :global(.mx-group) {
-    border: 0; border-top: 1px solid var(--rule); border-radius: 0; background: none;
+    border: 0; border-top: var(--hl) solid var(--rule); border-radius: 0; background: none;
     padding: 0.7rem 0 0.9rem; margin-bottom: 0.4rem;
   }
   :global(.mx-grouphead) {

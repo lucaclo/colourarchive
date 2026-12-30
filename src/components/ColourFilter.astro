@@ -392,7 +392,7 @@ const { items, suggest = [] } = Astro.props;
     padding: var(--sp-3); border-radius: var(--r-md);
     /* Opaque: a blur nested inside the toolbar's own glass doesn't render,
        and the chapter title showed through. */
-    background: var(--surface-2); border: 1px solid var(--glass-edge);
+    background: var(--surface-2); border: var(--hl) solid var(--glass-edge);
     box-shadow: var(--glass-shadow), 0 24px 48px -12px rgb(0 0 0 / 0.5);
     font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--fg);
     transform-origin: top right; transform: scale(0.95); opacity: 0;
@@ -410,7 +410,7 @@ const { items, suggest = [] } = Astro.props;
   .cf-chip, .cf-add {
     appearance: none; cursor: pointer; width: 36px; height: 36px; padding: 0; border-radius: 50%;
   }
-  .cf-chip { background: var(--sw); border: 1px solid var(--glass-edge); }
+  .cf-chip { background: var(--sw); border: var(--hl) solid var(--glass-edge); }
   .cf-chip[aria-checked='true'] { box-shadow: 0 0 0 2px var(--surface-2), 0 0 0 4px var(--mark); }
   .cf-add {
     display: grid; place-items: center; background: transparent; color: var(--secondary);
@@ -426,7 +426,7 @@ const { items, suggest = [] } = Astro.props;
   .cf-remove {
     position: absolute; top: -6px; right: -8px; width: 24px; height: 24px; padding: 0; border-radius: 50%;
     appearance: none; cursor: pointer; display: grid; place-items: center;
-    background: var(--surface-1); color: var(--fg); border: 1px solid var(--glass-edge);
+    background: var(--surface-1); color: var(--fg); border: var(--hl) solid var(--glass-edge);
     font: 400 0.875rem/1 var(--font-ui);
   }
   .cf-chip:focus-visible, .cf-add:focus-visible, .cf-share:focus-visible, .cf-remove:focus-visible, .cf-sug:focus-visible {
@@ -452,7 +452,7 @@ const { items, suggest = [] } = Astro.props;
   .cf-suggest { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
   .cf-sug {
     appearance: none; cursor: pointer; width: 18px; height: 18px; padding: 0; border-radius: 50%;
-    background: var(--sw); border: 1px solid var(--glass-edge);
+    background: var(--sw); border: var(--hl) solid var(--glass-edge);
     /* 18px to look at, 32px to hit. */
     position: relative;
   }
@@ -471,7 +471,7 @@ const { items, suggest = [] } = Astro.props;
   }
   .cf-goes-btn::before {
     content: ''; width: 18px; height: 18px; border-radius: 50%;
-    background: var(--sw); border: 1px solid var(--glass-edge);
+    background: var(--sw); border: var(--hl) solid var(--glass-edge);
   }
   .cf-goes-btn:hover:not(:disabled) { color: var(--fg); background: var(--fill); }
   .cf-goes-btn:disabled { cursor: default; opacity: 0.35; }

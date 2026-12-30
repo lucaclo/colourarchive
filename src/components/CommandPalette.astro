@@ -83,6 +83,9 @@ const commands = [
     <ul class="cmdk-list" id="cmdk-list" role="listbox" aria-label="Results"></ul>
   </div>
 </div>
+{/* Sounds (Round 20, D12): an action in the list only, never on the page.
+    Its words say what it does: "Sounds on" while they're off. */}
+<button type="button" id="cmdk-sound" hidden data-cmdk="Sounds on" data-cmdk-always data-cmdk-keywords="sound, shutter, audio, mute, quiet"></button>
 <script type="application/json" id="cmdk-data" set:html={JSON.stringify(commands).replace(/</g, '\\u003c')} />
 
 <style>
@@ -99,13 +102,13 @@ const commands = [
     width: min(34rem, 100%);
     background: var(--glass-bg-strong);
     -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-edge); border-radius: var(--r-md, 14px);
+    border: var(--hl) solid var(--glass-edge); border-radius: var(--r-md, 14px);
     box-shadow: var(--glass-shadow), 0 24px 60px rgb(0 0 0 / 0.45);
     overflow: hidden;
   }
   .cmdk-input {
     width: 100%; box-sizing: border-box;
-    padding: 1rem 1.15rem; border: 0; border-bottom: 1px solid var(--rule);
+    padding: 1rem 1.15rem; border: 0; border-bottom: var(--hl) solid var(--rule);
     background: transparent; color: var(--fg); outline: none;
     font-family: var(--font-ui); font-size: 1.05rem;
   }
@@ -138,6 +141,7 @@ const commands = [
   import { encodeScoutLink } from '../lib/scout/share';
   import { readSpots } from '../lib/scout/spots';
   import { SPOTS_KEY } from '../lib/scout/view/session';
+  import { setSound, soundOn } from '../lib/ui/sound';
 
   const root = document.getElementById('cmdk') as HTMLElement;
   const input = document.getElementById('cmdk-input') as HTMLInputElement;
@@ -244,8 +248,12 @@ const commands = [
     list.querySelector(`#cmdk-${active}`)?.scrollIntoView({ block: 'nearest' });
   }
 
+  const sound = document.getElementById('cmdk-sound') as HTMLButtonElement;
+  sound.addEventListener('click', () => setSound(!soundOn()));
+
   function open() {
     if (!root.hidden) return;
+    sound.dataset.cmdk = soundOn() ? 'Sounds off' : 'Sounds on';
     returnFocus = document.activeElement as HTMLElement | null;
     // The page you're on isn't somewhere to go.
     const away = listed().filter((c) => c.group !== 'Go to' || new URL(c.href!, location.href).pathname !== location.pathname);
