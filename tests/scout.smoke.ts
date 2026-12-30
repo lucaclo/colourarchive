@@ -469,6 +469,9 @@ describe('/scout: a spot, from a link', () => {
     // tiles have arrived, and the list rows are built by script — which is the
     // exact shape of a bug this project has shipped, where a runtime-built
     // element matched no scoped rule and silently fell back to a UA default.
+    // Commons is opt-in since round 11; without it the hotspots are only the
+    // favourites' own, and a throwaway archive has none in Edinburgh.
+    await page.evaluate(`document.getElementById('t-commons').checked || document.getElementById('t-commons').click()`);
     await page.waitForFunction(`window.scout.spots().length > 0`, null, { timeout: READY_MS });
 
     const spots = (await page.evaluate(`window.scout.spots()`)) as Array<{
@@ -518,6 +521,7 @@ describe('/scout: a spot, from a link', () => {
       'grid',
       'a list row fell back to the user agent default, so its scoped styles never reached it',
     );
+    await page.evaluate(`document.getElementById('t-commons').checked && document.getElementById('t-commons').click()`);
     assert.deepEqual(trouble, []);
   });
 
@@ -774,14 +778,15 @@ describe('/scout: the alignment finder', () => {
     // suspended, so the transition never advances and the body stays measured
     // at zero however open it is. Every click below would land on the head.
     await page.addStyleTag({ content: '* { transition: none !important }' });
-    await page.click('#panel-head');
+    // The panel is the sheet since the map-first layout: no head to open it,
+    // and the finder is under the Plan section's tab.
+    await page.click('#sec-plan');
+    await page.evaluate(`document.getElementById('fold-align').open = true`);
     await page.waitForFunction(
-      `document.getElementById('panel').dataset.open === 'true'
-       && document.getElementById('align-run').getBoundingClientRect().height > 0`,
+      `document.getElementById('align-run').getBoundingClientRect().height > 0`,
       null,
       { timeout: READY_MS },
     );
-    await page.evaluate(`document.getElementById('fold-align').open = true`);
     // The panel itself is loaded lazily, on this same fold opening — see
     // `lazyFoldPanel` in page.ts — so the module fetch and first `restate()`
     // land some ticks after `.open = true` returns, not within it. `render()`
@@ -831,7 +836,8 @@ describe('/scout: the alignment finder', () => {
     );
 
     const basis = (await page.textContent('#align-basis')) ?? '';
-    assert.match(basis, /On 27\d° —/, `the bearing did not come from the ring: "${basis}"`);
+    // A colon, not a dash, since the copy rules of 18 Nov 2026.
+    assert.match(basis, /On 27\d°: /, `the bearing did not come from the ring: "${basis}"`);
     // What the horizon was is half of what the answer means, so it is stated
     // whether or not there is anything on that bearing.
     assert.match(basis, /skyline stands|flat horizon/, basis);
@@ -920,7 +926,7 @@ describe('/scout: the alignment finder', () => {
     )) as { rows: number; note: string };
 
     assert.equal(after.rows, rowsBefore, 'the list was emptied instead of being marked');
-    assert.match(after.note, /find again/, `a stale answer must say so: "${after.note}"`);
+    assert.match(after.note, /find again/i, `a stale answer must say so: "${after.note}"`);
     assert.deepEqual(trouble, []);
   });
 });
@@ -947,10 +953,11 @@ describe('/scout: retroactive light reconstruction (#58)', () => {
     // animating `max-height`, and this tab's rAF is suspended, so the
     // transition never advances and every click below would land on the head.
     await page.addStyleTag({ content: '* { transition: none !important }' });
-    await page.click('#panel-head');
+    // The panel is the sheet since the map-first layout: no head to open it,
+    // and the visit log is under the Yours section's tab.
+    await page.click('#sec-yours');
     await page.waitForFunction(
-      `document.getElementById('panel').dataset.open === 'true'
-       && document.getElementById('star').getBoundingClientRect().height > 0`,
+      `document.getElementById('star').getBoundingClientRect().height > 0`,
       null,
       { timeout: READY_MS },
     );
@@ -983,12 +990,16 @@ describe('/scout: retroactive light reconstruction (#58)', () => {
          }
        })()`,
     );
+    // The spot's own date (21 June 2026) is behind today too, so its reading is
+    // already on screen: wait for the reply for the new date, not for a label.
+    const historical = page.waitForResponse(
+      (response) => response.url().includes('/api/scout/weather') && response.url().includes(`date=${PAST_DATE}`),
+      { timeout: READY_MS },
+    );
     await page.locator('.cal-day', { hasText: /^15$/ }).click();
-    void PAST_DATE;
-    // wx-label is empty until loadWeather()'s fetch resolves and renders —
-    // the one DOM signal that the historical round trip actually completed.
+    await historical;
     await page.waitForFunction(
-      `document.getElementById('wx-label').textContent.trim() !== ''`,
+      `document.getElementById('wx-sum').textContent.trim() !== ''`,
       null,
       { timeout: READY_MS },
     );
@@ -1030,10 +1041,11 @@ describe('/scout: ghost-frame overlay (#60)', () => {
     await waitForTheMap(page);
     await page.waitForSelector('#panel:not([hidden])');
     await page.addStyleTag({ content: '* { transition: none !important }' });
-    await page.click('#panel-head');
+    // The panel is the sheet since the map-first layout: no head to open it,
+    // and the visit log is under the Yours section's tab.
+    await page.click('#sec-yours');
     await page.waitForFunction(
-      `document.getElementById('panel').dataset.open === 'true'
-       && document.getElementById('star').getBoundingClientRect().height > 0`,
+      `document.getElementById('star').getBoundingClientRect().height > 0`,
       null,
       { timeout: READY_MS },
     );
