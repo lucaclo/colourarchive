@@ -1,6 +1,9 @@
 // "Album deleted · Undo" and "Sorted · Undo": the bar Add & remove and the
 // Inspiration board show after a removal (.undo-bar in global.css), for the same
-// six seconds, for albums. One at a time.
+// six seconds, for albums. One at a time. Its time on screen, the fuse and the
+// swipe are undo-life.ts.
+
+import { undoLife, type UndoLife } from './undo-life';
 
 export const UNDO_MS = 6000;
 
@@ -15,7 +18,7 @@ let el: HTMLElement | null = null;
 let words: HTMLElement;
 let button: HTMLButtonElement;
 let now: UndoBar | null = null;
-let timer = 0;
+let life: UndoLife;
 
 function build() {
   if (el) return;
@@ -35,6 +38,7 @@ function build() {
   });
   el.append(words, button);
   document.body.append(el);
+  life = undoLife(el);
 }
 
 /** Show the bar; returns its Undo button, for a caller that moves focus to it. */
@@ -43,8 +47,7 @@ export function showUndoBar(bar: UndoBar): HTMLButtonElement {
   hideUndoBar();
   now = bar;
   words.textContent = bar.text;
-  el!.hidden = false;
-  timer = window.setTimeout(hideUndoBar, UNDO_MS);
+  life.show({ ms: UNDO_MS, onEnd: hideUndoBar, onSwipe: hideUndoBar });
   return button;
 }
 
@@ -52,7 +55,6 @@ export function hideUndoBar() {
   if (!now) return;
   const bar = now;
   now = null;
-  clearTimeout(timer);
   bar.gone?.();
-  el!.hidden = true;
+  life.hide();
 }

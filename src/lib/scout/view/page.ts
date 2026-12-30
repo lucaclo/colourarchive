@@ -268,6 +268,7 @@ import {
   type RGBA,
 } from './dome-layer';
 import { createTerrainShadows, type TerrainShadows } from './terrain-shadows';
+import { doneOn } from '../../ui/done';
 import { DESPIKED_TERRAIN_PROTOCOL, registerDespikedTerrainProtocol } from './terrain-protocol';
 import { SATELLITE_TILES, registerSatelliteProtocol } from './satellite-protocol';
 import { loadStars } from './stars-loader';
@@ -9547,6 +9548,7 @@ export async function startScout(): Promise<void> {
         link.href = url;
         link.download = `scout-${(label.name || 'view').replace(/[^\w-]+/g, '-').toLowerCase()}-${isoDate}.png`;
         link.click();
+        doneOn($<HTMLButtonElement>('export'), 'Saved');
       } catch (err) {
         console.warn('[scout] could not export the view', err);
       }
@@ -9580,7 +9582,8 @@ export async function startScout(): Promise<void> {
   async function toClipboard(id: string, text: string) {
     try {
       await navigator.clipboard.writeText(text);
-      flash(id, 'Copied');
+      // The button says so itself: a tick that draws, and "Copied" (Round 20 D7).
+      doneOn($<HTMLButtonElement>(id), 'Copied');
     } catch {
       // Denied permission, or an insecure origin. Saying so is better than a
       // button that appears to do nothing.
@@ -11840,6 +11843,9 @@ export async function startScout(): Promise<void> {
 
   document.addEventListener('click', (event) => {
     const target = event.target as HTMLElement;
+    // Save as an image clicks the hidden download link; that isn't a click
+    // outside, so the share menu stays open to say Saved (Round 20 D7).
+    if (target.id === 'download') return;
     if (!target.closest('.searchbox') && !target.closest('#search-button')) searchBox.closeResults();
     if (!target.closest('#layers') && !target.closest('#layers-button')) {
       $<HTMLElement>('layers').hidden = true;

@@ -29,7 +29,7 @@ const credited = favourites.length ? [] : people
     <h2 id="ph-shelf-title">Photographers</h2>
     <button type="button" class="ph-textbtn" id="ph-like" hidden={!favourites.length} data-cmdk="Photographers like my favourites" data-cmdk-keywords="similar, suggest, discover">Like these</button>
   </header>
-  <ul class="ph-row" id="ph-row">
+  <ul class="ph-row" id="ph-row" data-edges>
     {favourites.map((f) => (
       <li>
         <button type="button" class="ph-card" data-ph={f.id}>
@@ -91,7 +91,7 @@ const credited = favourites.length ? [] : people
     <div class="ph-scroll" id="ph-scroll">
       <section class="ph-sec" id="ph-yours" hidden>
         <h3>On your board <span class="n"></span></h3>
-        <ul class="ph-strip"></ul>
+        <ul class="ph-strip" data-edges></ul>
       </section>
       <section class="ph-sec" id="ph-find" hidden>
         <h3>Their work elsewhere</h3>

@@ -5087,6 +5087,12 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     background: rgb(255 255 255 / 0.18);
   }
   :global(body:has(.scout) .cursor-ring.down) { width: 22px; height: 22px; }
+  /* Free, the ring keeps this size where it takes the shape of what it is
+     over (lib/ui/ring.ts, Round 20 D1); wrapping a control it is that
+     control's own filled shape, with no halo and no dot. */
+  :global(body:has(.scout) .cursor-ring) { --ring-free: 30px; }
+  :global(body:has(.scout) .cursor-ring.wrap) { box-shadow: none; }
+  :global(body:has(.scout) .cursor-ring.wrap)::after { opacity: 0; }
 
   /* ── Notebook pass ──────────────────────────────────────────────────────
      The same layer Inspiration has, last in the cascade so it reads as one
