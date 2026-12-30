@@ -11843,6 +11843,9 @@ export async function startScout(): Promise<void> {
 
   document.addEventListener('click', (event) => {
     const target = event.target as HTMLElement;
+    // Save as an image clicks the hidden download link; that isn't a click
+    // outside, so the share menu stays open to say Saved (Round 20 D7).
+    if (target.id === 'download') return;
     if (!target.closest('.searchbox') && !target.closest('#search-button')) searchBox.closeResults();
     if (!target.closest('#layers') && !target.closest('#layers-button')) {
       $<HTMLElement>('layers').hidden = true;

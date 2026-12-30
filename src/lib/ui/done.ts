@@ -91,8 +91,12 @@ export function doneOn(btn: HTMLElement | null | undefined, word: string, ms = D
     const box = document.createElement('span');
     box.className = 'done-tickbox';
     box.append(t);
-    const at = label.querySelector('.done-words') ?? label.firstChild;
-    if (at) at.before(box); else label.prepend(box);
+    // With the new word, so the two stay together where a longer old word
+    // sets the width (Scout's centred menu rows).
+    const said = label.querySelector('.done-b');
+    if (said) said.prepend(box);
+    else if (label.firstChild) label.firstChild.before(box);
+    else label.prepend(box);
     // In a full row (the viewer's tools on a phone) the room it opens would
     // send a neighbour to the next line: then only the word changes.
     box.style.transition = 'none';
