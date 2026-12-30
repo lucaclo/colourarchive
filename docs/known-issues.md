@@ -717,6 +717,12 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   across updates. A build without it is ad hoc, and every signed copy refuses it as an
   update ("The download isn’t signed by Colour Archive."). Check: `codesign -d -r-` on
   the app prints `certificate leaf`, never `cdhash`.
+  The two secrets only exist since 30 Dec 2026: every release before (to v0.2.4x) is ad hoc,
+  so the first signed one installs over them (the updater skips the pin for a `cdhash` app).
+- After a test with a throwaway keychain, set the user search list back to the login keychain
+  by its path (`security list-keychains -d user -s ~/Library/Keychains/login.keychain-db`).
+  Feeding back the printed list left a broken entry once, and `find-generic-password` then
+  found nothing.
 - codesign finds an identity only when its keychain is on the user search list, even
   with `--keychain`. A self-signed one shows `CSSMERR_TP_NOT_TRUSTED` and still signs.
   `-R` takes the requirement as a separate `=…` argument; joined (`-R==…`) is a syntax error.
