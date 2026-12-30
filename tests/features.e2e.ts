@@ -311,8 +311,8 @@ const SCOUT = '/scout?at=55.9533,-3.1883&d=2026-08-12&t=720&tz=Europe/London&r=3
 test('F05-H1 the meteor fold names a shower and the best hour', async () => {
   const o = await open(SCOUT);
   await o.page.waitForTimeout(3000);
-  // The meteor fold sits in the Night sky group since round 3.
-  await o.page.getByText('Night sky', { exact: true }).click();
+  // The meteor fold sits in the Night section, a tab since design pass 2.
+  await o.page.getByRole('tab', { name: 'Night', exact: true }).click();
   await o.page.getByText('Meteor showers', { exact: true }).click();
   // The panel is imported on first open; in dev that takes a moment.
   await o.page.waitForFunction(`(document.getElementById('meteor-line')?.textContent ?? '—') !== '—'`, null, { timeout: 10_000 });
@@ -603,14 +603,16 @@ test('R2-S-H1 the data credit starts folded on a desktop', async () => {
   await done(o);
 });
 
-test('R2-S-H2 the time words fit the panel', async () => {
+test('R2-S-H2 the section words fit the panel', async () => {
+  // The seven time jumps went in design pass 2 (the times list is the way to a
+  // moment); the five section tabs are the row of words that must fit now.
   for (const width of [1440, 390]) {
     const o = await open(LONDON, { width, height: 900 });
     await o.page.waitForTimeout(2500);
     const out = await o.page.evaluate(`(() => {
-      const box = document.getElementById('jumps').getBoundingClientRect();
-      return [...document.querySelectorAll('#jumps button')].filter((b) => b.offsetParent)
-        .filter((b) => { const r = b.getBoundingClientRect(); return r.left < box.left - 1 || r.right > box.right + 1; })
+      const box = document.getElementById('sections').getBoundingClientRect();
+      return [...document.querySelectorAll('#sections [role="tab"]')].filter((b) => b.offsetParent)
+        .filter((b) => { const r = b.getBoundingClientRect(); return r.left < box.left - 1 || r.right > box.right + 1 || b.scrollWidth > b.clientWidth + 1; })
         .map((b) => b.textContent);
     })()`);
     assert.deepEqual(out, [], `clipped at ${width}px`);

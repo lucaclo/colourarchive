@@ -1147,43 +1147,31 @@ describe('/scout: on a phone', () => {
     });
   }
 
-  it('keeps all seven jumps on one line, and reachable', async () => {
-    // They stopped wrapping and started scrolling. Both halves matter: one line
-    // is what keeps the timebar short enough to clear the sheet, and Dusk being
-    // off the right-hand edge is only acceptable if it can still be got to.
+  it('keeps the five sections on one line, each opening its own', async () => {
+    // Design pass 2: Day, Night, Plan, Camera and Yours are one row of tabs
+    // where five folds stacked (and where the seven time jumps were, the
+    // times list below is the way to a moment). One line at the narrowest
+    // phone, and a tap opens that section and only that one.
     const page = await openPhone(375, 667);
     const trouble = watchForTrouble(page);
     await page.goto(`${origin}${SPOT}`);
     await waitForTheMap(page);
-    await page.waitForSelector('#jumps button');
+    // At peek the sections are below the fold (hidden), but laid out.
+    await page.waitForSelector('#sections [role="tab"]', { state: 'attached' });
 
     const lines = (await page.evaluate(
-      `new Set([...document.getElementById('jumps').children]
+      `new Set([...document.querySelectorAll('#sections [role="tab"]')]
          .map((k) => Math.round(k.getBoundingClientRect().top))).size`,
     )) as number;
-    assert.equal(lines, 1, 'the jump row wrapped, which is what buried the slider');
+    assert.equal(lines, 1, 'the section row wrapped');
 
-    // The row says which way it can still be moved; without that, the chips
-    // past the edge are a feature nobody knows is there.
-    assert.equal(
-      await page.evaluate(`document.getElementById('jumps').getAttribute('data-more')`),
-      'end',
-    );
-
-    const before = (await page.evaluate(`document.getElementById('chip-clock').textContent`)) as string;
-    await page.evaluate(
-      `(() => { const r = document.getElementById('jumps'); r.scrollLeft = r.scrollWidth; })()`,
-    );
-    const at = (await page.evaluate(
-      `(() => { const b = document.getElementById('jumps').lastElementChild.getBoundingClientRect();
-                return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2),
-                         inView: b.right <= innerWidth + 0.5 && b.left >= -0.5 }; })()`,
-    )) as { x: number; y: number; inView: boolean };
-    assert.ok(at.inView, 'Dusk cannot be scrolled into view');
-    await page.touchscreen.tap(at.x, at.y);
-    await page.waitForFunction(
-      `document.getElementById('chip-clock').textContent !== ${JSON.stringify(before)}`,
-    );
+    for (const id of ['night', 'plan', 'camera', 'yours', 'day']) {
+      await page.evaluate(`document.getElementById('sec-${id}').click()`);
+      const open = (await page.evaluate(
+        `[...document.querySelectorAll('details.group')].filter((d) => d.open).map((d) => d.id)`,
+      )) as string[];
+      assert.deepEqual(open, [`group-${id}`]);
+    }
 
     assert.deepEqual(trouble, []);
     await page.close();
@@ -1250,8 +1238,9 @@ describe('/scout: on a phone', () => {
            const r = el.getBoundingClientRect();
            if (r.height < FLOOR || r.width < FLOOR) out.push(sel + ' ' + r.width.toFixed(1) + '×' + r.height.toFixed(1));
          }
-         const jump = document.querySelector('#jumps button').getBoundingClientRect();
-         if (jump.height < FLOOR) out.push('#jumps button ' + jump.height.toFixed(1));
+         // A tab answers out to its strip's edge (an invisible ::after on touch).
+         const tab = document.getElementById('sections').getBoundingClientRect();
+         if (tab.height < FLOOR) out.push('#sections tab ' + tab.height.toFixed(1));
          return out;
        })()`,
     )) as string[];

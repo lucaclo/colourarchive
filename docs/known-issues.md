@@ -46,6 +46,16 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   (or `--force`) before calling Scout broken.
 
 ## Testing safely
+- The upload e2e files (round13-upload, round18-review, round18-dupes) share one store, and
+  node runs files in parallel: dupes counts the store while the others upload ("121 !== 118").
+  Run them with `--test-concurrency=1` (13 of 13 pass); in parallel they fail on `main` too.
+- On a phone (≤ 640 px) the sheet grabber's touch reach (Round 18) covers the middle of the
+  place name at peek. A test that taps the name to check it does nothing taps its start
+  (`position: { x: 8 }`); in min the reach stops, so the name is the tab's target.
+- Scout's share menu opens upward from the share button; anything added to it grows it over
+  the map, and R13-34's tap on the map at (200, 200) then lands in it.
+- `src/lib/recolour/masks.test.ts` can time out under the full `npm test` load (5 s); alone it
+  passes in about 1.4 s.
 - Don't test writes against the real archive (`~/Pictures/Colour Archive`, D1). Use a
   throwaway `COLOUR_ARCHIVE_DATA` dev server on :4400, plus `COLOUR_ARCHIVE_INBOX` /
   `COLOUR_ARCHIVE_PHOTOS_LIBRARY`. The shell can't read iCloud Drive or Photos (TCC).
@@ -756,6 +766,10 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   from the app itself isn't built: it would need the app to reach the repo on the
   Desktop (a TCC prompt after every self-update) and run its build.
 - Standing doesn't model the earth's curve: peaks 100 km off are drawn ~0.45° high.
+- `tests/features.e2e.ts` F01-E2 ("a colour nothing has") fails on a copy of the real archive
+  as of 29 Dec: one photo now matches #00ff00. Data, not code; pick a colour no photo has.
+- `scout.smoke.ts` "gives a finger something to hit" asks 44 px; the phone's controls are 36
+  by decision (phone compact chrome), so it fails on `main` too.
 - Two e2e tests fail on `main`'s code as well as `design-pass` (28 Dec, a throwaway archive):
   round5's "R5-4-E1 a low deck on the horizon marks nothing" (2 marks, 0 wanted) and
   feedback's "while sending nothing can change" (the Sending state never shows in 30 s).

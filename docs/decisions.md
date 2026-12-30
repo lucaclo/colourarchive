@@ -433,6 +433,38 @@ from this session; if you do, say which line and why. Add new ones with the date
   sharpening, NR.
 
 ## Design
+- 2026-12-29 · Scout's sheet holds five sections as one row of tabs, Day, Night, Plan, Camera,
+  Yours, one open at a time (supersedes the five stacked folds). Each is still its
+  `<details class="group">` (summary hidden, one `name`), so code that opens a group or fold
+  by id still works; `scout/view/sections.ts` keeps the row in step and remembers the last
+  (`scout.section`). A section made only of folds (Plan, Yours) opens its first the first time
+  it shows. The seven time jumps are gone: the times list is the way to a moment. The Camera
+  section is the tools: their Tools fold has no heading and is open whenever Camera is (the
+  icon tabs stay, one tool at a time).
+- 2026-12-29 · Night's map switches (stars, Milky Way arc, moon path, solstice, frame,
+  monolith) sit at the top of the Night section as "On the map", bound to the same layers as
+  in Layers; the Milky Way popover is gone. Layers is grouped Basemap, Shadows, Sun and sky,
+  Photographs, Measure, with Units and Night vision at its foot.
+- 2026-12-29 · "Export a light sweep" sits at the foot of Camera › Time-lapse: it renders the
+  clip Time-lapse plans. Share keeps its five actions and Layers only layers.
+- 2026-12-29 · Scout's sheet ground is the sky's colour kept dark (`scout/sky-ground.ts`:
+  L 0.155-0.19, C at most 0.04, 40% of the sky's chroma), cross-fading 600 ms: navy at blue
+  hour, leather at golden hour, near-neutral at noon and night. White text is at least 12:1.
+- 2026-12-29 · The time is the sheet's one big number (JetBrains Mono 300, 2.4 rem, 1.9 on a
+  phone) with its light written under it, Play and Now beside the pair. While the time moves
+  the minute and its light stand large over the map (the instrument readout), gone 650 ms
+  after. The date is one chevron capsule; Today shows only off today; the slider has hour
+  ticks. The day's name rides in the zone line ("Today · GMT", "Fri 7 Aug · GMT+1").
+- 2026-12-29 · A term with a tip (`.card-k`, `.facts dt`) is the tip: the word dotted
+  underneath and the whole word the target. No ⓘ circle.
+- 2026-12-29 · Add & remove: in Colour order a band of the chapters' colours, each field as
+  wide as its count, sits over the grid (sticky on the desk, under the head; one target a
+  finger high on a phone); a press goes to the chapter, the field in view is marked, and the
+  band is one Tab stop with arrow keys. Arrivals develop from the pending tile's grey (900 ms;
+  Reduce Motion fades). The drop veil counts ("Drop 3 photos"). No glass on a photo: genre and
+  medium are words on scrims at the cell's head and foot (60% flat for 26 px, gone by 46 px;
+  white on it measured at least 5.8:1 on all 118), the × a dark circle, the medium a dot. A
+  3 px gutter, and the focus ring in it.
 - 2026-12-28 · The viewer's Background goes Colour, Black, Grey, White; every viewing starts on
   Colour: a dark ground in the photo's own most colourful hue (`lib/ui/photo-tint.ts`,
   `VIEWER_TINT`, L 0.17-0.22, C at most 0.05), darker at the edges. A photo with no colour to give stands on

@@ -1,6 +1,19 @@
 # Progress
 
 ## Now
+- 30 Dec · Published `main` (67fb898, from a clean worktree) to Netlify on Luca's word:
+  118 photographs (4 added, 1 removed) and 1 shared Scout hotspot; `npm run drift` matches.
+  `design-pass-2` is not on the site.
+- 29 Dec · `design-pass-2` (from `main` at 67fb898, not committed; Luca: "use the newly made
+  design skill … at least 2 features one of which must be scout which i want you to reorganise
+  in an intuitive way"). Scout: five section tabs in place of five stacked folds, Night's map
+  switches in Night (popover gone), Layers grouped, the light sweep in Camera › Time-lapse,
+  the jumps gone, the time as one big number with its light, the scrub readout over the map,
+  the sheet on the sky's own dark colour (`sky-ground.ts`), a chevron date capsule, hour ticks,
+  dotted terms for tips. Add & remove (a builder, checked here): the chapter band, arrivals
+  develop, the drop veil's count, words on measured scrims, 3 px gutter. Checked: Scout and
+  upload e2e (failures listed in known-issues, none from this pass), `npm test` (one load
+  flake), tsc, lint, shots at 1440 and 393. Waiting on Luca's eye in the app.
 - 28 Dec · `design-pass` (from `main` after #232, Luca: "update the UI and design of every
   page and feature using the new found information. then merge to main"): the photo tint
   (`lib/ui/photo-tint.ts`), instruments (`lib/ui/instrument.ts`), the viewer's Colour
@@ -51,8 +64,10 @@
   (`photo-tint.ts` ranges are the one place to change it), Recolour opening already recoloured,
   Inspiration's wider board, Insights' band. The next design audit uses every reference study
   in `~/.claude/skills/design-playbook/quality/`, not just Nolana and Spotify.
-- Not yet touched by the pass: Scout (Strong), Add & remove, Get the app, 404 (Good), the Book
-  editor (leave unless asked), the zine's controls, the viewer's tool band on the desk.
+- Luca's eye on `design-pass-2`: Scout's section tabs and sky ground, Add & remove's band and
+  scrims; then commit, PR and merge on his word.
+- Not yet touched by either pass: Get the app, 404 (Good), the Book editor (leave unless
+  asked), the zine's controls, the viewer's tool band on the desk.
 - The two e2e tests that fail on main too (known-issues, Open): round5 R5-4-E1, feedback's
   "while sending nothing can change".
 - Luca to decide whether to rewrite history to remove the old `.design/` shots (#233 merged).

@@ -28,6 +28,18 @@ const allPhotos = manifest.chapters.flatMap((c) =>
   }),
 );
 const choices = chapterChoices(overrides.chapters);
+// The chapters as one band over the grid (Colour order), each as wide as its
+// count. `from` is where its photos start in the grid as served, which is
+// this same order: the script finds a chapter's photos by it. (`data-base`
+// can't: Deep Yellow and Yellow are both filed under yellow.)
+let bandAt = 0;
+const band = manifest.chapters
+  .map((c) => {
+    const seg = { name: c.name, n: c.photos.length, from: bandAt, colour: oklchCss(c.oklch) };
+    bandAt += c.photos.length;
+    return seg;
+  })
+  .filter((s) => s.n > 0);
 const { albums } = await readAlbums();
 // Issue #137: what the iCloud inbox last brought in (said in Newest order),
 // and anything it had to leave there (a quiet corner note).
@@ -142,6 +154,14 @@ const accent = manifest.chapters[0]
           Removed <span class="edge-count" id="removed-count">{removedCount}</span>
         </button>
       </div>
+      {/* The chapters, each a field of its colour as wide as its count; a press
+          goes to its first photo. Colour order only. */}
+      <nav class="manage-band" id="manage-band" aria-label="Chapters" hidden={band.length === 0}>
+        {band.map((c, i) => (
+          <button type="button" class="mb-seg" data-from={c.from} data-n={c.n} data-no-press tabindex={i === 0 ? 0 : -1}
+            style={`background:${c.colour};flex-grow:${c.n}`} title={`${c.name} ${c.n}`} aria-label={`${c.name} ${c.n}`}></button>
+        ))}
+      </nav>
       {lastImport && (
         <p class="manage-inbox" id="manage-inbox" data-ids={lastImport.ids.join(' ')} hidden>
           {lastImport.count} added from the inbox, {importDay}
@@ -327,6 +347,45 @@ const accent = manifest.chapters[0]
   .manage { margin-top: 0.8rem; }
   .drop:not([hidden]) ~ .manage { margin-top: 4rem; }
   .manage-top { display: flex; align-items: center; gap: var(--sp-2) var(--sp-3); flex-wrap: wrap; margin-bottom: var(--sp-4); }
+  /* The chapter band: square fields on a strip of ground, 1 px of it between
+     them, no words (most are too thin; each one's title and label carry
+     them). The chapter at the top of the grid is ruled under. */
+  .manage { --mb-h: 18px; --mb-pad: 6px; }
+  .manage-band {
+    display: flex; gap: 1px; height: var(--mb-h); box-sizing: content-box;
+    padding: var(--mb-pad) 0; margin: calc(-1 * var(--mb-pad)) 0 var(--mb-pad);
+    background: var(--bg);
+  }
+  .manage-band[hidden] { display: none; }
+  .mb-seg {
+    position: relative; flex: 1 1 0; min-width: 6px; height: var(--mb-h);
+    margin: 0; padding: 0; border: 0; border-radius: 0; cursor: pointer;
+  }
+  .mb-seg:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; z-index: 1; }
+  .mb-seg[aria-current='true']::after {
+    content: ''; position: absolute; left: 0; right: 0; top: calc(100% + 2px); height: 2px;
+    background: var(--fg); pointer-events: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .mb-seg { transition: filter var(--dur-fast) var(--ease); }
+    .mb-seg:hover { filter: brightness(1.12); }
+  }
+  /* At the desk it holds under the folded page head, where the bulk bar did,
+     and the bar holds under it. The slit up to the head's strip is ground
+     too, a px over (the head's height is a fraction of a px). */
+  @media (min-width: 641px) {
+    .manage-band {
+      position: sticky; top: calc(3.5rem + var(--sp-2)); z-index: 5;
+      box-shadow: 0 calc(-1 * var(--sp-2) - 1px) 0 var(--bg);
+    }
+    .manage:has(> .manage-band:not([hidden])) .bulk-bar { top: calc(3.5rem + var(--sp-2) + var(--mb-h) + 2 * var(--mb-pad)); }
+  }
+  /* On a phone it scrolls with the page, and the whole band is one target a
+     finger high: a tap goes to the chapter under it (the script reads x). */
+  @media (max-width: 640px) {
+    .manage { --mb-h: 14px; }
+    .manage-band { height: var(--hit); padding: 0; margin: calc(-1 * var(--sp-2)) 0 0; align-items: center; }
+  }
   .manage-inbox { margin: 0 0 0.8rem; font-size: var(--t-footnote); color: var(--secondary); }
   .manage-inbox::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--fg); margin-right: 0.5rem; vertical-align: 0.1em; }
   :global(.cell.from-inbox)::after { content: ''; position: absolute; top: 6px; left: 6px; width: 7px; height: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.35); pointer-events: none; }
@@ -440,16 +499,22 @@ const accent = manifest.chapters[0]
   /* The photo takes keyboard focus but fills a clipped cell, so the app's
      focus ring is drawn on the cell instead. */
   :global(.cell > img:focus-visible) { outline: none; }
-  :global(.cell:has(> img:focus-visible)) { outline: 2px solid var(--fg); outline-offset: 3px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+  /* In the gutter, on the ground: 1 px off and 2 px wide fills the 3 px
+     gutter exactly, so it stays clear on a pale photo and off the neighbour. */
+  :global(.cell:has(> img:focus-visible)) { outline: 2px solid var(--fg); outline-offset: 1px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 3px; }
   :global(.cell) {
     position: relative; margin: 0; aspect-ratio: 1; overflow: hidden; background: var(--border);
     transition: box-shadow 220ms var(--ease);
   }
-  /* A photo on its way (U1): the cell's box, its own pixels, dimmed. Not a
-     .cell, so nothing counts or selects it until the Mac has it. */
+  /* A photo on its way (U1): the cell's box, its own pixels, undeveloped
+     (grey, soft, dark, a touch large), like a print in the tray. Not a .cell,
+     so nothing counts or selects it until the Mac has it. */
   :global(.cell-pending) { position: relative; margin: 0; aspect-ratio: 1; overflow: hidden; background: var(--border); }
-  :global(.cell-pending img) { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0.45; }
+  :global(.cell-pending img) {
+    width: 100%; height: 100%; object-fit: cover; display: block;
+    filter: grayscale(1) blur(3px) brightness(0.72); scale: 1.03;
+  }
   :global(.cell img) {
     width: 100%; height: 100%; object-fit: cover; display: block;
     transition: filter 320ms var(--ease), transform 220ms var(--ease);
@@ -466,12 +531,19 @@ const accent = manifest.chapters[0]
     :global(.cell img) { transition: filter 320ms var(--ease); }
   }
   :global(.cell img[data-src]) { filter: blur(6px); }   /* placeholder until the real thumb lands */
-  /* A photo added in this session announces itself, so you can see where in the
-     grid it went. */
-  :global(.just-added) { animation: cellIn 520ms var(--ease) both; }
+  /* A photo added in this session develops where its pending tile stood:
+     from the tile's grey, soft, dark look to itself. Explicit at both ends,
+     so the placeholder's blur under it never makes the filter jump.
+     Backwards only: afterwards the cell's own rules hold again. */
+  :global(.cell.just-added > img) { animation: cellDevelop 900ms var(--ease) backwards; }
+  @keyframes cellDevelop {
+    from { filter: grayscale(1) blur(3px) brightness(0.72); scale: 1.03; }
+    to { filter: none; scale: none; }
+  }
   @keyframes cellIn { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+  @keyframes cellLand { from { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) {
-    :global(.just-added) { animation: none; }
+    :global(.cell.just-added > img) { animation: cellLand 200ms var(--ease) backwards; }
     :global(.cell img) { transition: none; }
   }
   :global(.cell figcaption) {
@@ -481,27 +553,40 @@ const accent = manifest.chapters[0]
     /* .cell-medium sits at left:6px on the same edge (bottom:6px), so this
        full-width caption needs to clear it or a long chapter name shows its
        tail past the pill ("Deep Yellow" → "FILM ELLOW"). 5rem clears the
-       widest pill (.cell-medium showing "digital" at the touch-target size
-       used under `pointer: coarse` — measured 73.6px) with a small margin;
+       widest (.cell-medium showing its dot and "digital" at the touch-target
+       size used under `pointer: coarse` reaches 73px from the cell's edge,
+       measured Dec 2026) with a small margin;
        overflow/ellipsis is the backstop for whatever's still too long for
        what's left of the cell. */
     padding-left: 5rem;
     overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-    background: linear-gradient(to top, color-mix(in oklab, #000 70%, transparent), transparent);
+    z-index: 2; /* over the foot scrim (.cell::before) */
   }
-  /* "— medium" on a photo with no medium yet (#109) is wider: 79px at the
-     touch size against 56px for "digital". */
+  /* "— medium" on a photo with no medium yet (#109) is wider: it reaches
+     85px at the touch size (no dot) against 73px for "digital". */
   :global(.cell[data-medium=''] figcaption) { padding-left: 6rem; }
   /* .cell-remove/.cell-medium/.cell-genre: Clear variant, same fix as
      .lb-tool/book.astro's cell buttons — icon/label chips floating over a
-     photo thumbnail, was 6px, under Apple's stated 8-16px range. */
+     photo thumbnail, was 6px, under Apple's stated 8-16px range. No glass on
+     a photo: the genre and medium are words on the scrims (the cell's head
+     and foot), the × a dark circle. */
+  /* Both scrims in one layer, head and foot: 60% flat under the words'
+     row, gone 20 px further in. Measured on all 118 thumbnails, white on
+     it is 5.8:1 at worst; the softer 45% fade was 1.4:1 (Dec 2026). */
+  :global(.cell)::before {
+    content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    background:
+      linear-gradient(to bottom, rgb(0 0 0 / 0.6) 26px, transparent 46px),
+      linear-gradient(to top, rgb(0 0 0 / 0.6) 26px, transparent 46px);
+    opacity: 0; transition: opacity 160ms var(--ease);
+  }
+  :global(.cell:is(:hover, :focus-within, .selected))::before { opacity: 1; }
   :global(.cell-remove) {
     position: absolute; top: 6px; right: 6px; z-index: 2;
     width: 26px; height: 26px; border-radius: 50%; border: 0; cursor: pointer;
-    background: color-mix(in oklab, #000 55%, transparent); color: #fff;
+    background: color-mix(in oklab, #000 45%, transparent); color: #fff;
     font-size: 15px; line-height: 26px; text-align: center;
     opacity: 0; transition: opacity 140ms, background 140ms, transform 110ms ease-out;
-    backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2);
   }
   :global(.cell:hover .cell-remove), :global(.cell:focus-within .cell-remove) { opacity: 1; }
   :global(.cell-remove:hover) { background: color-mix(in oklab, #c0392b 82%, transparent); }
@@ -510,12 +595,16 @@ const accent = manifest.chapters[0]
     border: 0; cursor: pointer; border-radius: 999px;
     font-family: var(--font-ui); font-size: var(--t-caption); font-weight: 500; letter-spacing: 0;
     text-transform: capitalize; padding: 0.2rem 0.55rem;
-    background: color-mix(in oklab, #000 55%, transparent); color: #fff;
-    backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2);
+    background: none; color: #fff;
     transition: background 140ms, transform 110ms ease-out;
   }
-  :global(.cell[data-medium='film'] .cell-medium) { background: color-mix(in oklab, #b08968 78%, #000); }
-  :global(.cell[data-medium='digital'] .cell-medium) { background: color-mix(in oklab, #4a6fa5 78%, #000); }
+  /* The medium's colour as a dot before its word; none, no dot. */
+  :global(.cell[data-medium='film'] .cell-medium) { --medium: #b08968; }
+  :global(.cell[data-medium='digital'] .cell-medium) { --medium: #4a6fa5; }
+  :global(.cell:is([data-medium='film'], [data-medium='digital']) .cell-medium)::before {
+    content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--medium); margin-right: 0.3rem; vertical-align: 0.08em;
+  }
   :global(.cell[data-medium=''] .cell-medium) { color: color-mix(in oklab, #fff 60%, transparent); }
   :global(.cell-medium:hover) { filter: brightness(1.2); }
   :global(.cell-genre) {
@@ -523,8 +612,7 @@ const accent = manifest.chapters[0]
     border: 0; cursor: pointer; border-radius: 999px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     font-family: var(--font-ui); font-size: var(--t-caption); font-weight: 500; letter-spacing: 0;
     text-transform: capitalize; padding: 0.2rem 0.55rem;
-    background: color-mix(in oklab, #000 55%, transparent); color: #fff;
-    backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2);
+    background: none; color: #fff;
     transition: background 140ms, filter 140ms, transform 110ms ease-out;
   }
   :global(.cell[data-genre=''] .cell-genre) { color: color-mix(in oklab, #fff 60%, transparent); }
@@ -538,14 +626,15 @@ const accent = manifest.chapters[0]
   }
   :global(.cell:is(:hover, :focus-within, .selected) :is(.cell-medium, .cell-genre, figcaption)),
   :global(.cell:is(.selected) .cell-remove) { opacity: 1; }
-  /* An edge photo keeps its small amber mark at rest: it's a prompt to act. */
-  :global(.cell.on-edge figcaption) { opacity: 1; background: none; }
+  /* An edge photo keeps its small amber mark at rest, bare: it's a prompt
+     to act. With the controls up it gets the scrims like any photo. */
+  :global(.cell.on-edge figcaption) { opacity: 1; }
   :global(.cell.on-edge:not(:hover):not(:focus-within):not(.selected) figcaption .cell-ch-name) { visibility: hidden; }
   @media (hover: none) {
     :global(.cell:not(.selected):not(:focus-within) :is(.cell-remove, .cell-medium, .cell-genre, figcaption)) { pointer-events: none; }
   }
   @media (prefers-reduced-motion: reduce) {
-    :global(.cell-medium), :global(.cell-genre), :global(.cell figcaption) { transition: none; }
+    :global(.cell-medium), :global(.cell-genre), :global(.cell figcaption), :global(.cell)::before { transition: none; }
   }
   /* .cell-remove got the opacity fix above but stayed 26px; .cell-medium and
      .cell-genre had no touch accommodation at all — 18px tall, on a page
@@ -699,6 +788,19 @@ const accent = manifest.chapters[0]
   const manage = document.getElementById('manage');
   const manageCount = document.getElementById('manage-count');
   const manageSearchBox = document.getElementById('manage-search-box');
+  // The chapter band (its press and its mark are further down). Shown in
+  // Colour order over a full grid: not in Newest, nor with the edge filter
+  // on, nor while a search is showing its photos, nor over no photos.
+  const band = document.getElementById('manage-band');
+  let bandSearching = false;
+  let bandTick = 0;
+  function syncBand() {
+    if (!band) return;
+    const newest = document.querySelector('#manage-order [aria-pressed="true"]')?.dataset.order === 'newest';
+    band.hidden = !band.children.length || newest || Boolean(grid?.classList.contains('edge-only')) || bandSearching || !grid?.querySelector(':scope > .cell');
+    if (!band.hidden) bandSoon();
+  }
+  function bandSoon() { if (!bandTick) bandTick = requestAnimationFrame(markBand); }
   const swapIn = (img) => {
     const real = img.dataset.src;
     if (!real) return;
@@ -727,18 +829,34 @@ const accent = manifest.chapters[0]
   // Drop anywhere on the page: a veil says where it'll go. (Before, a drop
   // that missed the zone made the browser open the photo and lose the page.)
   const veil = document.getElementById('drop-veil');
+  const veilWords = veil.querySelector('p');
   const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  // How many are coming, when the browser says while they're held: photos
+  // when every one is a picture, files when any isn't.
+  function sayDrop(e) {
+    const items = Array.from(e.dataTransfer?.items || []).filter((it) => it.kind === 'file');
+    const n = items.length;
+    const words = !n ? 'Drop to add'
+      : items.every((it) => it.type.startsWith('image/')) ? `Drop ${n} ${n === 1 ? 'photo' : 'photos'}`
+      : `Drop ${n} ${n === 1 ? 'file' : 'files'}`;
+    if (veilWords.textContent !== words) veilWords.textContent = words;
+  }
   let dragDepth = 0;
   addEventListener('dragenter', (e) => {
     if (!hasFiles(e) || zone.contains(e.target)) return;
     dragDepth++;
+    sayDrop(e);
     veil.hidden = false;
   });
   addEventListener('dragleave', () => {
     dragDepth = Math.max(0, dragDepth - 1);
     if (!dragDepth) veil.hidden = true;
   });
-  addEventListener('dragover', (e) => { if (!zone.contains(e.target)) e.preventDefault(); });
+  addEventListener('dragover', (e) => {
+    if (zone.contains(e.target)) return;
+    e.preventDefault();
+    if (!veil.hidden) sayDrop(e);
+  });
   addEventListener('drop', (e) => {
     dragDepth = 0;
     veil.hidden = true;
@@ -1246,6 +1364,7 @@ const accent = manifest.chapters[0]
     if (inboxLine) inboxLine.hidden = order !== 'newest';
     const fromInbox = new Set((inboxLine?.dataset.ids || '').split(' ').filter(Boolean));
     for (const c of cells) c.classList.toggle('from-inbox', order === 'newest' && fromInbox.has(c.dataset.id));
+    syncBand();
     try { localStorage.setItem(ORDER_KEY, order); } catch {}
   }
   orderBox?.addEventListener('click', (e) => {
@@ -1353,6 +1472,7 @@ const accent = manifest.chapters[0]
     if (manageSearchBox) manageSearchBox.hidden = false;
     // Real cells only: the pending tile (U1) for this photo is still there.
     if (manageCount) manageCount.textContent = String(grid.querySelectorAll(':scope > .cell').length);
+    syncBand();
   }
 
   // ======================================================================
@@ -1369,6 +1489,8 @@ const accent = manifest.chapters[0]
     for (const cell of grid.children) {
       cell.hidden = ids !== null && !ids.has(cell.dataset.id);
     }
+    bandSearching = ids !== null;
+    syncBand();
     // An empty grid under a query reads as a broken page; say what happened.
     if (manageNone) {
       manageNone.hidden = !(ids && ids.size === 0);
@@ -1508,6 +1630,7 @@ const accent = manifest.chapters[0]
     grid?.classList.toggle('edge-only', on);
     grid?.querySelectorAll('.just-moved').forEach((c) => c.classList.remove('just-moved'));
     refreshEdgeCount();
+    syncBand();
   });
 
   bulkGenre?.addEventListener('change', async () => {
@@ -1527,6 +1650,99 @@ const accent = manifest.chapters[0]
     }));
     bulkGenre.value = '';
   });
+
+  // ======================================================================
+  //  The chapter band. A press goes to the chapter's first photo, just
+  //  under the folded head (at the desk, under the band and the bulk bar
+  //  held there), and gives it focus. The chapter whose photos are at the
+  //  top of the grid is marked; the one just pressed stays marked until
+  //  you scroll yourself (the last chapters can't reach the top).
+  // ======================================================================
+  const bandSegs = band ? [...band.querySelectorAll('.mb-seg')] : [];
+  const segOfCell = new Map();   // a photo served with the page → its chapter's segment
+  for (const s of bandSegs) {
+    const from = Number(s.dataset.from);
+    for (const c of colourOrder.slice(from, from + Number(s.dataset.n))) segOfCell.set(c, s);
+  }
+  const deskWide = matchMedia('(min-width: 641px)');
+  const lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let bandPinned = null;
+  function markSeg(seg) {
+    for (const s of bandSegs) {
+      if (s === seg) { if (s.getAttribute('aria-current') !== 'true') s.setAttribute('aria-current', 'true'); }
+      else if (s.hasAttribute('aria-current')) s.removeAttribute('aria-current');
+    }
+    // One Tab stop for the band, on the chapter you are in, unless a key
+    // is moving along it.
+    if (!band.contains(document.activeElement)) for (const s of bandSegs) s.tabIndex = s === seg ? 0 : -1;
+  }
+  /** A cell's chapter: its own, or for one added this visit, the next served one's. */
+  function segFor(cell) {
+    for (let c = cell; c; c = c.nextElementSibling) if (segOfCell.has(c)) return segOfCell.get(c);
+    return null;
+  }
+  function markBand() {
+    bandTick = 0;
+    if (!band || band.hidden || bandPinned || !grid) return;
+    let top = document.querySelector('.page-head')?.getBoundingClientRect().bottom ?? 0;
+    if (deskWide.matches) {
+      top = Math.max(top, band.getBoundingClientRect().bottom);
+      if (bulkBar && !bulkBar.hidden) top = Math.max(top, bulkBar.getBoundingClientRect().bottom);
+    }
+    const g = grid.getBoundingClientRect();
+    const y = top + 12;
+    let seg = null;
+    if (y < g.top) seg = segFor(colourOrder.find((c) => c.isConnected));
+    // The chapter the top row starts in.
+    else for (const x of [g.left + 4, g.right - 4]) {
+      const cell = document.elementFromPoint(x, y)?.closest?.('#grid > .cell');
+      seg = cell ? segFor(cell) : null;
+      if (seg) break;
+    }
+    if (seg) markSeg(seg);
+  }
+  function jumpToChapter(seg) {
+    const from = Number(seg.dataset.from);
+    const cell = colourOrder.slice(from, from + Number(seg.dataset.n)).find((c) => c.isConnected && !c.hidden);
+    if (!cell) return;
+    const head = document.querySelector('.page-head');
+    let under = parseFloat(head ? getComputedStyle(head).getPropertyValue('--ph-bar-px') : '') || 56;
+    if (deskWide.matches) {
+      under = parseFloat(getComputedStyle(band).top) + band.offsetHeight;
+      if (bulkBar && !bulkBar.hidden) under += bulkBar.offsetHeight;
+    }
+    bandPinned = seg;
+    markSeg(seg);
+    for (const s of bandSegs) s.tabIndex = s === seg ? 0 : -1;
+    // By layout, not its box: a cell not yet scrolled to is still drawn 14 px
+    // low by the grid's develop-on-scroll ([data-reveal]).
+    const at = grid.getBoundingClientRect().top + scrollY + cell.offsetTop - grid.offsetTop;
+    scrollTo({ top: at - under, behavior: lessMotion.matches ? 'instant' : 'smooth' });
+    cell.querySelector(':scope > img')?.focus({ preventScroll: true });
+  }
+  band?.addEventListener('click', (e) => {
+    let seg = e.target.closest('.mb-seg');
+    // On a phone the band is one target a finger high: the chapter under the
+    // finger. A 1 px gap counts to the field on its left.
+    if (!seg && e.detail) seg = bandSegs.find((s) => { const r = s.getBoundingClientRect(); return e.clientX >= r.left - 1 && e.clientX < r.right + 1; });
+    if (seg) jumpToChapter(seg);
+  });
+  // Arrow keys walk the band, Home and End go to its ends; Enter jumps.
+  band?.addEventListener('keydown', (e) => {
+    const i = bandSegs.indexOf(document.activeElement);
+    if (i < 0) return;
+    const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? bandSegs.length - 1 : -2;
+    if (to === -2) return;
+    e.preventDefault();
+    const next = bandSegs[Math.max(0, Math.min(bandSegs.length - 1, to))];
+    for (const s of bandSegs) s.tabIndex = s === next ? 0 : -1;
+    next.focus();
+  });
+  // Your own scrolling takes the mark back; the press's smooth scroll doesn't.
+  for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, () => { bandPinned = null; }, { capture: true, passive: true });
+  addEventListener('scroll', bandSoon, { passive: true });
+  addEventListener('resize', bandSoon);
+  syncBand();
 
   // ======================================================================
   //  Remove, then Undo. A photo leaves the grid at once and the server only
@@ -1557,6 +1773,7 @@ const accent = manifest.chapters[0]
     // Kept while Removed has something in it, so the last photo can come back.
     if (manage) manage.hidden = empty && Boolean(document.getElementById('removed-open')?.hidden);
     if (manageSearchBox) manageSearchBox.hidden = empty;
+    syncBand();
   }
   function showUndo(text, withUndo) {
     undoText.textContent = text;
