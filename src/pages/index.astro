@@ -15,7 +15,7 @@ import { groupPhotosByLens, gearPresets, type GearPreset } from '../lib/match/ge
 import { shadowHeadroom } from '../lib/match/shadow-headroom';
 import { encodePalette, oklchToHex, searchPalette } from '../lib/colour-search';
 import ColourFilter from '../components/ColourFilter.astro';
-import { inferRolls, frameCaption, type Roll } from '../lib/rolls';
+import { filmRolls, photoName } from '../lib/photo-name';
 import { readAlbums, resolveAlbums, viewOf } from '../lib/albums';
 import { readHomeCoverChoice } from '../lib/home-cover';
 import { decideTitle, fieldsOf, titleOf } from '../lib/cover-title';
@@ -50,14 +50,17 @@ const FILM_CAMERA = 'Leica Mini Zoom';
 // Static build (npm run export:static): the read-only, host-anywhere snapshot.
 // Server-only chrome (Add/Remove, Inspiration, original-image zoom) is hidden.
 const STATIC = import.meta.env.PUBLIC_STATIC === 'true';
+// Issue #175: the published lightbox's Similar reads lists baked at publish
+// (src/pages/similar.json.ts). The name changes with each build, so a saved
+// copy from an older build is never paired with this page.
+const SIMILAR_LIST = STATIC ? `/similar.json?v=${Date.now().toString(36)}` : undefined;
+// S11: where a photo's own page lives on the published site (src/pages/p/[id]),
+// from the Mac too. Astro.site is the published origin (astro.config.mjs).
+const PHOTO_LINK = new URL('/p/', Astro.site ?? Astro.url).href;
 const manifest = await readManifest();
 // Issue #146: film scans grouped into the rolls they came from, so each film
 // caption is its frame and roll rather than the same generated sentence.
-const rollOf = new Map<string, Roll>();
-for (const roll of inferRolls(manifest.chapters.flatMap((c) => c.photos).filter((p) => p.medium === 'film')
-  .map((p) => ({ id: p.id, filename: p.filename, camera: p.exif.camera, software: p.exif.software, capturedAt: p.exif.capturedAt })))) {
-  for (const id of roll.ids) rollOf.set(id, roll);
-}
+const rollOf = filmRolls(manifest.chapters.flatMap((c) => c.photos));
 const hasPhotos = manifest.count > 0;
 // Recolour's "From Inspiration" (lib/recolour/boards.ts): the board's pictures with colours, where the sheet is.
 const recolourBoardList = hasPhotos && !STATIC ? await recolourBoards() : [];
@@ -591,14 +594,9 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
                   };
                   // What a screen reader says for the photograph, and what
                   // the result row reads out: kind, chapter, and when.
-                  const when = p.medium === 'digital' && p.exif.capturedAt
-                    ? new Date(p.exif.capturedAt).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-                    : '';
-                  const kind = p.genre ? `${p.genre[0].toUpperCase()}${p.genre.slice(1)} photograph` : 'Photograph';
+                  // (lib/photo-name.ts: a photo's own link, /p/<id>, takes the same name.)
                   const roll = p.medium === 'film' ? rollOf.get(p.id) : undefined;
-                  const name = roll
-                    ? `${frameCaption(roll, p.id)}, ${ch.name}`
-                    : [p.medium === 'film' ? `${kind} on film` : kind, ch.name, when].filter(Boolean).join(', ');
+                  const name = photoName(p, ch.name, roll);
                   return (
                     <figure
                       class="frame"
@@ -737,7 +735,7 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
           <button class="lb-tool lb-extra lb-mat" id="lb-mat" data-cmdk="Background" data-cmdk-keywords="colour, white, grey, black, paper, print" aria-label="Background: colour" title="Background">
             <svg class="lb-icon" viewBox="0 0 24 24" aria-hidden="true"><rect class="mat" x="3.5" y="4.5" width="17" height="15" rx="2"/><rect class="pic" x="8" y="8.5" width="9" height="7" rx="0.5"/></svg><span class="lb-word">Background</span>
           </button>
-          {!STATIC && <button class="lb-tool lb-text" id="lb-similar" data-cmdk="Similar photos" data-cmdk-keywords="like this" aria-label="More like this in your archive" title="More like this in your archive">Similar</button>}
+          <button class="lb-tool lb-text" id="lb-similar" data-cmdk="Similar photos" data-cmdk-keywords="like this" aria-label="More like this in your archive" title="More like this in your archive">Similar</button>
           <a class="lb-tool lb-text lb-extra" id="lb-plan" href="/scout" data-cmdk="Plan this shot again" data-cmdk-keywords="scout, lens, same light, again" title="Plan this shot again in Scout: its lens, its place, the next time the light stands there" hidden>Plan again</a>
           <button class="lb-tool lb-text lb-extra" id="lb-roll" data-cmdk="Same roll" data-cmdk-keywords="film" aria-label="The rest of this roll" title="The rest of this roll" aria-expanded="false" hidden>Same roll</button>
           {!STATIC && <button class="lb-tool lb-text" id="lb-match" data-cmdk="Match this look" data-cmdk-keywords="lightroom, preset" aria-label="Match this look in Lightroom" title="Match this look in Lightroom">Match</button>}
@@ -751,6 +749,8 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
           )}
           {/* The full-size JPEG, without its location (lib/ui/save-photos.ts). */}
           {!STATIC && <button class="lb-tool lb-text lb-extra" id="lb-save" type="button" data-cmdk="Save photo" data-cmdk-keywords="download, jpeg, share">Save</button>}
+          {/* S11: the photo's own address on the published site, /p/<id>, which previews as it. */}
+          <button class="lb-tool lb-text lb-extra" id="lb-link" type="button" data-link={PHOTO_LINK} data-cmdk="Copy link" data-cmdk-keywords="share, address, url, send">Copy link</button>
           {!STATIC && (
             <button class="lb-tool lb-text lb-extra" id="lb-chapter" data-cmdk="Move to another chapter" data-cmdk-keywords="chapter" aria-label="Move to another chapter" title="Move to another chapter" aria-haspopup="menu" aria-expanded="false">Chapter</button>
           )}
@@ -823,16 +823,20 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
            in the lightbox, via the same /api/similar endpoint and
            colour/composition blend Inspiration's own "≈ similar" already
            uses — pointed at an archive id instead of a reference id. -->
-      <div class="arc-similar" id="arc-similar" hidden role="dialog" aria-modal="true" aria-label="More like this">
+      <div class="arc-similar" id="arc-similar" data-list={SIMILAR_LIST} hidden role="dialog" aria-modal="true" aria-label="More like this">
         <div class="arc-similar-inner">
           <button class="insights-close" id="arc-similar-close" aria-label="Close"><svg class="lb-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
           <h2>More like this</h2>
           <p class="arc-similar-hint" id="arc-similar-hint"></p>
-          <div class="arc-similar-controls">
-            <span>Colour</span>
-            <input type="range" id="arc-similar-w" min="0" max="100" value="60" aria-label="Colour to composition" />
-            <span>Composition</span>
-          </div>
+          {/* The published lists are baked at the default (60, SIMILAR_WEIGHT
+              in lib/similar.ts), so the slider is the Mac's alone. */}
+          {!STATIC && (
+            <div class="arc-similar-controls">
+              <span>Colour</span>
+              <input type="range" id="arc-similar-w" min="0" max="100" value="60" aria-label="Colour to composition" />
+              <span>Composition</span>
+            </div>
+          )}
           <div class="arc-similar-grid" id="arc-similar-grid"></div>
         </div>
       </div>
@@ -1093,6 +1097,11 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
   }
   @media (max-width: 900px) { :global(.arc-similar-grid) { columns: 3; } }
   @media (max-width: 620px) { :global(.arc-similar-grid) { columns: 2; } }
+  /* Reduce Motion: the overlay and its photographs appear without a fade. */
+  @media (prefers-reduced-motion: reduce) {
+    .arc-similar, .arc-similar.show { transition: none; }
+    :global(.arc-similar-grid img) { transition: none; }
+  }
 
   /* No native scroll bar on the archive: the spectrum scrubber on the right
      edge already says where you are and jumps anywhere, and the system bar
@@ -2299,6 +2308,22 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       window.caBusy?.setBusy(shareBtn, false);
     }
   });
+  // --- Copy link (S11) ----------------------------------------------------
+  // The photo's own page on the published site, /p/<id>: its link previews as
+  // the photo and opens it here. "Copied" on the button itself (Round 20 D7).
+  const linkBtn = document.getElementById('lb-link');
+  linkBtn?.addEventListener('click', async () => {
+    const f = frames[lbIndex];
+    if (!f) return;
+    const url = `${linkBtn.dataset.link}${f.dataset.id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      window.caDone?.(linkBtn, 'Copied');
+    } catch (err) {
+      console.warn('[copy link] the clipboard refused', url, err);
+      showReasonNote('Couldn’t copy', err?.message);
+    }
+  });
   const rollStrip = document.getElementById('lb-rollstrip');
   const rollTitle = document.getElementById('lb-roll-title');
   const rollInput = document.getElementById('lb-roll-input');
@@ -2617,7 +2642,74 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     releaseFocus();
     setTimeout(() => { arcSimilar.hidden = true; }, 200);
   }
-  document.getElementById('lb-similar')?.addEventListener('click', openArcSimilar);
+
+  // The published site (issue #175) has no server to rank with. Each photo's
+  // nearest were baked at publish (/similar.json: ids only, in the Mac's order
+  // at the slider's default) and are fetched on the first tap. The overlay
+  // opens at once; the boxes go in at the photographs' own shapes and the
+  // pictures fill them. If the lists can't be had, Similar goes for the visit.
+  const similarBtn = document.getElementById('lb-similar');
+  const bakedListUrl = arcSimilar?.dataset.list || '';
+  let bakedLists = null;
+  function loadBakedLists() {
+    if (!bakedLists) {
+      bakedLists = fetch(bakedListUrl).then((res) => {
+        if (!res.ok) throw new Error(`${bakedListUrl} answered ${res.status}`);
+        return res.json();
+      });
+    }
+    return bakedLists;
+  }
+  function renderBakedSimilar(ids) {
+    const figs = [];
+    for (const id of ids) {
+      const f = frames.find((x) => x.dataset.id === id);
+      const photo = f?.querySelector('img.photo');
+      if (!photo) continue;
+      const fig = document.createElement('figure');
+      fig.dataset.id = id;
+      fig.style.aspectRatio = `${photo.getAttribute('width')} / ${photo.getAttribute('height')}`;
+      const img = document.createElement('img');
+      img.loading = 'lazy';
+      img.alt = '';
+      // The smallest derivative, the one the Mac's grid shows.
+      img.src = (f.dataset.set || '').split(',')[0].trim().split(/\s+/)[0] || f.dataset.full || '';
+      fig.append(img);
+      figs.push(fig);
+    }
+    arcSimilarGrid.replaceChildren(...figs);
+    arcSimilarGrid.querySelectorAll('img').forEach((img) => {
+      if (img.complete) img.classList.add('on');
+      else img.addEventListener('load', () => img.classList.add('on'), { once: true });
+    });
+  }
+  async function openBakedSimilar() {
+    if (lbIndex < 0 || !frames[lbIndex] || arcSimilarOpen()) return;
+    const id = frames[lbIndex].dataset.id;
+    const token = ++arcSimilarToken;
+    arcSimilar.hidden = false;
+    lockScroll();
+    requestAnimationFrame(() => arcSimilar.classList.add('show'));
+    captureFocus(arcSimilar, document.getElementById('arc-similar-close'));
+    // A tap doesn't focus a button in Safari, so say where Close comes back to.
+    returnFocus = similarBtn;
+    arcSimilarGrid.replaceChildren();
+    try {
+      const lists = await loadBakedLists();
+      if (token !== arcSimilarToken) return;
+      renderBakedSimilar(Array.isArray(lists[id]) ? lists[id] : []);
+    } catch (err) {
+      console.warn('[similar] the published lists could not be read; Similar is hidden for this visit.', err);
+      if (similarBtn) similarBtn.hidden = true;
+      // After the frame that shows the overlay, so a Close already pressed
+      // (which takes `show` off) isn't closed a second time.
+      await new Promise((r) => requestAnimationFrame(r));
+      if (token !== arcSimilarToken || !arcSimilar.classList.contains('show')) return;
+      returnFocus = lb;
+      closeArcSimilar();
+    }
+  }
+  similarBtn?.addEventListener('click', bakedListUrl ? openBakedSimilar : openArcSimilar);
   // Style Match's workbench lives on /inspiration — every reference there
   // has to be resolvable by id, and /api/match/analyse already looks an id
   // up in the archive as well as the inspiration board, so handing it this
@@ -2684,6 +2776,8 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
     const opt = e.target.closest('.lbc-opt[data-chapter]');
     // The chosen row blinks as it's taken (Round 20 D13); the menu stays to say where it went.
     if (opt) { window.caBlink?.(opt, () => {}); return moveOpenPhoto(opt); }
+    const undo = e.target.closest('[data-undo]');
+    if (undo) return moveOpenPhoto(null, undo);
     // The page is ordered at render time, so a moved photo only takes its
     // new place on the next load — reopened on the same photo.
     if (e.target.closest('[data-reload]')) {
@@ -2691,19 +2785,24 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       location.reload();
     }
   });
-  async function moveOpenPhoto(opt) {
+  // `undo` (#116): the status line's Undo, which files the photo back as it was.
+  async function moveOpenPhoto(opt, undo = null) {
     const f = frames[lbIndex];
     if (!f) return;
     // One move at a time. The chosen chapter shows the work; the others say
     // they're unavailable rather than going disabled, so focus stays put.
-    if (lbChapters.querySelector('.lbc-opt[aria-busy="true"]')) return;
+    if (lbChapters.querySelector('.lbc-opt[aria-busy="true"], [data-undo][aria-busy="true"]')) return;
+    // What it was filed under before this move: a chapter by hand, or by colour.
+    const was = f.dataset.base !== f.dataset.auto ? f.dataset.base : 'auto';
+    const to = undo ? undo.dataset.undo : opt.dataset.chapter;
+    const busy = undo || opt;
     const opts = lbChapters.querySelectorAll('.lbc-opt[data-chapter]');
     opts.forEach((o) => { if (o !== opt) o.setAttribute('aria-disabled', 'true'); });
-    window.caBusy?.setBusy(opt, true);
+    window.caBusy?.setBusy(busy, true);
     try {
       const res = await fetch('/api/chapter', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ id: f.dataset.id, chapter: opt.dataset.chapter === 'auto' ? null : opt.dataset.chapter }),
+        body: JSON.stringify({ id: f.dataset.id, chapter: to === 'auto' ? null : to }),
       });
       const data = await res.json();
       if (!data.ok) throw new Error(data.error || `HTTP ${res.status}`);
@@ -2714,14 +2813,26 @@ function planAgainQuery(p: (typeof manifest.chapters)[number]['photos'][number])
       paintChapters();
       lbcStatus.innerHTML = '';
       lbcStatus.append(`Now in ${where.name}. `);
-      const reload = document.createElement('button');
-      reload.type = 'button'; reload.dataset.reload = '1'; reload.textContent = 'Reload to see it in place';
-      lbcStatus.append(reload);
+      // Put back by Undo into the chapter the page drew it in, it's already in place.
+      if (!undo || where.key !== f.dataset.key) {
+        const reload = document.createElement('button');
+        reload.type = 'button'; reload.dataset.reload = '1'; reload.textContent = 'Reload to see it in place';
+        lbcStatus.append(reload);
+      }
+      // Undo beside it (#116), here rather than in the floating bar, which
+      // would stand over the photo (decision 2026-12-04).
+      if (!undo && (where.auto ? 'auto' : where.base) !== was) {
+        const back = document.createElement('button');
+        back.type = 'button'; back.dataset.undo = was; back.textContent = 'Undo';
+        lbcStatus.append(' · ', back);
+      }
+      // The Undo pressed has gone with the line: focus goes to where the photo is now.
+      if (undo) lbChapters.querySelector('.lbc-opt[aria-checked="true"]')?.focus({ preventScroll: true });
     } catch (err) {
       lbcStatus.textContent = `Couldn’t move it: ${err.message || 'the server did not answer'}.`;
     } finally {
       opts.forEach((o) => o.removeAttribute('aria-disabled'));
-      window.caBusy?.setBusy(opt, false);
+      window.caBusy?.setBusy(busy, false);
     }
   }
   // Tapping anywhere else in the lightbox dismisses the menu, as a menu should.
