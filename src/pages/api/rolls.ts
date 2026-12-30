@@ -8,7 +8,7 @@ import { ROLLS_PATH } from '../../lib/paths';
 
 export const prerender = false;
 
-// Film roll titles (issue #146): "Roll 4 · Kyoto · Mar 2025", from the dated
+// Film roll titles (issue #146): "Roll 4 · Kyoto · scanned Mar 2025", from the dated
 // and placed frames in it, or a name given by hand. GET gives every title by
 // roll key; POST { key, name } renames one (an empty name goes back to the
 // inferred title). Names live in the private photos.rolls.json: a roll's
