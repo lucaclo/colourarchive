@@ -14,24 +14,32 @@ export const prerender = false;
 
 const manifest = await readManifest();
 const curation = await readBookCuration();
+const ref = (p: (typeof manifest.chapters)[number]['photos'][number]) => {
+  const d = p.derivatives;
+  return {
+    id: p.id,
+    w: p.width,
+    h: p.height,
+    small: d[0].avif,
+    thumb: (d[1] ?? d[0]).avif,
+    full: d[d.length - 1].avif,
+  };
+};
 const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   name: ch.name,
-  photos: ch.photos.map((p) => {
-    const d = p.derivatives;
-    return {
-      id: p.id,
-      w: p.width,
-      h: p.height,
-      small: d[0].avif,
-      thumb: (d[1] ?? d[0]).avif,
-      full: d[d.length - 1].avif,
-    };
-  }),
+  photos: ch.photos.map(ref),
 }));
+// /book/zine?ids=a,b,c (By shoot's "Zine from this"): those archive photos, in that
+// order, to spread across the pages. Unknown ids are dropped; none leaves the zine be.
+const byId = new Map(manifest.chapters.flatMap((c) => c.photos).map((p) => [p.id, p] as const));
+const fromIds = [...new Set((Astro.url.searchParams.get('ids') ?? '').split(','))].flatMap((id) => {
+  const p = byId.get(id.trim());
+  return p ? [ref(p)] : [];
+});
 ---
 
 <Layout title="Magazine — Colour Archive" tab="book">
-  <script type="application/json" id="zn-data" is:inline set:html={JSON.stringify({ chapters })} />
+  <script type="application/json" id="zn-data" is:inline set:html={JSON.stringify({ chapters, fromIds })} />
 
   <main class="zn" id="zn">
     <header class="zn-top">
@@ -682,6 +690,7 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   import { jpegsToPdf } from '../../lib/zine/pdf';
   import { shutter } from '../../lib/ui/sound';
   import { pairsFor } from '../../lib/zine/pair';
+  import { spreadAcross } from '../../lib/zine/fill';
   import {
     isHex, luminance, hexToRgb, rgbToHex, hsvToRgb, rgbToHsv, nearestWada, readCover, RULE_LABEL, type CoverReading, combination, combinationsWith, dominantColours, rankCombinations, type Swatch,
   } from '../../lib/zine/colour';
@@ -691,6 +700,8 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
   interface ArchivePhoto { id: string; w: number; h: number; small: string; thumb: string; full: string }
   const data = JSON.parse(document.getElementById('zn-data')!.textContent || '{}') as {
     chapters: { name: string; photos: ArchivePhoto[] }[];
+    /** From /book/zine?ids=…, in that order (By shoot's "Zine from this"). */
+    fromIds: ArchivePhoto[];
   };
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   /** What you edit, in reading order, for the zine's page count. */
@@ -2577,6 +2588,19 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     if (isEmpty(doc)) fillFromBook();
     else ask('Replace these pages?', 'Every page gets a photo from your book.', 'Fill it', fillFromBook);
   });
+  /** The photos /book/zine?ids=… named, spread across the pages in their order. */
+  function fillFromIds() {
+    const { paper, format, font, palette, cover, back } = doc;
+    doc = freshDoc(paper, format);
+    Object.assign(doc, { font, palette, cover, back });
+    const order = readingOrder(doc.format);
+    spreadAcross(data.fromIds, order.length).forEach((p, i) => {
+      if (p) doc.pages[order[i]].photo = fromArchive(p);
+    });
+    current = 0;
+    changed(true);
+    for (const panel of order) void placeText(`page.${panel}`);
+  }
   $('zn-reset').addEventListener('click', () =>
     ask('Start over?', 'This clears every page.', 'Start over', () => {
       doc = freshDoc(doc.paper, doc.format);
@@ -2748,6 +2772,14 @@ const chapters = curatedChapters(manifest.chapters, curation).map((ch) => ({
     start();
     zn.inert = false;
     zn.removeAttribute('aria-busy');
+    // "Zine from this" (By shoot): its photos, asked first over a zine with anything in
+    // it. The address goes back to /book/zine, so a reload doesn't ask again.
+    if (data.fromIds?.length && ok) {
+      history.replaceState(history.state, '', location.pathname);
+      const n = data.fromIds.length;
+      if (fresh || isEmpty(doc)) fillFromIds();
+      else ask('Replace these pages?', n === 1 ? 'The cover gets this photo.' : `The pages get these ${n} photos.`, 'Fill it', fillFromIds);
+    }
     document.documentElement.dataset.zineLoaded = 'true';
   });
 </script>

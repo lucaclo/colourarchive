@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { ingestBatch, MAX_UPLOAD_BYTES, TOO_BIG_MESSAGE } from '../../lib/ingest-batch';
+import { recordArrival } from '../../lib/arrivals';
 
 export const prerender = false;
 
@@ -23,6 +24,9 @@ export const POST: APIRoute = async ({ request }) => {
       return json({ ok: false, error: 'No files' }, 400);
     }
     const results = await ingestBatch(files.map((f) => ({ name: f.name, size: f.size, read: async () => Buffer.from(await f.arrayBuffer()) })));
+    // Issue #174: from anywhere but Add & remove itself (the iPad's Shortcut,
+    // curl), what this request added is one batch for the page's Arrived strip.
+    if (form?.get('from') !== 'page') await recordArrival('share', results.filter((r) => r.status === 'added').map((r) => r.id));
     return json({
       ok: true,
       added: results.filter((r) => r.status === 'added').length,
