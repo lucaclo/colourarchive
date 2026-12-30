@@ -15,12 +15,14 @@ import type { Browser, Page } from 'playwright';
 import { DATA, launch, open, ORIGIN, type Opened } from './r13';
 import { groupShoots, sheetHead, type Sheet } from '../src/lib/shoots';
 import { spreadAcross } from '../src/lib/zine/fill';
-import { readingOrder, type ZineFormat } from '../src/lib/zine/imposition';
+import { COVER_PANEL, readingOrder, type ZineFormat } from '../src/lib/zine/imposition';
 import { freshDoc } from '../src/lib/zine/doc';
 
 let browser: Browser;
 let opened: Opened | null = null;
 let sheets: Sheet[] = [];
+type Stored = { id: string; filename: string; width: number; height: number; medium?: string; exif: Record<string, string>; derivatives: { avif: string }[] };
+let photos: Stored[] = [];
 const zineFile = () => path.join(DATA, '.archive', 'zine.json');
 const kept = new Map<string, Buffer | null>();
 
@@ -29,7 +31,7 @@ before(async () => {
   browser = await launch();
   // What the page should show, from the archive the server reads.
   const manifest = JSON.parse(fs.readFileSync(path.join(DATA, '.archive', 'src', 'data', 'manifest.json'), 'utf8'));
-  const photos = manifest.chapters.flatMap((c: { photos: unknown[] }) => c.photos) as { id: string; filename: string; medium?: string; exif: Record<string, string> }[];
+  photos = manifest.chapters.flatMap((c: { photos: Stored[] }) => c.photos);
   sheets = groupShoots(photos.map((p) => ({ id: p.id, filename: p.filename, medium: p.medium, camera: p.exif.camera, software: p.exif.software, capturedAt: p.exif.capturedAt })));
   assert.ok(sheets.some((s) => s.kind === 'digital') && sheets.some((s) => s.kind === 'film'), 'the throwaway has shoots and rolls');
   for (const f of [zineFile(), `${zineFile()}.bak`]) kept.set(f, fs.existsSync(f) ? fs.readFileSync(f) : null);
@@ -172,6 +174,11 @@ test('Zine from this spreads a sheet’s photos across the zine in order, asking
 });
 
 test('/book/zine?ids= with an unknown id leaves the zine as it was', async () => {
+  // A zine with a photo on its cover, as the page would save it.
+  const doc = freshDoc();
+  const ph = photos[0];
+  doc.pages[COVER_PANEL].photo = { kind: 'archive', id: ph.id, thumb: ph.derivatives[0].avif, full: ph.derivatives.at(-1)!.avif, w: ph.width, h: ph.height, panX: 0, panY: 0 };
+  fs.writeFileSync(zineFile(), JSON.stringify(doc));
   const p = await page('/book/zine');
   await p.waitForSelector('html[data-zine-loaded]', { timeout: 20_000 });
   const was = await zinePages(p);
