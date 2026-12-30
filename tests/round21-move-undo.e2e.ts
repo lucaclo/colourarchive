@@ -69,6 +69,8 @@ test('#116 Add & remove: a photo moved to another chapter comes back with Undo, 
   await bar.getByRole('button', { name: 'Undo' }).click();
   await p.waitForFunction(`document.querySelector('#manage .cell[data-id="${pick.id}"] .cell-chapter').value === 'auto'`);
   assert.equal(await cell.locator('.cell-ch-name').textContent(), pick.name, 'its caption names the chapter it was in');
+  // It leaves in 150 ms (round 20's undo-life), then hides.
+  await bar.waitFor({ state: 'detached', timeout: 2000 }).catch(() => {});
   assert.equal(await bar.count(), 0, 'the bar goes');
 
   // The Mac has it back where it was.

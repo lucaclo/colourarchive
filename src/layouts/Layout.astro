@@ -127,35 +127,13 @@ const STATIC = import.meta.env.PUBLIC_STATIC === 'true';
     <Feedback />
     {cursor && <div class="cursor-ring" id="cursor-ring" aria-hidden="true"></div>}
     <script>
-      // Press springs, segmented-control gliders, collapsing page titles.
+      // Press springs, segmented-control gliders, collapsing page titles, and
+      // the ring cursor (lib/ui/ring.ts; nothing runs on touch). While a modal
+      // <dialog> is open, global.css hides the ring and gives the system
+      // pointer back (the ring can't be drawn above the top layer).
       import '../lib/ui/index';
     </script>
     <script is:inline>
-      // Custom cursor: a ring tinted to whatever --accent currently is (set
-      // per-page/per-chapter elsewhere), difference-blended so it reads over
-      // any background. Site-wide, since --accent is a global.css token every
-      // page now carries. Skipped entirely on touch — nothing to follow there.
-      (function () {
-        if (matchMedia('(hover: none), (pointer: coarse)').matches) return;
-        const ring = document.getElementById('cursor-ring');
-        if (!ring) return;
-        let raf = 0, mx = -100, my = -100;
-        // While a modal <dialog> is open, global.css hides the ring and gives
-        // the system pointer back (the ring can't be drawn above the top layer).
-        const move = () => { ring.style.transform = `translate(${mx}px, ${my}px) translate(-50%, -50%)`; raf = 0; };
-        addEventListener('mousemove', (e) => {
-          mx = e.clientX; my = e.clientY;
-          ring.classList.add('show');
-          if (!raf) raf = requestAnimationFrame(move);
-        }, { passive: true });
-        addEventListener('mouseleave', () => ring.classList.remove('show'));
-        const HOVERABLE = 'a, button, .frame, [role="button"], input, textarea, select, .cs-seg, .spectrum-seg, .pr-seg';
-        document.addEventListener('mouseover', (e) => { if (e.target.closest(HOVERABLE)) ring.classList.add('hover'); });
-        document.addEventListener('mouseout', (e) => { if (e.target.closest(HOVERABLE)) ring.classList.remove('hover'); });
-        addEventListener('mousedown', () => ring.classList.add('down'));
-        addEventListener('mouseup', () => ring.classList.remove('down'));
-      })();
-
       // iOS Safari never matches `:active` at all unless some ancestor has a
       // touch listener attached — a long-documented quirk, not a bug in any
       // one page's CSS. Every `:active` press-feedback rule in this app (the

@@ -226,7 +226,7 @@ const accent = manifest.chapters[0]
         <h2 class="kept-kicker">Matches I kept</h2>
         <p class="kept-sub" id="kept-sub"></p>
       </header>
-      <ul class="kept-strip" id="kept-strip"></ul>
+      <ul class="kept-strip" id="kept-strip" data-edges></ul>
     </section>
 
     {
@@ -458,7 +458,7 @@ const accent = manifest.chapters[0]
               <p class="already-kicker">Already in the archive</p>
               <p class="already-sub" id="already-sub"></p>
             </header>
-            <ul class="already-strip" id="already-strip"></ul>
+            <ul class="already-strip" id="already-strip" data-edges></ul>
             <p class="already-note" id="already-note"></p>
           </section>
         </div>
@@ -523,7 +523,7 @@ const accent = manifest.chapters[0]
 
         <!-- Tabs mirror Lightroom's own panel order, so what you read here maps
              onto where you'll type it there. -->
-        <nav class="mx-tabs" id="mx-tabs" role="tablist" data-seg="line">
+        <nav class="mx-tabs" id="mx-tabs" role="tablist" data-seg="line" data-edges>
           <button type="button" role="tab" data-tab="light" class="on" aria-selected="true">Light</button>
           <button type="button" role="tab" data-tab="colour" aria-selected="false">Colour</button>
           <button type="button" role="tab" data-tab="details" aria-selected="false">Details</button>
@@ -2497,10 +2497,18 @@ const accent = manifest.chapters[0]
   undoBar.append(undoText, undoBtn);
   document.body.appendChild(undoBar);
   let undoHide = 0;
-  const showUndo = (text, withUndo, ms = 0) => {
+  // Its rise, fuse, held clock and swipe are lib/ui/undo-life.ts (round 20); a plain
+  // timer when it isn't there. `o.ms` with `o.onEnd` is the Undo window itself.
+  let undoLifeOf = null;
+  const undoLife = () => (undoLifeOf ??= window.caUndoLife?.(undoBar) ?? null);
+  const hideUndo = () => { clearTimeout(undoHide); const life = undoLife(); if (life) life.hide(); else undoBar.hidden = true; };
+  const showUndo = (text, withUndo, ms = 0, o = {}) => {
     clearTimeout(undoHide);
-    undoText.textContent = text; undoBtn.hidden = !withUndo; undoBar.hidden = false;
-    if (ms) undoHide = setTimeout(() => { undoBar.hidden = true; }, ms);
+    undoText.textContent = text; undoBtn.hidden = !withUndo;
+    const life = undoLife();
+    if (life) life.show(o); else undoBar.hidden = false;
+    if (ms) undoHide = setTimeout(hideUndo, ms);
+    return Boolean(life);
   };
 
   /** Every count on the page, from what is actually on the board. */
@@ -2530,10 +2538,11 @@ const accent = manifest.chapters[0]
 
   function removeLater(frame) {
     if (pendingRemove) commitRemove();
-    pendingRemove = { id: frame.dataset.id, frame, parent: frame.parentElement, next: frame.nextSibling, timer: setTimeout(() => commitRemove(), UNDO_MS) };
+    pendingRemove = { id: frame.dataset.id, frame, parent: frame.parentElement, next: frame.nextSibling, timer: 0 };
     frame.remove();
     recountBoard();
-    showUndo('Removed', true);
+    // Swiped away, the window closes then.
+    if (!showUndo('Removed', true, 0, { ms: UNDO_MS, onEnd: () => commitRemove(), onSwipe: () => commitRemove() })) pendingRemove.timer = setTimeout(() => commitRemove(), UNDO_MS);
   }
   function undoRemove() {
     if (!pendingRemove) return;
@@ -2542,7 +2551,7 @@ const accent = manifest.chapters[0]
     pendingRemove = null;
     parent.insertBefore(frame, next && next.parentNode === parent ? next : null);
     recountBoard();
-    undoBar.hidden = true;
+    hideUndo();
   }
   async function commitRemove(leaving = false) {
     if (!pendingRemove) return;
@@ -2551,7 +2560,7 @@ const accent = manifest.chapters[0]
     clearTimeout(it.timer);
     const send = () => fetch('/api/inspiration/remove', { method: 'POST', keepalive: leaving, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: it.id }) });
     if (leaving) { send(); return; }
-    undoBar.hidden = true;
+    hideUndo();
     let error = '';
     try { const d = await (await send()).json(); if (!d.ok) error = d.error || 'The server said no.'; }
     catch (err) { error = 'The archive app didn’t answer.'; }
@@ -3087,6 +3096,7 @@ const accent = manifest.chapters[0]
       const row = document.createElement('ul');
       row.className = 'mx-ref-thumbs';
       row.setAttribute('aria-label', 'More references');
+      row.dataset.edges = '';   // its edges fade where there's more (lib/ui/edges.ts)
       row.append(...rest.map((r, k) => {
         const li = document.createElement('li');
         li.className = 'mx-ref mx-ref-thumb';
