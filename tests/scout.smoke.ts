@@ -1213,9 +1213,10 @@ describe('/scout: on a phone', () => {
   });
 
   it('gives a finger something to hit', async () => {
-    // 44px is the usual floor for a touch target. This asserts the controls the
-    // page is driven by, not every element: the map's own credit is MapLibre's
-    // markup and the pin is a mark whose size states a precision.
+    // The floor is the page's own --hit: 36 px on a phone by decision (phone
+    // compact chrome; docs/decisions.md), not the HIG's 44. This asserts the
+    // controls the page is driven by, not every element: the map's own credit
+    // is MapLibre's markup and the pin is a mark whose size states a precision.
     const page = await openPhone(375, 667);
     await page.goto(`${origin}${SPOT}`);
     await waitForTheMap(page);
@@ -1226,11 +1227,13 @@ describe('/scout: on a phone', () => {
          const want = ['#time', '#chip-play', '#chip-now', '#chip-today', '#chip-date',
                        '#day-back', '#day-forward', '#search-button', '#star', '#radius-button',
                        '#layers-button', '#night-button'];
-         // Half a pixel of slack. A box asked for 44 comes back as 43.99 when the
+         // Half a pixel of slack. A box asked for 36 comes back as 35.99 when the
          // layout lands off the device grid — Now measures exactly that — and a
          // test that fails on the hundredth of a pixel is measuring the renderer,
          // not the thing anyone is trying to tap.
-         const FLOOR = 43.5;
+         const hit = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hit'));
+         if (!(hit > 0)) return ['--hit is not set'];
+         const FLOOR = hit - 0.5;
          const out = [];
          for (const sel of want) {
            const el = document.querySelector(sel);
