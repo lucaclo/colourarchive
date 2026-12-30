@@ -1,4 +1,4 @@
-# Round 21 briefs still to send
+# Round 21 briefs (all sent and merged by 31 Dec; kept as the record)
 
 Common setup for each: its own worktree off `round-21` (after the last merge), `node_modules`
 linked, `public/img` cloned from a fresh `ditto` of the real archive into the scratchpad, its own

@@ -29,6 +29,27 @@ from this session; if you do, say which line and why. Add new ones with the date
   strip (132 px desk; on a phone rows fill the strip by each frame's shape). Mac only: Zine from
   this, Plan again. Published sheets carry date and count only. Short sheets sit side by side on
   the desk; By shoot hides the album actions (confirm).
+- 2026-12-31 · **2026 in colour**: `/year/<yyyy>`, prerendered for each year with dated digital
+  photos (`medium` digital, by UTC year, as Insights' Year columns, which now count the same way
+  and link to it), published too. The opener is the year's photos as full-height slices of their
+  own colour, capture order, the year in Fraunces italic at ~34vw, and "57 photographs"; soft
+  scrims only where contrast needs them (numeral 3:1, count 4.5:1). Then each month (italic name,
+  mono count, By month's band, its photos in justified rows), then the year's chapters as one
+  band; on the Mac **Zine from 2026** (`/book/zine?ids=`). Photos open full size in a new tab, as
+  `/book/view`'s do. Its preview image is the field. ⌘K finds "<yyyy> in colour" when typing (a
+  Years group). Photos with no medium yet are left out, so a month can count fewer than its By
+  month row (confirm).
+- 2026-12-31 · Each photo has its own page on the published site, `/p/<id>` (S11): its preview is
+  1200×630, the photo whole on the viewer's own ground from its colours; its title is the photo's
+  name as the viewer says it (kind, chapter, month; film "Frame 12, Roll 4, Camel", never a roll's
+  given name); then it opens the Archive's viewer. Built only for the published copy and in dev
+  (the Mac's own build would take 70 s longer), so `deploy:site` takes about 90 s more. The
+  viewer's **Copy link** follows Save (behind More on a phone) and copies the published address.
+- 2026-12-31 · **Directions** (S8): on each kept spot and under the Day plan (to its first stop,
+  with "Be there by 16:20" from that stop's time). Apple Maps on Apple devices, Google Maps
+  elsewhere.
+- 2026-12-31 · Similar on the published site (#175): the viewer shows Similar from the build's
+  `similar.json`, twelve at the Mac's default weight (60), with no slider.
 - 2026-12-30 · The zine fills from a list: `/book/zine?ids=a,b,c` spreads them across the pages in
   order, once each, the rest blank; a zine that isn't empty asks "Replace these pages?" first;
   unknown ids change nothing.
