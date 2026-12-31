@@ -13,6 +13,8 @@ The repo is public. Photos, locations, photographer lists and the archive's own 
 - `docs/progress.md` — where we are, what's next, a dated line per session
 - `docs/decisions.md` — settled product and design calls; don't re-open them
 - `docs/known-issues.md` — traps that fail silently, and how to check for them
+- `git worktree list`: a worktree with uncommitted work or commits not on main is unfinished
+  work; if `docs/progress.md` doesn't name it, say so before planning.
 - `npm run feedback` — notes and pictures Luca sent from the app, with picture paths to
   open. When one is fixed: `npm run feedback -- done <id> "Fixed in #…"`
 
@@ -83,9 +85,13 @@ code looks right. See "Seeing the page" in `docs/known-issues.md`.
 - Test against a throwaway data dir, not the real archive (see known-issues).
 - Keep copy minimal: labels, counts and actions.
 - An issue or brief that names existing code says what that code does after reading it.
+- A PR that fixes an issue says `Fixes #n`, so the issue closes with the merge.
+- Removing a worktree, or stopping a process an earlier session started, needs Luca's word
+  (auto mode refuses both).
 
 ## End of every session
 1. Add a dated line to `docs/progress.md` and update Next.
 2. Add new settled calls to `docs/decisions.md` and new traps to `docs/known-issues.md`.
 3. Run the `reflect` skill: propose the smallest edits to skills or this file, with the
    evidence from this session. Apply only after Luca says yes.
+4. Stop the dev servers and static servers you started (`lsof -nP -iTCP -sTCP:LISTEN | grep node`).

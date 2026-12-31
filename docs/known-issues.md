@@ -64,7 +64,8 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   give a path that doesn't exist; `COLOUR_ARCHIVE_INBOX=off` turns the inbox off.
   Plain `npm run dev` uses the repo's development copy, which no longer publishes.
 - `check:photos` (`--fix`, `--prune` write), `doctor`, `drift`, `deploy:site` and any
-  `PUBLIC_STATIC=true` build read the real archive, found from the app's settings.
+  build (`npm run build` too, not only `PUBLIC_STATIC=true`) read the real archive, found
+  from the app's settings.
   Point them elsewhere with `COLOUR_ARCHIVE_DATA` (or `COLOUR_ARCHIVE_PROFILE` for a
   fake settings file).
 - `paths.ts` reads `COLOUR_ARCHIVE_DATA` once, when it loads. `astro.config.mjs` imports
@@ -104,8 +105,6 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
 - `/api/photos` lists only dated photos (83 of 110). Count the store file
   (`.archive/src/data/photos.json`), not that endpoint. Film/Digital overrides live in
   `photos.overrides.json`, so the store's `medium` can differ from what the page shows.
-- On the :4400 throwaway archive, `features.e2e.ts` F01-E2 and R2-F01-E1 fail on `main`
-  too: `#00ff00` matches photos there, so the "nothing has it" state never shows.
 - `*{animation:none}` doesn't reach `::before`/`::after`: the Archive cover's scroll hint
   kept looping, and a page a failed test left open starved every later Scout test under
   SwiftShader. Close contexts in `afterEach`, and include the pseudo-elements.
