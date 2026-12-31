@@ -76,10 +76,10 @@
   it should land in the Arrived strip. Not yet tried on a device.
 - In the Mac app: the window buttons at {x 14, y 30} (`trafficLightPosition`) were never seen in
   Electron; check them against the top bar's first row.
-- Six old dev servers (main checkout, 22–29 Dec) hold most of the Mac's open files and caused
-  ENFILE 500s in tests; stopping them was refused here (needs Luca). Old worktrees: the superseded
-  ones' uncommitted changes are saved as patches in `.claude/worktrees/_archive/`; removing the
-  worktrees was refused here. `frame-notes` (#179's measuring engine, no UI) stays.
+- Old worktrees: the superseded ones' uncommitted changes are saved as patches in
+  `.claude/worktrees/_archive/`; removing the worktrees waits on Luca's word. `frame-notes`
+  (#179's measuring engine, no UI) stays. The six old dev servers were stopped on 31 Dec (Luca's
+  word), including :4432 that showed the Compare round: start one again for his picks.
 - Luca's eye on the design pass (#234) in the app, v0.2.40 or later: the tint's strength
   (`photo-tint.ts` ranges are the one place to change it), Recolour opening already recoloured,
   Inspiration's wider board, Insights' band. The next design audit uses every reference study
