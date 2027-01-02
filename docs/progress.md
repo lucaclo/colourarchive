@@ -1,6 +1,11 @@
 # Progress
 
 ## Now
+- 2 Jan · Installed three skills for the project (impeccable, better-typography,
+  web-design-guidelines; find-skills came the day before), none committed, with
+  `skills-lock.json`. Wrote the round 22 redesign prompt (`replica/round-22/redesign-prompt.md`,
+  uncommitted) on Luca's ask: a whole-app redesign aiming at Strong, three directions to pick
+  from. Not started.
 - 31 Dec · `round-21` (from `design-pass-2`, which is committed locally at a552bc5 and waits on
   Luca's eye; neither is pushed). Luca: "do everything" (the 30 Dec list). Merged into it, each
   checked here: the fixes (Inspiration at 375/320; the e2e that failed on `main`; smoke's setups;
@@ -66,6 +71,8 @@
   the Mac, one Preset in Lightroom on the iPad; the RAWs-into-Recolour call in decisions.
 
 ## Next
+- Round 22: paste `replica/round-22/redesign-prompt.md` into a fresh session. Its first
+  question settles the base branch (`round-21` carries `design-pass-2`; neither is on `main`).
 - Luca's eye on `round-21` in the app (one dev server on a throwaway, or after merge in the app):
   the (confirm) lines in decisions (2026-12-30/31), Round 20's details, the Arrived strip's look at
   desk size, By shoot, the year opener's count scrim. Then push, PR (stacked on `design-pass-2`'s)

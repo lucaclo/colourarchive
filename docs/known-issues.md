@@ -179,6 +179,9 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
 - Upload tiles still sending aren't `.cell`; a count of `.cell` misses them until they land.
 
 ## Type and alignment
+- ui-ux-pro-max's `--design-system` returns Archivo + Space Grotesk on pure black for
+  this app (2 Jan 2027), the system Luca rejected on 1 Oct 2026. Use only its `--domain ux`
+  rules, `pro-rules.md` and `--stack astro`.
 - `.page-head` heights are fractions of a px and `offsetHeight` rounds, so anything stuck
   to its edge needs a px of overlap. Check at 2×: read the top rows of a screenshot.
 - `[data-seg]` prepends a `.seg-thumb` span (`lib/ui/segments.ts`), so `:first-child`
