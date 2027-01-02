@@ -136,7 +136,7 @@ const accent = manifest.chapters[0]
 
     <section class="book-floor" id="book-floor" hidden aria-label="Order read from the floor">
       <p class="book-floor-head" id="book-floor-head"></p>
-      <ol class="book-floor-strip" id="book-floor-strip"></ol>
+      <ol class="book-floor-strip" id="book-floor-strip" data-edges></ol>
       <div class="book-floor-actions">
         <button type="button" class="book-floor-use" id="book-floor-use">Use this order</button>
         <button type="button" class="book-floor-cancel" id="book-floor-cancel">Leave it</button>
@@ -169,11 +169,11 @@ const accent = manifest.chapters[0]
           to place from; the order is never changed for you. */}
       <div class="book-rhymes" id="book-rhymes" hidden>
         <p class="book-rhymes-head" id="book-rhymes-head"></p>
-        <ul class="book-rhymes-list" id="book-rhymes-list"></ul>
+        <ul class="book-rhymes-list" id="book-rhymes-list" data-edges></ul>
       </div>
       {/* Issue #141: one tick per page, its height the page's lightness, its
           colour the page's colour; a mark where neighbouring spreads jolt. */}
-      <div class="book-rhythm" id="book-rhythm" role="img" aria-label="The book’s rhythm, page by page"></div>
+      <div class="book-rhythm" id="book-rhythm" data-edges role="img" aria-label="The book’s rhythm, page by page"></div>
       <p class="book-rhythm-note" id="book-rhythm-note"></p>
       <div class="book-spread-list" id="book-spread-list"></div>
     </section>
@@ -379,7 +379,7 @@ const accent = manifest.chapters[0]
     position: fixed; left: 50%; transform: translateX(-50%); z-index: 40;
     display: flex; align-items: center; gap: 1rem;
     padding: 0.4rem 0.4rem 0.4rem 1.1rem; border-radius: 999px;
-    background: var(--glass-bg-strong); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+    background: var(--glass-bg-strong); border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
     -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   }
   /* Stacked above the tab bar, save nearest the thumb. */
@@ -410,7 +410,7 @@ const accent = manifest.chapters[0]
   .book-noteedit.show { opacity: 1; }
   .book-noteedit-body {
     display: flex; gap: 1.4rem; max-width: 40rem; width: 100%;
-    background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 1.2rem;
+    background: var(--bg); border: var(--hl) solid var(--border); border-radius: 4px; padding: 1.2rem;
     transform: scale(0.97); transition: transform 200ms var(--ease);
   }
   .book-noteedit.show .book-noteedit-body { transform: none; }
@@ -420,7 +420,7 @@ const accent = manifest.chapters[0]
   .book-noteedit-name { margin: 0; font-family: var(--font-label); font-size: var(--t-caption); color: var(--muted); }
   #book-noteedit-text {
     flex: 1 1 auto; resize: vertical; min-height: 6rem; background: color-mix(in oklab, var(--fg) 4%, transparent);
-    border: 1px solid var(--border); border-radius: 3px; color: var(--fg); font: inherit; font-size: 0.86rem;
+    border: var(--hl) solid var(--border); border-radius: 3px; color: var(--fg); font: inherit; font-size: 0.86rem;
     line-height: 1.5; padding: 0.6rem; font-family: var(--font-display); font-style: var(--title-style);
   }
   #book-noteedit-text:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: 1px; }
@@ -435,7 +435,7 @@ const accent = manifest.chapters[0]
   .book-noteedit-spacer { flex: 1 1 auto; }
   .book-noteedit-actions button {
     appearance: none; cursor: pointer; min-height: 2.25rem; padding: 0 0.95rem; border-radius: var(--r-pill);
-    font: 500 var(--t-footnote) var(--font-ui); border: 1px solid var(--rule); background: none; color: var(--fg);
+    font: 500 var(--t-footnote) var(--font-ui); border: var(--hl) solid var(--rule); background: none; color: var(--fg);
     transition: transform 120ms ease-out, border-color var(--dur-fast) var(--ease);
   }
   .book-noteedit-actions button:hover { border-color: var(--fg); }
@@ -641,7 +641,9 @@ const accent = manifest.chapters[0]
     const el = document.getElementById('book-count');
     // The page count lives in the tools row (#book-check), with the print
     // service's limits beside it.
-    if (el) el.textContent = `${included} of ${cells.length}`;
+    // It rolls to its new number (lib/ui/roll.ts, Round 20 D2).
+    if (el && window.caRoll) window.caRoll(el, [included, ' of ', cells.length]);
+    else if (el) el.textContent = `${included} of ${cells.length}`;
   }
 
   // --- Chapter menus, filled on first touch ---------------------------------
@@ -1032,6 +1034,7 @@ const accent = manifest.chapters[0]
   import { meanTone, pageTone, pickRhymes, spreadJumps, type Tone } from '../lib/book-rhythm';
   import { holdToSpeak } from '../lib/voice-note';
   import { isBusy, setBusy } from '../lib/ui/busy';
+  import { shutter } from '../lib/ui/sound';
   import type { ProofMark } from '../lib/proof';
   import { overlap, stepOut, visibleCrop, type Crop, type StepPlate } from '../lib/ui/book-step';
   import { maskState, wantsMask } from '../lib/ui/cover-still';
@@ -1749,6 +1752,7 @@ const accent = manifest.chapters[0]
       pdfStatus.replaceChildren(a, ...noPdfxNote(pdfx));
       window.dispatchEvent(new CustomEvent('book:pdfx', { detail: { kind: 'pages', trim: builtFor, pdfx } }));
       a.click();
+      shutter();
     } catch (err) {
       pdfStatus.textContent = err instanceof Error ? err.message : String(err);
     } finally {
@@ -1811,6 +1815,7 @@ const accent = manifest.chapters[0]
 <script>
   // The cover spread (issue #140): one page, so a plain request.
   import { setBusy } from '../lib/ui/busy';
+  import { shutter } from '../lib/ui/sound';
   const coverBtn = document.getElementById('book-cover') as HTMLButtonElement | null;
   coverBtn?.addEventListener('click', async () => {
     const status = document.getElementById('book-pdf-status');
@@ -1828,6 +1833,7 @@ const accent = manifest.chapters[0]
       status?.replaceChildren(a, ...(data.pdfx === 'no-profile' ? [' Not PDF/X: Blurb’s profile didn’t download.'] : []));
       window.dispatchEvent(new CustomEvent('book:pdfx', { detail: { kind: 'cover', trim, pdfx: data.pdfx } }));
       a.click();
+      shutter();
     } catch (err) {
       if (status) status.textContent = err instanceof Error ? err.message : String(err);
     } finally {
@@ -1929,7 +1935,7 @@ const accent = manifest.chapters[0]
      printing, with Print PDF as the one filled button at the trailing end. */
   .book-tools {
     display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5);
-    margin: 0 0 2.6rem; padding-top: var(--sp-4); border-top: 1px solid var(--rule);
+    margin: 0 0 2.6rem; padding-top: var(--sp-4); border-top: var(--hl) solid var(--rule);
     font-family: var(--font-ui); font-size: var(--t-footnote);
   }
   .book-viewtoggle { display: inline-flex; padding: 3px; border-radius: var(--r-pill); background: var(--fill); }
@@ -1988,7 +1994,7 @@ const accent = manifest.chapters[0]
   .book-printpop {
     position: absolute; top: calc(100% + 0.5rem); right: 0; z-index: 30; width: min(20rem, calc(100vw - 2rem));
     display: grid; gap: var(--sp-3); padding: var(--sp-4); border-radius: var(--r-lg);
-    background: var(--glass-bg-strong); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+    background: var(--glass-bg-strong); border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
     -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   }
   .book-printpop[hidden] { display: none; }
@@ -2009,7 +2015,7 @@ const accent = manifest.chapters[0]
     position: sticky; top: calc(env(safe-area-inset-top, 0px) + 0.75rem); z-index: 5;
     display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3);
     padding: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-5); border-radius: var(--r-md);
-    background: var(--surface-2); border: 1px solid var(--glass-edge);
+    background: var(--surface-2); border: var(--hl) solid var(--glass-edge);
     font-family: var(--font-ui); font-size: var(--t-footnote);
   }
   .book-pagectl[hidden] { display: none; }
@@ -2032,10 +2038,10 @@ const accent = manifest.chapters[0]
   .bs-flash { outline: 2px solid #e0a060; outline-offset: 6px; transition: outline-color 1s; }
   .book-rhymes-btn {
     appearance: none; cursor: pointer; min-height: 2.25rem; padding: 0 0.95rem; border-radius: var(--r-pill);
-    border: 1px solid var(--rule); background: none; color: var(--fg); font: 500 var(--t-footnote) var(--font-ui);
+    border: var(--hl) solid var(--rule); background: none; color: var(--fg); font: 500 var(--t-footnote) var(--font-ui);
   }
   .book-rhymes-btn[aria-expanded='true'] { background: var(--fill-active); }
-  .book-rhymes { margin: calc(var(--sp-3) * -1) 0 var(--sp-5); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--separator); border-radius: var(--r-md); }
+  .book-rhymes { margin: calc(var(--sp-3) * -1) 0 var(--sp-5); padding: var(--sp-3) var(--sp-4); border: var(--hl) solid var(--separator); border-radius: var(--r-md); }
   .book-rhymes[hidden] { display: none; }
   .book-rhymes-head { margin: 0 0 var(--sp-3); font-size: var(--t-caption); color: var(--secondary); }
   .book-rhymes-list { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--sp-3); overflow-x: auto; }
@@ -2043,7 +2049,7 @@ const accent = manifest.chapters[0]
   .book-rhymes-list img { width: 7rem; height: 5rem; object-fit: cover; border-radius: 2px; background: var(--border); }
   .book-rhymes-where { font-family: var(--font-data); font-size: 10px; color: var(--muted); }
   .book-rhymes-list button {
-    appearance: none; cursor: pointer; min-height: 1.9rem; border-radius: var(--r-pill); border: 1px solid var(--rule);
+    appearance: none; cursor: pointer; min-height: 1.9rem; border-radius: var(--r-pill); border: var(--hl) solid var(--rule);
     background: none; color: var(--fg); font: 500 var(--t-caption) var(--font-ui);
   }
   .book-spread-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: var(--sp-6) var(--sp-5); }
@@ -2118,16 +2124,16 @@ const accent = manifest.chapters[0]
     font: inherit; font-family: var(--font-data); color: var(--secondary);
   }
   .book-soft li button:hover { color: var(--fg); }
-  .book-cover { display: grid; gap: var(--sp-2); padding-top: var(--sp-3); border-top: 1px solid var(--separator); }
+  .book-cover { display: grid; gap: var(--sp-2); padding-top: var(--sp-3); border-top: var(--hl) solid var(--separator); }
   .book-cover input { width: 5.5rem; min-height: 2.25rem; padding: 0 0.6rem; }
   .book-cover-btn {
-    appearance: none; cursor: pointer; min-height: 2.25rem; border-radius: var(--r-pill); border: 1px solid var(--rule);
+    appearance: none; cursor: pointer; min-height: 2.25rem; border-radius: var(--r-pill); border: var(--hl) solid var(--rule);
     background: none; color: var(--fg); font: 500 var(--t-footnote) var(--font-ui);
   }
   .book-cover-hint { font-size: var(--t-caption); color: var(--muted); }
   .book-cards { display: flex; align-items: center; justify-content: center; text-decoration: none; }
   .book-floor-pick { display: flex; align-items: center; justify-content: center; cursor: pointer; }
-  .book-floor { margin: 0 0 var(--sp-6); padding: var(--sp-4); border: 1px solid var(--separator); border-radius: var(--r-md); }
+  .book-floor { margin: 0 0 var(--sp-6); padding: var(--sp-4); border: var(--hl) solid var(--separator); border-radius: var(--r-md); }
   .book-floor[hidden] { display: none; }
   .book-floor-head { margin: 0 0 var(--sp-3); font-size: var(--t-footnote); color: var(--secondary); }
   .book-floor-strip { list-style: none; margin: 0 0 var(--sp-3); padding: 0; display: flex; gap: 6px; overflow-x: auto; }
@@ -2138,7 +2144,7 @@ const accent = manifest.chapters[0]
   .book-floor-actions { display: flex; gap: var(--sp-2); }
   .book-floor-actions button {
     appearance: none; cursor: pointer; min-height: 2.25rem; padding: 0 1rem; border-radius: var(--r-pill);
-    border: 1px solid var(--rule); background: none; color: var(--fg); font: 500 var(--t-footnote) var(--font-ui);
+    border: var(--hl) solid var(--rule); background: none; color: var(--fg); font: 500 var(--t-footnote) var(--font-ui);
   }
   .book-floor-use { background: var(--fg) !important; color: var(--bg) !important; border-color: var(--fg) !important; }
   .book-floor-use:disabled { opacity: 0.4; cursor: default; }

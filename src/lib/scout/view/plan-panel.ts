@@ -24,6 +24,7 @@ import type { LightWindow } from '../skyline';
 import type { SavedSpot } from '../spots';
 import { formatCoords, shadowCaveat } from './format';
 import { $, on } from './dom';
+import { directionsUrl, onApple } from '../directions';
 
 /** A GeoJSON source created once, in page.ts's own map-init block, alongside
  *  every other overlay layer — exported so that one `addSource` call and
@@ -222,6 +223,17 @@ export function createPlanPanel(ports: PlanPanelPorts): PlanPanel {
         return li;
       }),
     );
+
+    // S8: Directions to the first stop, in this device's own maps, and when to
+    // be there: its arrival, as the stop's own row gives it.
+    const first = stops[0];
+    const go = $<HTMLAnchorElement>('plan-directions');
+    go.hidden = !first;
+    if (first) go.href = directionsUrl(first.spot.at, onApple(navigator.userAgent));
+    else go.removeAttribute('href');
+    const by = $<HTMLElement>('plan-by');
+    by.hidden = !first;
+    by.textContent = first ? `Be there by ${planClock(first.arriveMinute)}` : '';
 
     $('plan-total').textContent = stops.length
       ? `${stops.length} spot${stops.length === 1 ? '' : 's'} · ${formatDuration(planned!.totalTravelMinutes)} travelling · ${formatDistance(planned!.totalTravelM)}`

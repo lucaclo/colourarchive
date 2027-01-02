@@ -160,10 +160,29 @@ function fakeReport(low: number, mid: number, high: number) {
   return { latitude: 51.5, longitude: -0.09, fetchedAt: Date.now(), current: hours[0], hours };
 }
 
+/**
+ * The second opinion (round 18's S3) agreeing: the page asks Open-Meteo for
+ * ECMWF and GFS cloud itself, and where the live models split by 50 points a
+ * day is marked Unsure in place of its verdict (decisions 2026-12-07), so an
+ * unmocked run marks days by the real week's weather.
+ */
+async function modelsAgree(page: Page) {
+  await page.route(/api\.open-meteo\.com\/v1\/forecast\?.*models=/, (r) => {
+    const start = Math.floor(Date.now() / 3_600_000) * 3600;
+    const time = Array.from({ length: 8 * 24 }, (_, i) => start + i * 3600);
+    const cloud = time.map(() => 40);
+    return r.fulfill({
+      status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify({ hourly: { time, cloud_cover_ecmwf_ifs025: cloud, cloud_cover_gfs_seamless: cloud } }),
+    });
+  });
+}
+
 test('R5-4-H1 forecast days in the calendar carry the sunset verdict, one far sample per bearing', async () => {
   const o = await open('/scout');
   const { page } = o;
   const asked: string[] = [];
+  await modelsAgree(page);
   await page.route(/\/api\/scout\/weather/, (r) => {
     const u = new URL(r.request().url());
     if (u.searchParams.get('bearing')) asked.push(u.searchParams.get('bearing')!);
@@ -195,6 +214,7 @@ test('R5-4-H1 forecast days in the calendar carry the sunset verdict, one far sa
 test('R5-4-E1 a low deck on the horizon marks nothing', async () => {
   const o = await open('/scout');
   const { page } = o;
+  await modelsAgree(page);
   await page.route(/\/api\/scout\/weather/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, report: fakeReport(5, 20, 60), gate: fakeReport(90, 40, 0) }) }));
   const today = new Date().toISOString().slice(0, 10);
   await page.goto(`${ORIGIN}/scout?at=51.5079,-0.0877&tz=Europe/London&n=London&d=${today}&t=1020&r=4`);

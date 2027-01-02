@@ -84,6 +84,25 @@ const STATIC = import.meta.env.PUBLIC_STATIC === 'true';
     <!-- The palette is fixed; tell the UA so form controls, scrollbars and
          the pre-paint canvas match instead of flashing white. -->
     <meta name="color-scheme" content="dark" />
+    <script is:inline>
+      // Before first paint (Round 20). Inside the Mac app (its user agent ends in
+      // ColourArchiveMac/<version>, desktop/main.cjs) the page runs up to the
+      // window's top edge round the window buttons: html.mac-app, and
+      // html.mac-full in full screen, where macOS hides the buttons.
+      // A picture that fails keeps its placeholder, not the broken-image icon
+      // (img.img-broken in global.css); one that loads after all shows again.
+      (function () {
+        const root = document.documentElement;
+        if (/ColourArchiveMac\//.test(navigator.userAgent)) {
+          root.classList.add('mac-app');
+          const full = () => root.classList.toggle('mac-full', outerWidth >= screen.width && outerHeight >= screen.height);
+          full();
+          addEventListener('resize', full);
+        }
+        document.addEventListener('error', (e) => { if (e.target instanceof HTMLImageElement) e.target.classList.add('img-broken'); }, true);
+        document.addEventListener('load', (e) => { if (e.target instanceof HTMLImageElement) e.target.classList.remove('img-broken'); }, true);
+      })();
+    </script>
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href={canonicalURL} />
     <meta property="og:type" content="website" />
@@ -127,35 +146,13 @@ const STATIC = import.meta.env.PUBLIC_STATIC === 'true';
     <Feedback />
     {cursor && <div class="cursor-ring" id="cursor-ring" aria-hidden="true"></div>}
     <script>
-      // Press springs, segmented-control gliders, collapsing page titles.
+      // Press springs, segmented-control gliders, collapsing page titles, and
+      // the ring cursor (lib/ui/ring.ts; nothing runs on touch). While a modal
+      // <dialog> is open, global.css hides the ring and gives the system
+      // pointer back (the ring can't be drawn above the top layer).
       import '../lib/ui/index';
     </script>
     <script is:inline>
-      // Custom cursor: a ring tinted to whatever --accent currently is (set
-      // per-page/per-chapter elsewhere), difference-blended so it reads over
-      // any background. Site-wide, since --accent is a global.css token every
-      // page now carries. Skipped entirely on touch — nothing to follow there.
-      (function () {
-        if (matchMedia('(hover: none), (pointer: coarse)').matches) return;
-        const ring = document.getElementById('cursor-ring');
-        if (!ring) return;
-        let raf = 0, mx = -100, my = -100;
-        // While a modal <dialog> is open, global.css hides the ring and gives
-        // the system pointer back (the ring can't be drawn above the top layer).
-        const move = () => { ring.style.transform = `translate(${mx}px, ${my}px) translate(-50%, -50%)`; raf = 0; };
-        addEventListener('mousemove', (e) => {
-          mx = e.clientX; my = e.clientY;
-          ring.classList.add('show');
-          if (!raf) raf = requestAnimationFrame(move);
-        }, { passive: true });
-        addEventListener('mouseleave', () => ring.classList.remove('show'));
-        const HOVERABLE = 'a, button, .frame, [role="button"], input, textarea, select, .cs-seg, .spectrum-seg, .pr-seg';
-        document.addEventListener('mouseover', (e) => { if (e.target.closest(HOVERABLE)) ring.classList.add('hover'); });
-        document.addEventListener('mouseout', (e) => { if (e.target.closest(HOVERABLE)) ring.classList.remove('hover'); });
-        addEventListener('mousedown', () => ring.classList.add('down'));
-        addEventListener('mouseup', () => ring.classList.remove('down'));
-      })();
-
       // iOS Safari never matches `:active` at all unless some ancestor has a
       // touch listener attached — a long-documented quirk, not a bug in any
       // one page's CSS. Every `:active` press-feedback rule in this app (the

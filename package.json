@@ -99,6 +99,7 @@
     "files": [
       "package.json",
       "desktop/main.cjs",
+      "desktop/arrivals-note.cjs",
       "desktop/preload.cjs",
       "desktop/start.html",
       "desktop/server.mjs",

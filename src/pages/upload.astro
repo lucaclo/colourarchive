@@ -1,14 +1,16 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { readAlbums } from '../lib/albums';
-import { readManifest, readOverrides } from '../lib/manifest';
+import { readManifest, readOverrides, readStore } from '../lib/manifest';
 import { oklchCss, baseKeyOf } from '../lib/color';
-import { GENRE_LABEL } from '../lib/types';
+import { GENRE_LABEL, type Photo } from '../lib/types';
 import { borderlineOf, chapterChoices } from '../lib/borderline';
-import { readInboxLog, latestImport, INBOX_NAME } from '../lib/inbox';
+import { readInboxLog, INBOX_NAME } from '../lib/inbox';
 import { listRemoved } from '../lib/removed';
 import { RAW_EXTENSIONS } from '../lib/raw-formats';
-import { MAX_UPLOAD_BYTES, TOO_BIG_MESSAGE } from '../lib/ingest-batch';
+import { MAX_UPLOAD_BYTES, TOO_BIG_MESSAGE, nearDuplicateNote } from '../lib/ingest-batch';
+import { pendingBatches, readArrivals } from '../lib/arrivals';
+import { downloadForName, listAllDownloads } from '../lib/match/roundtrip-store';
 
 export const prerender = false;
 const manifest = await readManifest();
@@ -28,18 +30,54 @@ const allPhotos = manifest.chapters.flatMap((c) =>
   }),
 );
 const choices = chapterChoices(overrides.chapters);
+// The chapters as one band over the grid (Colour order), each as wide as its
+// count. `from` is where its photos start in the grid as served, which is
+// this same order: the script finds a chapter's photos by it. (`data-base`
+// can't: Deep Yellow and Yellow are both filed under yellow.)
+let bandAt = 0;
+const band = manifest.chapters
+  .map((c) => {
+    const seg = { name: c.name, n: c.photos.length, from: bandAt, colour: oklchCss(c.oklch) };
+    bandAt += c.photos.length;
+    return seg;
+  })
+  .filter((s) => s.n > 0);
 const { albums } = await readAlbums();
-// Issue #137: what the iCloud inbox last brought in (said in Newest order),
-// and anything it had to leave there (a quiet corner note).
+// Issue #137: anything the iCloud inbox had to leave there (a quiet corner note).
 const inbox = await readInboxLog();
 const present = new Set(allPhotos.map((p) => p.id));
-const lastImport = latestImport(inbox.added.filter((a) => present.has(a.id)));
-const importDay = (() => {
-  if (!lastImport) return '';
-  const d = new Date(lastImport.at);
-  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86_400_000);
-  return days === 0 ? 'today' : days === 1 ? 'yesterday' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+// Issue #174: what came in while this page wasn't open (a share from the
+// iPad's Shortcut, the inbox), batch by batch, newest first, until Keep all.
+// Each tile carries its chapter's colour, the edge mark, a near duplicate's
+// name (the test ingest gives a new arrival, against its whole chapter now),
+// and the Check when its camera name matches a Match download.
+const arrivedBatches = pendingBatches(await readArrivals(), present);
+const arrived = await (async () => {
+  if (arrivedBatches.length === 0) return [];
+  const byId = new Map(allPhotos.map((p) => [p.id, p]));
+  const chapterOf = new Map(manifest.chapters.flatMap((c) => c.photos.map((p) => [p.id, c] as const)));
+  const vectors = new Map((await readStore()).map((p) => [p.id, p]));
+  const withVectors = (p: Photo): Photo => ({ ...p, embedding: vectors.get(p.id)?.embedding ?? p.embedding, clipEmbedding: vectors.get(p.id)?.clipEmbedding });
+  const downloads = await listAllDownloads();
+  const named = new Map(arrivedBatches.flatMap((b) => b.ids).map((id) => [id, downloadForName(byId.get(id)!.filename, downloads)]));
+  // The Check opens on the report the preset came from, so only while this Mac
+  // still holds it (kept, or matched since it started). Loaded only when a
+  // name matches: the match session is heavy.
+  const getMatch = [...named.values()].some(Boolean) ? (await import('../lib/match/session')).getMatch : null;
+  return arrivedBatches.flatMap((b) => b.ids.map((id) => {
+    const p = byId.get(id)!;
+    const ch = chapterOf.get(id)!;
+    const found = named.get(id);
+    const download = found && getMatch?.(found.matchId) ? found : null;
+    return {
+      batch: b.id, p, colour: oklchCss(ch.oklch), chapterName: ch.name,
+      dup: nearDuplicateNote(withVectors(p), ch.photos.filter((q) => q.id !== id).map(withVectors)) ?? '',
+      check: download ? `/inspiration?check=${encodeURIComponent(download.id)}&photo=${encodeURIComponent(id)}` : '',
+    };
+  }));
 })();
+// Each chapter's colour by key, for a tile's swatch after a move.
+const chapterColours = Object.fromEntries(manifest.chapters.map((c) => [c.key, oklchCss(c.oklch)]));
 const inboxNoteTitle = inbox.problem
   ? 'The inbox can’t be read'
   : inbox.held.length
@@ -70,6 +108,36 @@ const accent = manifest.chapters[0]
         <button class="btn btn-primary ingest-addbtn" id="add-photos" type="button" data-cmdk="Add photos" data-cmdk-keywords="upload, import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add<span class="ingest-addbtn-more"> photos</span></span></button>
       </div>
     </header>
+
+    {/* Issue #174: what arrived while this page wasn't open, until Keep all.
+        Each photo keeps the grid's own Chapter and Remove (the script gives
+        each tile its chapter picker); nothing arrived, no strip. */}
+    {arrived.length > 0 && (
+      <section class="arrived" id="arrived" aria-labelledby="arrived-title"
+        data-batches={arrivedBatches.map((b) => b.id).join(' ')} data-colours={JSON.stringify(chapterColours)}>
+        <div class="arrived-head">
+          <h2 class="arrived-title" id="arrived-title">Arrived <span class="arrived-n" id="arrived-n">{arrived.length}</span></h2>
+          <button type="button" class="btn btn-sm arrived-keep" id="arrived-keep" data-cmdk="Keep all arrived">Keep all</button>
+        </div>
+        <ul class="arrived-row" id="arrived-row">
+          {arrived.map((a) => (
+            <li class:list={['arr', { moved: a.p.moved }]} data-id={a.p.id} data-batch={a.batch} data-auto={a.p.auto} data-base={a.p.base} data-edge={a.p.edge} data-file={a.p.filename}>
+              <img class="arr-img" src={a.p.derivatives[0].avif} alt={a.p.shown} width="72" height="72" decoding="async" />
+              <div class="arr-foot">
+                <span class="arr-marks" title={[a.chapterName, a.p.edge && !a.p.moved ? '≈' : '', a.dup].filter(Boolean).join(' · ')}>
+                  <span class="arr-swatch" style={`background:${a.colour}`}></span>
+                  {a.p.edge && <span class="arr-edge" aria-hidden="true">≈</span>}
+                  {a.dup && <svg class="arr-dup" viewBox="0 0 12 12" aria-hidden="true"><rect x="0.75" y="0.75" width="7" height="7" /><rect x="4.25" y="4.25" width="7" height="7" /></svg>}
+                </span>
+                <button class="arr-remove" type="button" aria-label={`Remove ${a.p.filename}`}>×</button>
+              </div>
+              {a.dup && <span class="visually-hidden">{a.dup}</span>}
+              {a.check && <a class="arr-check" href={a.check} aria-label={`Check ${a.p.shown}`}>Check</a>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
 
     <form id="form" class="drop" aria-label="Upload photographs" hidden={allPhotos.length > 0}>
       {/* The shared RAW list (#122) and the size ceiling (#113), for the
@@ -142,11 +210,14 @@ const accent = manifest.chapters[0]
           Removed <span class="edge-count" id="removed-count">{removedCount}</span>
         </button>
       </div>
-      {lastImport && (
-        <p class="manage-inbox" id="manage-inbox" data-ids={lastImport.ids.join(' ')} hidden>
-          {lastImport.count} added from the inbox, {importDay}
-        </p>
-      )}
+      {/* The chapters, each a field of its colour as wide as its count; a press
+          goes to its first photo. Colour order only. */}
+      <nav class="manage-band" id="manage-band" aria-label="Chapters" hidden={band.length === 0}>
+        {band.map((c, i) => (
+          <button type="button" class="mb-seg" data-from={c.from} data-n={c.n} data-no-press tabindex={i === 0 ? 0 : -1}
+            style={`background:${c.colour};flex-grow:${c.n}`} title={`${c.name} ${c.n}`} aria-label={`${c.name} ${c.n}`}></button>
+        ))}
+      </nav>
       <p class="manage-none" id="manage-none" role="status" hidden></p>
       <div class="bulk-bar" id="bulk-bar" hidden>
         <span class="bulk-count" id="bulk-count">0 selected</span>
@@ -249,7 +320,7 @@ const accent = manifest.chapters[0]
   .drop[hidden] { display: none; }
   .drop-veil {
     position: fixed; inset: 0.8rem; z-index: 80; display: grid; place-items: center; pointer-events: none;
-    border: 1px solid var(--rule); border-radius: 4px;
+    border: var(--hl) solid var(--rule); border-radius: 4px;
     background: color-mix(in oklab, var(--bg) 82%, transparent);
     background-image: var(--cropmarks-image); background-size: var(--cropmarks-size);
     background-position: var(--cropmarks-pos); background-repeat: no-repeat;
@@ -260,7 +331,7 @@ const accent = manifest.chapters[0]
   /* Printer's crop marks, the same drop target Inspiration uses — one
      vocabulary for "put a file here" across the app, not two. */
   .drop-inner {
-    border: 1px solid var(--separator); border-radius: 2px;
+    border: var(--hl) solid var(--separator); border-radius: 2px;
     padding: 4.5rem 2rem; text-align: center; cursor: pointer;
     transition: border-color 160ms, background-color 160ms, transform 120ms ease-out;
     background-color: transparent;
@@ -299,7 +370,7 @@ const accent = manifest.chapters[0]
      not apply to them. */
   .results { list-style: none; margin: 1.4rem 0 0; padding: 0; display: grid; gap: 0.5rem; }
   :global(.results li) {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem 0.8rem; padding: 0.5rem 0; border-bottom: 1px solid var(--border); font-size: 0.86rem;
+    display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem 0.8rem; padding: 0.5rem 0; border-bottom: var(--hl) solid var(--border); font-size: 0.86rem;
     /* Same shape as .just-added below — a result arriving is the same kind of
        event as a cell arriving, so it gets the same entrance rather than a
        second, slightly different one. */
@@ -324,12 +395,115 @@ const accent = manifest.chapters[0]
   :global(.results .fit-keeps) { color: color-mix(in oklab, var(--fg) 70%, transparent); }
   :global(.results .fit-new-look) { color: #e0a63a; }
 
+  /* --- Arrived (#174): under the head, one row of 72 px tiles that scrolls
+     sideways on a phone and wraps at the desk; Keep all at its trailing end.
+     It comes in with a short slide (a fade with Reduce Motion). The chapter
+     picker in each tile is built by the script, hence :global. --------- */
+  .arrived {
+    margin: 0 0 var(--sp-4); padding-bottom: var(--sp-4); border-bottom: 1px solid var(--hair);
+    animation: arrivedIn 420ms var(--ease) both;
+  }
+  .arrived[hidden] { display: none; }
+  .arrived.leaving { animation: arrivedOut 220ms var(--ease) both; }
+  @keyframes arrivedIn { from { opacity: 0; translate: 0 -8px; } }
+  @keyframes arrivedOut { to { opacity: 0; translate: 0 -8px; } }
+  @media (prefers-reduced-motion: reduce) {
+    .arrived { animation-name: vtFadeIn; animation-duration: 200ms; }
+    .arrived.leaving { animation: none; }
+  }
+  .arrived-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+  .arrived-title { margin: 0; font-family: var(--font-display); font-style: italic; font-weight: 500; font-size: var(--t-title-2); line-height: 1.1; }
+  .arrived-n { font-family: var(--font-data); font-style: normal; font-size: var(--t-footnote); color: var(--muted); margin-left: 0.35rem; }
+  .arrived-keep { position: relative; flex: 0 0 auto; }
+  .arrived-row { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-3) var(--sp-2); }
+  .arr { --arr-foot: 28px; position: relative; display: flex; flex-direction: column; width: 72px; flex: 0 0 72px; }
+  .arr[hidden] { display: none; }
+  .arr-img { display: block; width: 72px; height: 72px; object-fit: cover; background: var(--border); }
+  .arr-foot { position: relative; display: flex; align-items: center; height: var(--arr-foot); padding-top: 4px; }
+  .arr-foot:has(:global(.arr-chapter:focus-visible)) { outline: 2px solid var(--accent-mix); outline-offset: -2px; }
+  .arr-marks { flex: 1 1 auto; min-width: 0; height: 100%; display: inline-flex; align-items: center; gap: 4px; pointer-events: none; }
+  /* The chapter's colour as a field under the photo, as wide as it, like the band's. */
+  .arr-swatch { position: absolute; top: 0; left: 0; width: 72px; height: 4px; }
+  .arr-edge { color: #f0b54a; font-family: var(--font-ui); font-size: var(--t-caption); line-height: 1; }
+  .arr.moved .arr-edge { display: none; }
+  .arr-dup { flex: 0 0 auto; width: 11px; height: 11px; fill: none; stroke: var(--secondary); stroke-width: 1.3; }
+  .arr-remove {
+    appearance: none; border: 0; background: none; cursor: pointer; flex: 0 0 auto;
+    width: var(--arr-foot); height: var(--arr-foot); margin-right: -6px; border-radius: 50%;
+    font: 400 15px/1 var(--font-ui); color: var(--secondary);
+    transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+  }
+  .arr-remove:hover { color: var(--fg); background: var(--fill); }
+  .arr-remove:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: -2px; }
+  /* The marks are the chapter control, as a cell's caption is: a native
+     picker laid invisibly over them, so a tap opens the system's. */
+  :global(.arr .arr-chapter) {
+    position: absolute; top: 0; bottom: 0; left: 0; width: calc(100% - var(--arr-foot) + 6px);
+    opacity: 0; cursor: pointer; font-size: 16px; appearance: none; border: 0; background: transparent;
+  }
+  .arr-check {
+    display: inline-flex; align-items: center; align-self: flex-start; min-height: var(--arr-foot);
+    font-family: var(--font-ui); font-size: var(--t-caption); font-weight: 500; color: var(--fg);
+    text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule);
+  }
+  .arr-check:hover { text-decoration-color: currentColor; }
+  @media (max-width: 640px) {
+    .arrived-row {
+      flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+      scroll-snap-type: x mandatory; scroll-padding-inline: var(--page-pad);
+      margin-inline: calc(-1 * var(--page-pad)); padding-inline: var(--page-pad);
+    }
+    .arrived-row::-webkit-scrollbar { display: none; }
+    .arr { --arr-foot: var(--hit); scroll-snap-align: start; }
+    .arr-remove { margin-right: 0; }
+    :global(.arr .arr-chapter) { width: calc(100% - var(--arr-foot)); }
+  }
+  /* Keep all draws as a small pill; a finger gets the full height. */
+  /* From the padding box, inside the 1px border: hence the 1px more. */
+  @media (pointer: coarse) { .arrived-keep::after { content: ''; position: absolute; inset: calc((2rem - var(--hit)) / 2 - 1px) 0; } }
+
   .manage { margin-top: 0.8rem; }
   .drop:not([hidden]) ~ .manage { margin-top: 4rem; }
   .manage-top { display: flex; align-items: center; gap: var(--sp-2) var(--sp-3); flex-wrap: wrap; margin-bottom: var(--sp-4); }
-  .manage-inbox { margin: 0 0 0.8rem; font-size: var(--t-footnote); color: var(--secondary); }
-  .manage-inbox::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--fg); margin-right: 0.5rem; vertical-align: 0.1em; }
-  :global(.cell.from-inbox)::after { content: ''; position: absolute; top: 6px; left: 6px; width: 7px; height: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.35); pointer-events: none; }
+  /* The chapter band: square fields on a strip of ground, 1 px of it between
+     them, no words (most are too thin; each one's title and label carry
+     them). The chapter at the top of the grid is ruled under. */
+  .manage { --mb-h: 18px; --mb-pad: 6px; }
+  .manage-band {
+    display: flex; gap: 1px; height: var(--mb-h); box-sizing: content-box;
+    padding: var(--mb-pad) 0; margin: calc(-1 * var(--mb-pad)) 0 var(--mb-pad);
+    background: var(--bg);
+  }
+  .manage-band[hidden] { display: none; }
+  .mb-seg {
+    position: relative; flex: 1 1 0; min-width: 6px; height: var(--mb-h);
+    margin: 0; padding: 0; border: 0; border-radius: 0; cursor: pointer;
+  }
+  .mb-seg:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; z-index: 1; }
+  .mb-seg[aria-current='true']::after {
+    content: ''; position: absolute; left: 0; right: 0; top: calc(100% + 2px); height: 2px;
+    background: var(--fg); pointer-events: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .mb-seg { transition: filter var(--dur-fast) var(--ease); }
+    .mb-seg:hover { filter: brightness(1.12); }
+  }
+  /* At the desk it holds under the folded page head, where the bulk bar did,
+     and the bar holds under it. The slit up to the head's strip is ground
+     too, a px over (the head's height is a fraction of a px). */
+  @media (min-width: 641px) {
+    .manage-band {
+      position: sticky; top: calc(3.5rem + var(--sp-2)); z-index: 5;
+      box-shadow: 0 calc(-1 * var(--sp-2) - 1px) 0 var(--bg);
+    }
+    .manage:has(> .manage-band:not([hidden])) .bulk-bar { top: calc(3.5rem + var(--sp-2) + var(--mb-h) + 2 * var(--mb-pad)); }
+  }
+  /* On a phone it scrolls with the page, and the whole band is one target a
+     finger high: a tap goes to the chapter under it (the script reads x). */
+  @media (max-width: 640px) {
+    .manage { --mb-h: 14px; }
+    .manage-band { height: var(--hit); padding: 0; margin: calc(-1 * var(--sp-2)) 0 0; align-items: center; }
+  }
 
   /* Issue #137: a note in the bottom-left corner, clear of the tab bar, not a
      card over the grid — Scout's map note, in the same words. Global, because
@@ -339,7 +513,7 @@ const accent = manifest.chapters[0]
     display: grid; grid-template-columns: auto auto; align-items: center;
     max-width: min(22rem, calc(100% - 1.8rem)); padding: 0.2rem 0.2rem 0.2rem 0.75rem;
     background: var(--glass-bg-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-edge); border-radius: var(--r-md); box-shadow: var(--glass-shadow); font-family: var(--font-ui);
+    border: var(--hl) solid var(--glass-edge); border-radius: var(--r-md); box-shadow: var(--glass-shadow); font-family: var(--font-ui);
   }
   :global(.inbox-note[hidden]) { display: none; }
   :global(.inbox-note-title) {
@@ -371,7 +545,7 @@ const accent = manifest.chapters[0]
   .manage-note { color: var(--muted); font-size: 0.8rem; margin: 0 0 1.4rem; }
   .manage-note code { font-size: 0.92em; }
   /* A field you can see: bare text and a glass read as a label, not a box. */
-  .manage-search { flex: 1 1 14rem; max-width: 22rem; min-height: var(--hit); border: 1px solid var(--separator); background: var(--fill); }
+  .manage-search { flex: 1 1 14rem; max-width: 22rem; min-height: var(--hit); border: var(--hl) solid var(--separator); background: var(--fill); }
   .manage-search[hidden] { display: none; }
   .manage-none { margin: 0 0 1rem; color: var(--secondary); font-size: var(--t-footnote); }
   .manage-search:focus-within { border-color: color-mix(in oklab, var(--fg) 30%, transparent); }
@@ -380,7 +554,7 @@ const accent = manifest.chapters[0]
   .bulk-bar {
     display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
     margin: -0.4rem 0 1rem; padding: 0.45rem 0.45rem 0.45rem 1rem;
-    border: 1px solid var(--separator); border-radius: var(--r-pill);
+    border: var(--hl) solid var(--separator); border-radius: var(--r-pill);
     background: var(--surface-1);
   }
   /* `display: flex` above outranks the UA's [hidden], so the bar showed
@@ -440,16 +614,22 @@ const accent = manifest.chapters[0]
   /* The photo takes keyboard focus but fills a clipped cell, so the app's
      focus ring is drawn on the cell instead. */
   :global(.cell > img:focus-visible) { outline: none; }
-  :global(.cell:has(> img:focus-visible)) { outline: 2px solid var(--fg); outline-offset: 3px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+  /* In the gutter, on the ground: 1 px off and 2 px wide fills the 3 px
+     gutter exactly, so it stays clear on a pale photo and off the neighbour. */
+  :global(.cell:has(> img:focus-visible)) { outline: 2px solid var(--fg); outline-offset: 1px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 3px; }
   :global(.cell) {
     position: relative; margin: 0; aspect-ratio: 1; overflow: hidden; background: var(--border);
     transition: box-shadow 220ms var(--ease);
   }
-  /* A photo on its way (U1): the cell's box, its own pixels, dimmed. Not a
-     .cell, so nothing counts or selects it until the Mac has it. */
+  /* A photo on its way (U1): the cell's box, its own pixels, undeveloped
+     (grey, soft, dark, a touch large), like a print in the tray. Not a .cell,
+     so nothing counts or selects it until the Mac has it. */
   :global(.cell-pending) { position: relative; margin: 0; aspect-ratio: 1; overflow: hidden; background: var(--border); }
-  :global(.cell-pending img) { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0.45; }
+  :global(.cell-pending img) {
+    width: 100%; height: 100%; object-fit: cover; display: block;
+    filter: grayscale(1) blur(3px) brightness(0.72); scale: 1.03;
+  }
   :global(.cell img) {
     width: 100%; height: 100%; object-fit: cover; display: block;
     transition: filter 320ms var(--ease), transform 220ms var(--ease);
@@ -466,12 +646,19 @@ const accent = manifest.chapters[0]
     :global(.cell img) { transition: filter 320ms var(--ease); }
   }
   :global(.cell img[data-src]) { filter: blur(6px); }   /* placeholder until the real thumb lands */
-  /* A photo added in this session announces itself, so you can see where in the
-     grid it went. */
-  :global(.just-added) { animation: cellIn 520ms var(--ease) both; }
+  /* A photo added in this session develops where its pending tile stood:
+     from the tile's grey, soft, dark look to itself. Explicit at both ends,
+     so the placeholder's blur under it never makes the filter jump.
+     Backwards only: afterwards the cell's own rules hold again. */
+  :global(.cell.just-added > img) { animation: cellDevelop 900ms var(--ease) backwards; }
+  @keyframes cellDevelop {
+    from { filter: grayscale(1) blur(3px) brightness(0.72); scale: 1.03; }
+    to { filter: none; scale: none; }
+  }
   @keyframes cellIn { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+  @keyframes cellLand { from { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) {
-    :global(.just-added) { animation: none; }
+    :global(.cell.just-added > img) { animation: cellLand 200ms var(--ease) backwards; }
     :global(.cell img) { transition: none; }
   }
   :global(.cell figcaption) {
@@ -481,27 +668,40 @@ const accent = manifest.chapters[0]
     /* .cell-medium sits at left:6px on the same edge (bottom:6px), so this
        full-width caption needs to clear it or a long chapter name shows its
        tail past the pill ("Deep Yellow" → "FILM ELLOW"). 5rem clears the
-       widest pill (.cell-medium showing "digital" at the touch-target size
-       used under `pointer: coarse` — measured 73.6px) with a small margin;
+       widest (.cell-medium showing its dot and "digital" at the touch-target
+       size used under `pointer: coarse` reaches 73px from the cell's edge,
+       measured Dec 2026) with a small margin;
        overflow/ellipsis is the backstop for whatever's still too long for
        what's left of the cell. */
     padding-left: 5rem;
     overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-    background: linear-gradient(to top, color-mix(in oklab, #000 70%, transparent), transparent);
+    z-index: 2; /* over the foot scrim (.cell::before) */
   }
-  /* "— medium" on a photo with no medium yet (#109) is wider: 79px at the
-     touch size against 56px for "digital". */
+  /* "— medium" on a photo with no medium yet (#109) is wider: it reaches
+     85px at the touch size (no dot) against 73px for "digital". */
   :global(.cell[data-medium=''] figcaption) { padding-left: 6rem; }
   /* .cell-remove/.cell-medium/.cell-genre: Clear variant, same fix as
      .lb-tool/book.astro's cell buttons — icon/label chips floating over a
-     photo thumbnail, was 6px, under Apple's stated 8-16px range. */
+     photo thumbnail, was 6px, under Apple's stated 8-16px range. No glass on
+     a photo: the genre and medium are words on the scrims (the cell's head
+     and foot), the × a dark circle. */
+  /* Both scrims in one layer, head and foot: 60% flat under the words'
+     row, gone 20 px further in. Measured on all 118 thumbnails, white on
+     it is 5.8:1 at worst; the softer 45% fade was 1.4:1 (Dec 2026). */
+  :global(.cell)::before {
+    content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    background:
+      linear-gradient(to bottom, rgb(0 0 0 / 0.6) 26px, transparent 46px),
+      linear-gradient(to top, rgb(0 0 0 / 0.6) 26px, transparent 46px);
+    opacity: 0; transition: opacity 160ms var(--ease);
+  }
+  :global(.cell:is(:hover, :focus-within, .selected))::before { opacity: 1; }
   :global(.cell-remove) {
     position: absolute; top: 6px; right: 6px; z-index: 2;
     width: 26px; height: 26px; border-radius: 50%; border: 0; cursor: pointer;
-    background: color-mix(in oklab, #000 55%, transparent); color: #fff;
+    background: color-mix(in oklab, #000 45%, transparent); color: #fff;
     font-size: 15px; line-height: 26px; text-align: center;
     opacity: 0; transition: opacity 140ms, background 140ms, transform 110ms ease-out;
-    backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2);
   }
   :global(.cell:hover .cell-remove), :global(.cell:focus-within .cell-remove) { opacity: 1; }
   :global(.cell-remove:hover) { background: color-mix(in oklab, #c0392b 82%, transparent); }
@@ -510,12 +710,16 @@ const accent = manifest.chapters[0]
     border: 0; cursor: pointer; border-radius: 999px;
     font-family: var(--font-ui); font-size: var(--t-caption); font-weight: 500; letter-spacing: 0;
     text-transform: capitalize; padding: 0.2rem 0.55rem;
-    background: color-mix(in oklab, #000 55%, transparent); color: #fff;
-    backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2);
+    background: none; color: #fff;
     transition: background 140ms, transform 110ms ease-out;
   }
-  :global(.cell[data-medium='film'] .cell-medium) { background: color-mix(in oklab, #b08968 78%, #000); }
-  :global(.cell[data-medium='digital'] .cell-medium) { background: color-mix(in oklab, #4a6fa5 78%, #000); }
+  /* The medium's colour as a dot before its word; none, no dot. */
+  :global(.cell[data-medium='film'] .cell-medium) { --medium: #b08968; }
+  :global(.cell[data-medium='digital'] .cell-medium) { --medium: #4a6fa5; }
+  :global(.cell:is([data-medium='film'], [data-medium='digital']) .cell-medium)::before {
+    content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--medium); margin-right: 0.3rem; vertical-align: 0.08em;
+  }
   :global(.cell[data-medium=''] .cell-medium) { color: color-mix(in oklab, #fff 60%, transparent); }
   :global(.cell-medium:hover) { filter: brightness(1.2); }
   :global(.cell-genre) {
@@ -523,8 +727,7 @@ const accent = manifest.chapters[0]
     border: 0; cursor: pointer; border-radius: 999px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     font-family: var(--font-ui); font-size: var(--t-caption); font-weight: 500; letter-spacing: 0;
     text-transform: capitalize; padding: 0.2rem 0.55rem;
-    background: color-mix(in oklab, #000 55%, transparent); color: #fff;
-    backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2);
+    background: none; color: #fff;
     transition: background 140ms, filter 140ms, transform 110ms ease-out;
   }
   :global(.cell[data-genre=''] .cell-genre) { color: color-mix(in oklab, #fff 60%, transparent); }
@@ -538,14 +741,15 @@ const accent = manifest.chapters[0]
   }
   :global(.cell:is(:hover, :focus-within, .selected) :is(.cell-medium, .cell-genre, figcaption)),
   :global(.cell:is(.selected) .cell-remove) { opacity: 1; }
-  /* An edge photo keeps its small amber mark at rest: it's a prompt to act. */
-  :global(.cell.on-edge figcaption) { opacity: 1; background: none; }
+  /* An edge photo keeps its small amber mark at rest, bare: it's a prompt
+     to act. With the controls up it gets the scrims like any photo. */
+  :global(.cell.on-edge figcaption) { opacity: 1; }
   :global(.cell.on-edge:not(:hover):not(:focus-within):not(.selected) figcaption .cell-ch-name) { visibility: hidden; }
   @media (hover: none) {
     :global(.cell:not(.selected):not(:focus-within) :is(.cell-remove, .cell-medium, .cell-genre, figcaption)) { pointer-events: none; }
   }
   @media (prefers-reduced-motion: reduce) {
-    :global(.cell-medium), :global(.cell-genre), :global(.cell figcaption) { transition: none; }
+    :global(.cell-medium), :global(.cell-genre), :global(.cell figcaption), :global(.cell)::before { transition: none; }
   }
   /* .cell-remove got the opacity fix above but stayed 26px; .cell-medium and
      .cell-genre had no touch accommodation at all — 18px tall, on a page
@@ -576,7 +780,7 @@ const accent = manifest.chapters[0]
   .edge-filter {
     appearance: none; cursor: pointer; display: inline-flex; align-items: center; gap: 0.4rem;
     margin: 0; min-height: var(--hit); padding: 0 1rem;
-    border: 1px solid var(--separator); border-radius: var(--r-pill); background: var(--surface-1); color: var(--fg);
+    border: var(--hl) solid var(--separator); border-radius: var(--r-pill); background: var(--surface-1); color: var(--fg);
     font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500;
     transition: background 140ms, border-color 140ms;
   }
@@ -603,22 +807,22 @@ const accent = manifest.chapters[0]
     display: flex; flex-direction: column; overflow: hidden;
     /* Opaque: a long list over glass let the page's own words show through it. */
     background: var(--surface-1);
-    border: 1px solid var(--glass-edge); border-radius: var(--r-lg);
+    border: var(--hl) solid var(--glass-edge); border-radius: var(--r-lg);
     box-shadow: var(--glass-shadow), 0 24px 60px rgb(0 0 0 / 0.45);
     animation: popIn 300ms var(--spring-move) both;
   }
-  .removed-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.5rem 0.5rem 0.5rem 1.1rem; border-bottom: 1px solid var(--separator); }
+  .removed-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.5rem 0.5rem 0.5rem 1.1rem; border-bottom: var(--hl) solid var(--separator); }
   .removed-title { margin: 0; font-family: var(--font-display); font-style: italic; font-weight: 500; font-size: 1.35rem; }
   .removed-n { font-family: var(--font-data); font-style: normal; font-size: var(--t-footnote); color: var(--muted); margin-left: 0.35rem; }
   .removed-close { font-size: 1.2rem; }
   .removed-list { list-style: none; margin: 0; padding: 0.35rem 0.6rem; overflow: auto; flex: 1 1 auto; }
-  :global(.removed-list li) { display: flex; align-items: center; gap: 0.75rem; padding: 0.45rem 0.4rem; border-bottom: 1px solid var(--border); font-family: var(--font-ui); font-size: var(--t-footnote); }
+  :global(.removed-list li) { display: flex; align-items: center; gap: 0.75rem; padding: 0.45rem 0.4rem; border-bottom: var(--hl) solid var(--border); font-family: var(--font-ui); font-size: var(--t-footnote); }
   :global(.removed-list li:last-child) { border-bottom: 0; }
   :global(.removed-list .rm-th) { width: 44px; height: 44px; flex: 0 0 auto; object-fit: cover; border-radius: 3px; background: var(--border); }
   :global(.removed-list .rm-name) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
   :global(.removed-list .rm-size) { flex: 0 0 auto; font-family: var(--font-data); color: var(--muted); font-variant-numeric: tabular-nums; }
   :global(.removed-list .rm-err) { flex: 0 0 auto; color: #e0603a; }
-  .removed-foot { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 0.5rem; padding: 0.6rem; border-top: 1px solid var(--separator); }
+  .removed-foot { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 0.5rem; padding: 0.6rem; border-top: var(--hl) solid var(--separator); }
   .removed-foot .btn[hidden] { display: none; }
   .removed-confirm { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--fg); }
   .removed-confirm[hidden] { display: none; }
@@ -639,7 +843,7 @@ const accent = manifest.chapters[0]
     font-size: var(--t-footnote); color: var(--muted);
   }
   :global(.results .row-chapter), :global(.results .row-album), :global(.results .edge-move) {
-    appearance: none; cursor: pointer; border: 1px solid var(--separator); border-radius: 999px;
+    appearance: none; cursor: pointer; border: var(--hl) solid var(--separator); border-radius: 999px;
     background: var(--fill); color: var(--fg); font-family: var(--font-ui);
     font-size: var(--t-footnote); min-height: 2rem; padding: 0 0.8rem;
   }
@@ -699,6 +903,21 @@ const accent = manifest.chapters[0]
   const manage = document.getElementById('manage');
   const manageCount = document.getElementById('manage-count');
   const manageSearchBox = document.getElementById('manage-search-box');
+  // The Arrived strip (#174); its wiring is near the end.
+  const arrivedEl = document.getElementById('arrived');
+  // The chapter band (its press and its mark are further down). Shown in
+  // Colour order over a full grid: not in Newest, nor with the edge filter
+  // on, nor while a search is showing its photos, nor over no photos.
+  const band = document.getElementById('manage-band');
+  let bandSearching = false;
+  let bandTick = 0;
+  function syncBand() {
+    if (!band) return;
+    const newest = document.querySelector('#manage-order [aria-pressed="true"]')?.dataset.order === 'newest';
+    band.hidden = !band.children.length || newest || Boolean(grid?.classList.contains('edge-only')) || bandSearching || !grid?.querySelector(':scope > .cell');
+    if (!band.hidden) bandSoon();
+  }
+  function bandSoon() { if (!bandTick) bandTick = requestAnimationFrame(markBand); }
   const swapIn = (img) => {
     const real = img.dataset.src;
     if (!real) return;
@@ -727,18 +946,34 @@ const accent = manifest.chapters[0]
   // Drop anywhere on the page: a veil says where it'll go. (Before, a drop
   // that missed the zone made the browser open the photo and lose the page.)
   const veil = document.getElementById('drop-veil');
+  const veilWords = veil.querySelector('p');
   const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  // How many are coming, when the browser says while they're held: photos
+  // when every one is a picture, files when any isn't.
+  function sayDrop(e) {
+    const items = Array.from(e.dataTransfer?.items || []).filter((it) => it.kind === 'file');
+    const n = items.length;
+    const words = !n ? 'Drop to add'
+      : items.every((it) => it.type.startsWith('image/')) ? `Drop ${n} ${n === 1 ? 'photo' : 'photos'}`
+      : `Drop ${n} ${n === 1 ? 'file' : 'files'}`;
+    if (veilWords.textContent !== words) veilWords.textContent = words;
+  }
   let dragDepth = 0;
   addEventListener('dragenter', (e) => {
     if (!hasFiles(e) || zone.contains(e.target)) return;
     dragDepth++;
+    sayDrop(e);
     veil.hidden = false;
   });
   addEventListener('dragleave', () => {
     dragDepth = Math.max(0, dragDepth - 1);
     if (!dragDepth) veil.hidden = true;
   });
-  addEventListener('dragover', (e) => { if (!zone.contains(e.target)) e.preventDefault(); });
+  addEventListener('dragover', (e) => {
+    if (zone.contains(e.target)) return;
+    e.preventDefault();
+    if (!veil.hidden) sayDrop(e);
+  });
   addEventListener('drop', (e) => {
     dragDepth = 0;
     veil.hidden = true;
@@ -806,6 +1041,8 @@ const accent = manifest.chapters[0]
       xhr.addEventListener('abort', () => { run.inflight.delete(xhr); resolve(null); });
       const fd = new FormData();
       fd.append('photos', file);
+      // Sent from here, so it isn't an arrival for the strip (#174).
+      fd.append('from', 'page');
       xhr.send(fd);
     });
   }
@@ -963,6 +1200,8 @@ const accent = manifest.chapters[0]
     cancelBtn.hidden = true;
     zone.removeAttribute('aria-busy');
     input.value = '';
+    // Kept for good: the shutter, if sounds are on (lib/ui/sound.ts, Round 20 D12).
+    if (added) window.caShutter?.();
     if (cancelled) {
       files.forEach((f, i) => { if (!finished.has(i)) rawsAlone(f); });
       statusText.textContent = `Stopped. ${added} added, ${files.length - done} not sent.`;
@@ -1177,7 +1416,12 @@ const accent = manifest.chapters[0]
     if (edgeFilter) edgeFilter.hidden = n === 0 && edgeFilter.getAttribute('aria-pressed') !== 'true';
   }
 
-  async function moveTo(ids, value) {
+  async function moveTo(ids, value, undoing = false) {
+    // Where each was filed, by hand or automatic, for Undo (#116).
+    const was = ids.flatMap((id) => {
+      const c = cellFor(id);
+      return c ? [[id, c.dataset.base !== c.dataset.auto ? c.dataset.base : 'auto']] : [];
+    });
     let data;
     try {
       const res = await fetch('/api/chapter', {
@@ -1201,6 +1445,7 @@ const accent = manifest.chapters[0]
         if (sel) sel.value = where.auto ? 'auto' : where.base;
         paintCaption(cell, where.name, where.key);
       }
+      paintTile(id, where);
       const row = results.querySelector(`li[data-id="${id}"]`);
       if (row) {
         const ch = row.querySelector('.ch');
@@ -1211,7 +1456,26 @@ const accent = manifest.chapters[0]
       }
     }
     refreshEdgeCount();
+    if (!undoing) offerUndo(was, data.landed);
     return data.landed;
+  }
+
+  // #116: a move has an Undo, like Remove, in the bar albums use (lib/ui/undo-bar,
+  // handed over by the module script below). One bar at a time: a removal waiting
+  // on its own Undo goes now. Undo files each photo back as it was, one call per chapter.
+  function offerUndo(was, landed) {
+    const back = was.filter(([id, from]) => landed[id] && (landed[id].auto ? 'auto' : landed[id].base) !== from);
+    if (!back.length || !window.caUndo) return;
+    if (pending) commitRemoval();
+    hideUndo();
+    const names = [...new Set(back.map(([id]) => landed[id].name))];
+    const text = back.length === 1 ? `Moved to ${names[0]}` : names.length === 1 ? `Moved ${back.length} to ${names[0]}` : `Moved ${back.length}`;
+    window.caUndo.showUndoBar({ text, undo: async () => {
+      const by = new Map();
+      for (const [id, from] of back) by.set(from, [...(by.get(from) || []), id]);
+      const ok = await Promise.all([...by].map(([from, group]) => moveTo(group, from, true)));
+      if (ok.includes(null)) { showUndo('Couldn’t move it back', false); setTimeout(hideUndo, 4000); }
+    } });
   }
 
   // Restore the picker to what the photo is filed under when a move fails,
@@ -1242,10 +1506,7 @@ const accent = manifest.chapters[0]
       : [...fresh, ...colourOrder.filter((c) => c.isConnected)];
     grid.append(...sorted);
     for (const b of orderBox.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.order === order));
-    const inboxLine = document.getElementById('manage-inbox');
-    if (inboxLine) inboxLine.hidden = order !== 'newest';
-    const fromInbox = new Set((inboxLine?.dataset.ids || '').split(' ').filter(Boolean));
-    for (const c of cells) c.classList.toggle('from-inbox', order === 'newest' && fromInbox.has(c.dataset.id));
+    syncBand();
     try { localStorage.setItem(ORDER_KEY, order); } catch {}
   }
   orderBox?.addEventListener('click', (e) => {
@@ -1352,7 +1613,9 @@ const accent = manifest.chapters[0]
     if (manage) manage.hidden = false;
     if (manageSearchBox) manageSearchBox.hidden = false;
     // Real cells only: the pending tile (U1) for this photo is still there.
-    if (manageCount) manageCount.textContent = String(grid.querySelectorAll(':scope > .cell').length);
+    if (manageCount) countTo(manageCount, grid.querySelectorAll(':scope > .cell').length);
+    syncBand();
+    syncArrived();
   }
 
   // ======================================================================
@@ -1369,6 +1632,8 @@ const accent = manifest.chapters[0]
     for (const cell of grid.children) {
       cell.hidden = ids !== null && !ids.has(cell.dataset.id);
     }
+    bandSearching = ids !== null;
+    syncBand();
     // An empty grid under a query reads as a broken page; say what happened.
     if (manageNone) {
       manageNone.hidden = !(ids && ids.size === 0);
@@ -1508,6 +1773,7 @@ const accent = manifest.chapters[0]
     grid?.classList.toggle('edge-only', on);
     grid?.querySelectorAll('.just-moved').forEach((c) => c.classList.remove('just-moved'));
     refreshEdgeCount();
+    syncBand();
   });
 
   bulkGenre?.addEventListener('change', async () => {
@@ -1527,6 +1793,99 @@ const accent = manifest.chapters[0]
     }));
     bulkGenre.value = '';
   });
+
+  // ======================================================================
+  //  The chapter band. A press goes to the chapter's first photo, just
+  //  under the folded head (at the desk, under the band and the bulk bar
+  //  held there), and gives it focus. The chapter whose photos are at the
+  //  top of the grid is marked; the one just pressed stays marked until
+  //  you scroll yourself (the last chapters can't reach the top).
+  // ======================================================================
+  const bandSegs = band ? [...band.querySelectorAll('.mb-seg')] : [];
+  const segOfCell = new Map();   // a photo served with the page → its chapter's segment
+  for (const s of bandSegs) {
+    const from = Number(s.dataset.from);
+    for (const c of colourOrder.slice(from, from + Number(s.dataset.n))) segOfCell.set(c, s);
+  }
+  const deskWide = matchMedia('(min-width: 641px)');
+  const lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let bandPinned = null;
+  function markSeg(seg) {
+    for (const s of bandSegs) {
+      if (s === seg) { if (s.getAttribute('aria-current') !== 'true') s.setAttribute('aria-current', 'true'); }
+      else if (s.hasAttribute('aria-current')) s.removeAttribute('aria-current');
+    }
+    // One Tab stop for the band, on the chapter you are in, unless a key
+    // is moving along it.
+    if (!band.contains(document.activeElement)) for (const s of bandSegs) s.tabIndex = s === seg ? 0 : -1;
+  }
+  /** A cell's chapter: its own, or for one added this visit, the next served one's. */
+  function segFor(cell) {
+    for (let c = cell; c; c = c.nextElementSibling) if (segOfCell.has(c)) return segOfCell.get(c);
+    return null;
+  }
+  function markBand() {
+    bandTick = 0;
+    if (!band || band.hidden || bandPinned || !grid) return;
+    let top = document.querySelector('.page-head')?.getBoundingClientRect().bottom ?? 0;
+    if (deskWide.matches) {
+      top = Math.max(top, band.getBoundingClientRect().bottom);
+      if (bulkBar && !bulkBar.hidden) top = Math.max(top, bulkBar.getBoundingClientRect().bottom);
+    }
+    const g = grid.getBoundingClientRect();
+    const y = top + 12;
+    let seg = null;
+    if (y < g.top) seg = segFor(colourOrder.find((c) => c.isConnected));
+    // The chapter the top row starts in.
+    else for (const x of [g.left + 4, g.right - 4]) {
+      const cell = document.elementFromPoint(x, y)?.closest?.('#grid > .cell');
+      seg = cell ? segFor(cell) : null;
+      if (seg) break;
+    }
+    if (seg) markSeg(seg);
+  }
+  function jumpToChapter(seg) {
+    const from = Number(seg.dataset.from);
+    const cell = colourOrder.slice(from, from + Number(seg.dataset.n)).find((c) => c.isConnected && !c.hidden);
+    if (!cell) return;
+    const head = document.querySelector('.page-head');
+    let under = parseFloat(head ? getComputedStyle(head).getPropertyValue('--ph-bar-px') : '') || 56;
+    if (deskWide.matches) {
+      under = parseFloat(getComputedStyle(band).top) + band.offsetHeight;
+      if (bulkBar && !bulkBar.hidden) under += bulkBar.offsetHeight;
+    }
+    bandPinned = seg;
+    markSeg(seg);
+    for (const s of bandSegs) s.tabIndex = s === seg ? 0 : -1;
+    // By layout, not its box: a cell not yet scrolled to is still drawn 14 px
+    // low by the grid's develop-on-scroll ([data-reveal]).
+    const at = grid.getBoundingClientRect().top + scrollY + cell.offsetTop - grid.offsetTop;
+    scrollTo({ top: at - under, behavior: lessMotion.matches ? 'instant' : 'smooth' });
+    cell.querySelector(':scope > img')?.focus({ preventScroll: true });
+  }
+  band?.addEventListener('click', (e) => {
+    let seg = e.target.closest('.mb-seg');
+    // On a phone the band is one target a finger high: the chapter under the
+    // finger. A 1 px gap counts to the field on its left.
+    if (!seg && e.detail) seg = bandSegs.find((s) => { const r = s.getBoundingClientRect(); return e.clientX >= r.left - 1 && e.clientX < r.right + 1; });
+    if (seg) jumpToChapter(seg);
+  });
+  // Arrow keys walk the band, Home and End go to its ends; Enter jumps.
+  band?.addEventListener('keydown', (e) => {
+    const i = bandSegs.indexOf(document.activeElement);
+    if (i < 0) return;
+    const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? bandSegs.length - 1 : -2;
+    if (to === -2) return;
+    e.preventDefault();
+    const next = bandSegs[Math.max(0, Math.min(bandSegs.length - 1, to))];
+    for (const s of bandSegs) s.tabIndex = s === next ? 0 : -1;
+    next.focus();
+  });
+  // Your own scrolling takes the mark back; the press's smooth scroll doesn't.
+  for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, () => { bandPinned = null; }, { capture: true, passive: true });
+  addEventListener('scroll', bandSoon, { passive: true });
+  addEventListener('resize', bandSoon);
+  syncBand();
 
   // ======================================================================
   //  Remove, then Undo. A photo leaves the grid at once and the server only
@@ -1550,20 +1909,35 @@ const accent = manifest.chapters[0]
   undoBar.append(undoText, undoBtn);
   document.body.appendChild(undoBar);
 
+  // Counts roll to their new number (lib/ui/roll.ts, Round 20 D2).
+  function countTo(el, n) {
+    if (window.caRoll) window.caRoll(el, [n]);
+    else el.textContent = String(n);
+  }
   function refreshCounts() {
     if (!grid) return;
-    if (manageCount) manageCount.textContent = String(grid.querySelectorAll(':scope > .cell').length);
+    if (manageCount) countTo(manageCount, grid.querySelectorAll(':scope > .cell').length);
     const empty = grid.children.length === 0;
     // Kept while Removed has something in it, so the last photo can come back.
     if (manage) manage.hidden = empty && Boolean(document.getElementById('removed-open')?.hidden);
     if (manageSearchBox) manageSearchBox.hidden = empty;
+    syncBand();
+    syncArrived();
   }
-  function showUndo(text, withUndo) {
+  // Its rise, fuse, held clock and swipe are lib/ui/undo-life.ts (round 20), which
+  // runs the Undo window when it's there; a plain timer when it isn't.
+  let undoLifeOf = null;
+  const undoLife = () => (undoLifeOf ??= window.caUndoLife?.(undoBar) ?? null);
+  /** True when the bar's own clock runs `o.ms`. */
+  function showUndo(text, withUndo, o = {}) {
+    window.caUndo?.hideUndoBar(); // a move's Undo (#116) shares the spot
     undoText.textContent = text;
     undoBtn.hidden = !withUndo;
-    undoBar.hidden = false;
+    const life = undoLife();
+    if (life) life.show(o); else undoBar.hidden = false;
+    return Boolean(life);
   }
-  function hideUndo() { undoBar.hidden = true; }
+  function hideUndo() { const life = undoLife(); if (life) life.hide(); else undoBar.hidden = true; }
 
   /** Take cells off the grid now; the server call waits for the Undo window. */
   function removeLater(ids) {
@@ -1575,8 +1949,10 @@ const accent = manifest.chapters[0]
     for (const it of [...items].reverse()) { setSelected(it.id, false); it.cell.remove(); }
     updateBulkBar();
     refreshCounts();
-    pending = { items, timer: setTimeout(commitRemoval, UNDO_MS) };
-    showUndo(items.length === 1 ? 'Removed' : `Removed ${items.length}`, true);
+    pending = { items, timer: 0 };
+    // Swiped away, the window closes then.
+    const timed = showUndo(items.length === 1 ? 'Removed' : `Removed ${items.length}`, true, { ms: UNDO_MS, onEnd: () => commitRemoval(), onSwipe: () => commitRemoval() });
+    if (!timed) pending.timer = setTimeout(commitRemoval, UNDO_MS);
   }
   function undoRemoval() {
     if (!pending || !grid) return;
@@ -1637,7 +2013,7 @@ const accent = manifest.chapters[0]
 
   function setRemovedCount(n) {
     removedTotal = Math.max(0, n);
-    if (removedCountEl) removedCountEl.textContent = String(removedTotal);
+    if (removedCountEl) countTo(removedCountEl, removedTotal);
     if (removedOpen) removedOpen.hidden = removedTotal === 0;
     refreshCounts();
   }
@@ -1655,7 +2031,7 @@ const accent = manifest.chapters[0]
     return li;
   }
   function paintRemoved() {
-    removedN.textContent = String(removedItems.length);
+    countTo(removedN, removedItems.length);
     removedEmpty.textContent = `Empty · ${fmtBytes(removedItems.reduce((sum, i) => sum + i.bytes, 0))}`;
     removedConfirmText.textContent = `Delete ${removedItems.length} for good?`;
   }
@@ -1856,6 +2232,7 @@ const accent = manifest.chapters[0]
     const it = rvList[rvAt];
     if (!it || it.out || window.caBusy?.isBusy(rvUndo)) return;
     it.out = true;
+    window.caTick?.('out');
     rvRun.push(it);
     const cell = cellFor(it.id);
     if (cell) {
@@ -2040,6 +2417,70 @@ const accent = manifest.chapters[0]
     if (target.classList.contains('cell-remove')) removeLater([cell.dataset.id]);
   });
 
+  // ======================================================================
+  //  Arrived (#174): the photos that came in while the page wasn't open.
+  //  Each is in the grid too, and its tile follows its cell: a move repaints
+  //  the swatch, a removal takes the tile out and Undo brings it back. Keep
+  //  all marks the batches the page was served with as seen.
+  // ======================================================================
+  const arrivedN = document.getElementById('arrived-n');
+  const ARRIVED_COLOURS = JSON.parse(arrivedEl?.dataset.colours || '{}');
+  const tileFor = (id) => arrivedEl?.querySelector(`.arr[data-id="${CSS.escape(id)}"]`);
+  let arrivedKept = false;
+  /** Tiles shown for the photos still in the grid; no strip when none is. */
+  function syncArrived() {
+    if (!arrivedEl || arrivedKept) return;
+    let n = 0;
+    for (const t of arrivedEl.querySelectorAll('.arr')) {
+      t.hidden = !cellFor(t.dataset.id);
+      if (!t.hidden) n++;
+    }
+    arrivedN.textContent = String(n);
+    arrivedEl.hidden = n === 0;
+  }
+  /** A tile after its photo moved: the chapter's colour, the picker, the edge mark. */
+  function paintTile(id, where) {
+    const tile = tileFor(id);
+    if (!tile) return;
+    tile.dataset.base = where.base;
+    tile.classList.toggle('moved', where.base !== tile.dataset.auto);
+    const swatch = tile.querySelector('.arr-swatch');
+    if (swatch && ARRIVED_COLOURS[where.key]) swatch.style.background = ARRIVED_COLOURS[where.key];
+    const sel = tile.querySelector('.arr-chapter');
+    if (sel) { sel.value = where.auto ? 'auto' : where.base; sel.title = where.name; }
+  }
+  for (const tile of arrivedEl?.querySelectorAll('.arr') || []) {
+    const sel = chapterSelect('arr-chapter', tile.dataset.id, tile.dataset.auto, tile.dataset.base, tile.dataset.file || 'this photo');
+    sel.title = tile.querySelector('.arr-marks')?.title || '';
+    tile.querySelector('.arr-foot')?.prepend(sel);
+  }
+  arrivedEl?.addEventListener('change', (e) => {
+    const sel = e.target.closest('.arr-chapter');
+    if (sel) onChapterChange(sel);
+  });
+  arrivedEl?.addEventListener('click', async (e) => {
+    const remove = e.target.closest('.arr-remove');
+    if (remove) {
+      const tile = remove.closest('.arr');
+      removeLater([tile.dataset.id]);
+      // On to the next photo's ×, as Removed's list goes on to the next Restore.
+      const next = [...arrivedEl.querySelectorAll('.arr:not([hidden]) .arr-remove')];
+      (next[0] || document.getElementById('add-photos'))?.focus({ preventScroll: true });
+      return;
+    }
+    const keep = e.target.closest('#arrived-keep');
+    if (!keep || window.caBusy?.isBusy(keep)) return;
+    window.caBusy?.setBusy(keep, true);
+    const ok = await post('/api/arrivals', { keep: (arrivedEl.dataset.batches || '').split(' ').filter(Boolean) });
+    window.caBusy?.setBusy(keep, false);
+    if (!ok) { showUndo('Couldn’t keep them', false); setTimeout(hideUndo, 4000); return; }
+    arrivedKept = true;
+    document.getElementById('add-photos')?.focus({ preventScroll: true });
+    const away = () => { arrivedEl.hidden = true; arrivedEl.classList.remove('leaving'); };
+    if (lessMotion.matches) away();
+    else { arrivedEl.classList.add('leaving'); arrivedEl.addEventListener('animationend', away, { once: true }); }
+  });
+
   async function post(url, body) {
     try {
       const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -2059,9 +2500,12 @@ const accent = manifest.chapters[0]
   import '../lib/ui/motion-maker';
   import { startAlbumSelect } from '../lib/ui/album-select';
   import { pairRaws } from '../lib/raw-formats';
+  import { hideUndoBar, showUndoBar } from '../lib/ui/undo-bar';
 
   // U3: the inline script above pairs each batch's RAWs with their JPEGs.
   (window as Window & { pairRaws?: typeof pairRaws }).pairRaws = pairRaws;
+  // #116: and a chapter move offers Undo in the shared bar.
+  (window as Window & { caUndo?: { showUndoBar: typeof showUndoBar; hideUndoBar: typeof hideUndoBar } }).caUndo = { showUndoBar, hideUndoBar };
 
   startAlbumSelect();
 </script>

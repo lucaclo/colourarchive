@@ -72,6 +72,13 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
       <canvas class="scout-space" id="scout-space" aria-hidden="true"></canvas>
       <div class="scout-map" id="map"></div>
 
+      <!-- The minute being scrubbed, large over the map while it moves (the
+           app's instrument readout), gone 650 ms after the hand lets go. -->
+      <div class="instrument-readout scrub-readout" id="scrub-readout" aria-hidden="true">
+        <span class="instrument-value" id="scrub-time"></span>
+        <span class="instrument-label" id="scrub-phase"></span>
+      </div>
+
       <!-- First-visit orientation — issue #74. Shown once, ever, before a
            place is picked, and gone the moment one is; see orientation.ts. -->
       <div class="first-visit" id="first-visit" role="status" hidden>
@@ -155,9 +162,9 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
       <!-- ── The sheet ──────────────────────────────────────────────────────
            One surface for place, time and everything Scout knows about both,
            resting at three heights (peek, half, full) the way Apple Maps' own
-           card does. Peek is the place and the day's strip; half adds the date,
-           the jumps and the summary; full is the whole stack. On a wide screen
-           it docks as a sidebar instead. -->
+           card does. Peek is the place, the day and the strip; half adds the
+           date's steps, the answer and the sections; full is the whole stack.
+           On a wide screen it docks as a sidebar instead. -->
       <section class="dock" id="dock" data-detent="peek" aria-label="Place and time">
         <button class="dock-grabber" id="dock-grabber" type="button" aria-label="Resize the sheet" aria-describedby="dock-detent-say">
           <span aria-hidden="true"></span>
@@ -275,24 +282,15 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
             value="720"
             aria-label="Time of day"
           />
-          <div class="jumps" id="jumps">
-            <button type="button" data-jump="civilDawn">Dawn</button>
-            <button type="button" data-jump="sunrise">Sunrise</button>
-            <button type="button" data-jump="goldenMorning" aria-label="Morning golden hour" title="Morning golden hour">Golden</button>
-            <button type="button" data-jump="solarNoon">Noon</button>
-            <button type="button" data-jump="goldenEvening" aria-label="Evening golden hour" title="Evening golden hour">Golden</button>
-            <button type="button" data-jump="sunset">Sunset</button>
-            <button type="button" data-jump="civilDusk">Dusk</button>
-          </div>
         </div>
 
         <!-- ── Date, left edge ─────────────────────────────────────────────── -->
         <div class="edge edge-left" id="edge-date" hidden>
           <button class="chip chip-strong" id="chip-today" type="button" data-cmdk="Today">Today</button>
           <div class="stepper">
-            <button class="chip chip-step" id="day-back" type="button" aria-label="A day earlier">−</button>
+            <button class="chip chip-step" id="day-back" type="button" aria-label="A day earlier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button>
             <button class="chip chip-date" id="chip-date" type="button" data-cmdk="Choose a date" data-cmdk-keywords="calendar, day, forecast" aria-haspopup="dialog" aria-expanded="false" aria-controls="datesheet">—</button>
-            <button class="chip chip-step" id="day-forward" type="button" aria-label="A day later">+</button>
+            <button class="chip chip-step" id="day-forward" type="button" aria-label="A day later"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
           </div>
         </div>
 
@@ -401,6 +399,22 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
 
               </div>
 
+              <!-- Five sections, one open at a time: the day's times, the night
+                   sky, planning, the camera and your own. Each is still the
+                   <details class="group"> it was (their summaries are hidden),
+                   so code that opens a group or a fold by id, or listens for
+                   `toggle`, keeps working; `name` makes them exclusive and
+                   view/sections.ts keeps this row in step. -->
+              <div class="sections" id="sections" role="tablist" aria-label="Sections" data-seg>
+                <button type="button" role="tab" id="sec-day" data-group="group-day" aria-controls="group-day" aria-selected="true">Day</button>
+                <button type="button" role="tab" id="sec-night" data-group="group-night" aria-controls="group-night" aria-selected="false" data-cmdk="Night sky" data-cmdk-keywords="moon, milky way, stars, aurora, meteors, twilight" data-cmdk-always>Night</button>
+                <button type="button" role="tab" id="sec-plan" data-group="group-plan" aria-controls="group-plan" aria-selected="false" data-cmdk="Plan" data-cmdk-keywords="behind a target, go tonight, tide, alignment" data-cmdk-always>Plan</button>
+                <button type="button" role="tab" id="sec-camera" data-group="group-camera" aria-controls="group-camera" aria-selected="false" data-cmdk="Camera" data-cmdk-keywords="lens, sensor, kit, aperture" data-cmdk-always>Camera</button>
+                <button type="button" role="tab" id="sec-yours" data-group="group-yours" aria-controls="group-yours" aria-selected="false" data-cmdk="Your photos and colours" data-cmdk-keywords="yours, notebook, missing colours, photos" data-cmdk-always>Yours</button>
+              </div>
+
+              <details class="group" id="group-day" name="scout-section" open aria-labelledby="sec-day">
+              <summary>Day</summary>
               <ul class="events" id="events"></ul>
               <div class="events-next" id="events-next" hidden>
                 <p class="events-next-head">Tomorrow</p>
@@ -435,6 +449,31 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
                 <p class="sight-note" id="sight-detail"></p>
               </div>
 
+              <details class="fold about-fold" data-disclose id="group-about">
+                <summary>About this view</summary>
+                <dl class="facts">
+                  <div><dt>Centre</dt><dd id="f-coords">—</dd></div>
+                  <div><dt>Radius</dt><dd id="f-radius">—</dd></div>
+                  <div><dt>A 10 m wall<button class="infotip" type="button" aria-label="What this means" data-tip="The shadow ratio in real distance: how far a 10 m object’s shadow reaches right now.">i</button></dt><dd id="f-throw">—</dd></div>
+                  <div><dt>Buildings<button class="infotip" type="button" aria-label="What this means" data-tip="How many nearby buildings are casting a shadow right now. With the sun low, a whole city can be in range, so it stops at the 4,000 tallest and tells you when it has.">i</button></dt><dd id="f-buildings">—</dd></div>
+                  <div><dt>Trees<button class="infotip" type="button" aria-label="What this means" data-tip="Trees from OpenStreetMap where someone has surveyed them, plus guessed ones in parks and woods where nobody has. Guessed trees cast lighter shadows and never count towards the light windows or the hotspot ranking.">i</button></dt><dd id="f-trees">—</dd></div>
+              <div><dt>Landform<button class="infotip" type="button" aria-label="What this means" data-tip="Whether the pin is in the shadow of a hill or ridge, using the same elevation data as the map’s terrain shading. The grid size it was read at is shown too.">i</button></dt><dd id="f-landform">—</dd></div>
+                  <div><dt>Photographed<button class="infotip" type="button" aria-label="What this means" data-tip="Photos shared from your archive and geotagged work by photographers you’ve favourited, grouped into hotspots near here (plus Flickr if there’s a key, and Wikimedia Commons if you turn it on in Layers). It’s a sample, not every photo ever taken here.">i</button></dt><dd id="f-photos">—</dd></div>
+                  <div>
+                    <dt>Light<button class="infotip" type="button" aria-label="What this means" data-term="light" data-tip={tip('light')}>i</button></dt>
+                    <dd id="f-light">
+                      <!-- The colour, as a colour. A number in kelvin is a fact about
+                           the light that a photographer has to translate; the swatch
+                           is the same fact, already translated. -->
+                      <span class="light-swatch" id="light-swatch" aria-hidden="true"></span>
+                      <span id="light-text">—</span>
+                    </dd>
+                  </div>
+                </dl>
+                <button class="events-all" id="glossary-open" type="button" data-cmdk="Glossary" data-cmdk-keywords="terms, words, hyperfocal, help" data-cmdk-always>Glossary</button>
+              </details>
+              </details>
+
               <!-- Everything else, in three sets and a footnote, so the panel has
                    one level of folding to scan rather than thirteen rows. -->
               <!-- ── Camera ─────────────────────────────────────────────────────
@@ -442,7 +481,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
                    kit read off the archive (issue #153), depth of field, field of
                    view, a focus stack, and the two calculators that need no map.
                    Where the frame points stays with the frame, in Layers. -->
-              <details class="group" data-disclose id="group-camera">
+              <details class="group" id="group-camera" name="scout-section" aria-labelledby="sec-camera">
                 <summary>Camera</summary>
                 <div class="kit" id="kit" role="group" aria-label="Your kit" hidden></div>
                 <div class="lensbox">
@@ -714,12 +753,45 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
                     <input id="tl-photosize" type="range" min="5" max="100" step="5" value="30" />
                     <p class="slab-note" id="tl-result">—</p>
                   </div>
+                  <!-- A light sweep, exported (issue #65): a run of the scrubber's
+                       own frames baked into a video. The clip Time-lapse plans. -->
+                  <details class="fold" data-disclose id="fold-sweep">
+                    <summary>Export a light sweep</summary>
+                    <div class="slab">
+                      <div class="seg" data-seg id="sweep-span">
+                        <button type="button" data-span="day" class="on">This day</button>
+                        <button type="button" data-span="season">Solstice to solstice</button>
+                      </div>
+                      <label class="slab-row" for="sweep-length">
+                        <span>Clip length</span>
+                        <output id="sweep-length-out">6 s</output>
+                      </label>
+                      <input id="sweep-length" type="range" min="4" max="30" step="1" value="6" />
+                      <label class="frame-field" for="sweep-fps"><span>Frame rate</span>
+                        <select class="field" id="sweep-fps"></select>
+                      </label>
+                      <button class="wide" id="sweep-run" type="button">Render and download</button>
+                      <p class="slab-note" id="sweep-note"></p>
+                    </div>
+                  </details>
                 </details>
                 </details>
               </details>
 
-              <details class="group" data-disclose id="group-night">
+              <details class="group" id="group-night" name="scout-section" aria-labelledby="sec-night">
                 <summary>Night sky</summary>
+                <!-- What the night draws on the map, beside what it says about
+                     it. The same switches as in Layers (LAYER_TOGGLES binds both ids
+                     to one layer). -->
+                <div class="night-show" id="night-show" role="group" aria-labelledby="night-show-label">
+                  <p class="note-label" id="night-show-label">On the map</p>
+                  <label class="toggle"><input type="checkbox" class="switch" id="t-stars-night" /> <span>Stars &amp; constellations</span></label>
+                  <label class="toggle"><input type="checkbox" class="switch" id="t-core-night" /> <span>Milky Way arc</span></label>
+                  <label class="toggle"><input type="checkbox" class="switch" id="t-moonpath-night" /> <span>Moon path</span></label>
+                  <label class="toggle"><input type="checkbox" class="switch" id="t-solstice-night" /> <span>Solstice paths</span></label>
+                  <label class="toggle"><input type="checkbox" class="switch" id="t-frame-night" /> <span>Frame</span></label>
+                  <label class="toggle"><input type="checkbox" class="switch" id="t-monolith-night" /> <span>Monolith</span></label>
+                </div>
                 <details class="fold" data-disclose id="fold-twilight">
                   <summary>Twilight</summary>
                   <ul class="events events-sub" id="twilight"></ul>
@@ -807,7 +879,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
                 </details>
               </details>
 
-              <details class="group" data-disclose id="group-plan">
+              <details class="group" id="group-plan" name="scout-section" aria-labelledby="sec-plan">
                 <summary>Plan</summary>
                 <!-- ── The alignment finder ──────────────────────────────────────
                      The one question this page could answer for a moment but never
@@ -868,6 +940,9 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
                     <p class="plan-help" id="plan-help">Choose two to six kept spots.</p>
                     <ul class="plan-pick" id="plan-pick"></ul>
                     <ol class="plan-stops" id="plan-stops"></ol>
+                    <!-- S8: the way to the first stop, and the time to be there. -->
+                    <a class="btn btn-sm ghost" id="plan-directions" target="_blank" rel="noopener" hidden>Directions</a>
+                    <p class="plan-by" id="plan-by" hidden></p>
                     <p class="plan-total" id="plan-total"></p>
                     <ul class="plan-trouble" id="plan-trouble"></ul>
                     <p class="plan-assume" id="plan-assume"></p>
@@ -895,7 +970,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
                 </details>
               </details>
 
-              <details class="group" data-disclose id="group-yours">
+              <details class="group" id="group-yours" name="scout-section" aria-labelledby="sec-yours">
                 <summary>Yours</summary>
                 <!-- ── Your photos ───────────────────────────────────────────────
                      Where the archive's own photographs were taken — GPS when a
@@ -1076,29 +1151,6 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
                 </details>
               </details>
 
-              <details class="group" data-disclose id="group-about">
-                <summary>About this view</summary>
-                <dl class="facts">
-                  <div><dt>Centre</dt><dd id="f-coords">—</dd></div>
-                  <div><dt>Radius</dt><dd id="f-radius">—</dd></div>
-                  <div><dt>A 10 m wall<button class="infotip" type="button" aria-label="What this means" data-tip="The shadow ratio in real distance: how far a 10 m object’s shadow reaches right now.">i</button></dt><dd id="f-throw">—</dd></div>
-                  <div><dt>Buildings<button class="infotip" type="button" aria-label="What this means" data-tip="How many nearby buildings are casting a shadow right now. With the sun low, a whole city can be in range, so it stops at the 4,000 tallest and tells you when it has.">i</button></dt><dd id="f-buildings">—</dd></div>
-                  <div><dt>Trees<button class="infotip" type="button" aria-label="What this means" data-tip="Trees from OpenStreetMap where someone has surveyed them, plus guessed ones in parks and woods where nobody has. Guessed trees cast lighter shadows and never count towards the light windows or the hotspot ranking.">i</button></dt><dd id="f-trees">—</dd></div>
-              <div><dt>Landform<button class="infotip" type="button" aria-label="What this means" data-tip="Whether the pin is in the shadow of a hill or ridge, using the same elevation data as the map’s terrain shading. The grid size it was read at is shown too.">i</button></dt><dd id="f-landform">—</dd></div>
-                  <div><dt>Photographed<button class="infotip" type="button" aria-label="What this means" data-tip="Photos shared from your archive and geotagged work by photographers you’ve favourited, grouped into hotspots near here (plus Flickr if there’s a key, and Wikimedia Commons if you turn it on in Layers). It’s a sample, not every photo ever taken here.">i</button></dt><dd id="f-photos">—</dd></div>
-                  <div>
-                    <dt>Light<button class="infotip" type="button" aria-label="What this means" data-term="light" data-tip={tip('light')}>i</button></dt>
-                    <dd id="f-light">
-                      <!-- The colour, as a colour. A number in kelvin is a fact about
-                           the light that a photographer has to translate; the swatch
-                           is the same fact, already translated. -->
-                      <span class="light-swatch" id="light-swatch" aria-hidden="true"></span>
-                      <span id="light-text">—</span>
-                    </dd>
-                  </div>
-                </dl>
-                <button class="events-all" id="glossary-open" type="button" data-cmdk="Glossary" data-cmdk-keywords="terms, words, hyperfocal, help" data-cmdk-always>Glossary</button>
-              </details>
             </div>
           </section>
         </div>
@@ -1150,22 +1202,6 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
         </button>
       </div>
 
-      <!-- The Milky Way answer's own switches, open the moment the mode is —
-           the six layers that actually belong to it, without a trip through
-           the general Layers panel to find them. Same checkboxes as there in
-           everything but which panel they are in: `LAYER_TOGGLES` in
-           state.ts binds two ids to each of these six keys, so ticking one
-           here ticks its twin there too, and either one drives the one
-           layer. -->
-      <div class="layers night-panel" id="night-panel" hidden>
-        <p class="layers-head">Milky Way</p>
-        <label class="toggle"><input type="checkbox" class="switch" id="t-stars-night" /> <span>Stars &amp; constellations</span></label>
-        <label class="toggle"><input type="checkbox" class="switch" id="t-core-night" /> <span>Milky Way arc</span></label>
-        <label class="toggle"><input type="checkbox" class="switch" id="t-moonpath-night" /> <span>Moon path</span></label>
-        <label class="toggle"><input type="checkbox" class="switch" id="t-solstice-night" /> <span>Solstice paths</span></label>
-        <label class="toggle"><input type="checkbox" class="switch" id="t-frame-night" /> <span>Frame</span></label>
-        <label class="toggle"><input type="checkbox" class="switch" id="t-monolith-night" /> <span>Monolith</span></label>
-      </div>
 
       <!-- A tapped star's own small card — positioned at the tap itself, not
            in a fixed corner, since it is an answer to *that* point rather
@@ -1182,19 +1218,12 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
           <button type="button" data-base="dark">Dark</button>
           <button type="button" data-base="satellite">Satellite</button>
         </div>
-        <!-- Issue #159: every length on the page, in one unit. -->
-        <p class="layers-head">Units</p>
-        <div class="seg seg-wide" data-seg id="unitseg">
-          <button type="button" data-units="m" class="on" aria-pressed="true" data-cmdk="Use metres" data-cmdk-keywords="units, metric, km" data-cmdk-always>Metres</button>
-          <button type="button" data-units="ft" aria-pressed="false" data-cmdk="Use feet" data-cmdk-keywords="units, imperial, miles" data-cmdk-always>Feet</button>
-        </div>
-        <!-- Issue #157: amber on black, for working in the dark. -->
-        <label class="toggle"><input type="checkbox" class="switch" id="t-nightvision" data-cmdk="Night vision" data-cmdk-keywords="red, amber, dark, astro, night mode" data-cmdk-always /> <span>Night vision</span></label>
-        <p class="layers-head">Show</p>
+        <p class="layers-head">Shadows</p>
         <label class="toggle"><input type="checkbox" class="switch" id="t-buildings" checked /> <span>Building shadows</span></label>
         <label class="toggle"><input type="checkbox" class="switch" id="t-trees" checked /> <span>Trees</span></label>
         <label class="toggle"><input type="checkbox" class="switch" id="t-landform" checked /> <span>Landform shadows</span></label>
         <label class="toggle"><input type="checkbox" class="switch" id="t-hillshade" checked /> <span>Hillshade</span></label>
+        <p class="layers-head">Sun and sky</p>
         <label class="toggle"><input type="checkbox" class="switch" id="t-sunpath" checked /> <span>Sun path</span></label>
         <label class="toggle"><input type="checkbox" class="switch" id="t-moonpath" /> <span>Moon path</span></label>
         <label class="toggle"><input type="checkbox" class="switch" id="t-solstice" /> <span>Solstice paths</span></label>
@@ -1203,12 +1232,11 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
              all the text, so ticking it looked like it had done nothing. -->
         <label class="toggle"><input type="checkbox" class="switch" id="t-core" /> <span>Milky Way arc</span></label>
         <label class="toggle"><input type="checkbox" class="switch" id="t-stars" /> <span>Stars &amp; constellations</span></label>
-        <label class="toggle"><input type="checkbox" class="switch" id="t-monolith" /> <span>Monolith</span></label>
+        <p class="layers-head">Photographs</p>
         <label class="toggle"><input type="checkbox" class="switch" id="t-photos" checked /> <span>Photo hotspots</span></label>
         <label class="toggle toggle-sub"><input type="checkbox" class="switch" id="t-commons" /> <span>Include Wikimedia Commons</span></label>
+        <p class="layers-head">Measure</p>
         <label class="toggle"><input type="checkbox" class="switch" id="t-frame" /> <span>Frame</span></label>
-        <label class="toggle"><input type="checkbox" class="switch" id="t-sight" /> <span>Line of sight</span></label>
-
         <!-- The lens. The wedge on the map is where the frame lands on the
              ground; the answer that needs it is whether the sun is *in* the
              picture, which no bearing readout can tell you without a focal
@@ -1247,7 +1275,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
           <button class="chip chip-step" id="ar-open" type="button">Live camera view</button>
 
         </div>
-
+        <label class="toggle"><input type="checkbox" class="switch" id="t-sight" /> <span>Line of sight</span></label>
         <!-- Can I see it from here? Bare earth only, and it says so. -->
         <div class="slab" id="sightbox" hidden>
           <label class="slab-row" for="sight-height">
@@ -1257,7 +1285,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
           <input id="sight-height" type="range" min="0" max="300" step="1" value="0" />
           <p class="slab-note">Drag the ring on the map.</p>
         </div>
-
+        <label class="toggle"><input type="checkbox" class="switch" id="t-monolith" /> <span>Monolith</span></label>
         <div class="slab" id="slab" hidden>
           <label class="slab-row" for="slab-height">
             <span>Monolith height</span>
@@ -1270,33 +1298,17 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
             <button class="frame-lens-more" id="slab-person" type="button">A person, 1.75 m</button>
           </div>
         </div>
-
-
-        <!-- ── A light sweep, exported ───────────────────────────────────
-             Issue #65: the dome and the Play scrubber already draw every
-             instant of a day — this bakes a run of them into a video
-             instead of something only visible live. Frame-by-frame canvas
-             capture, not new rendering: every frame is exactly what the
-             scrubber would have shown standing on it by hand. -->
-        <details class="fold" data-disclose id="fold-sweep">
-          <summary>Export a light sweep</summary>
-          <div class="slab">
-            <div class="seg" data-seg id="sweep-span">
-              <button type="button" data-span="day" class="on">This day</button>
-              <button type="button" data-span="season">Solstice to solstice</button>
-            </div>
-            <label class="slab-row" for="sweep-length">
-              <span>Clip length</span>
-              <output id="sweep-length-out">6 s</output>
-            </label>
-            <input id="sweep-length" type="range" min="4" max="30" step="1" value="6" />
-            <label class="frame-field" for="sweep-fps"><span>Frame rate</span>
-              <select class="field" id="sweep-fps"></select>
-            </label>
-            <button class="wide" id="sweep-run" type="button">Render and download</button>
-            <p class="slab-note" id="sweep-note"></p>
+        <!-- Settings for the whole page, not layers: at the foot, out of the way. -->
+        <div class="layers-foot">
+          <!-- Issue #159: every length on the page, in one unit. -->
+          <p class="layers-head">Units</p>
+          <div class="seg seg-wide" data-seg id="unitseg">
+            <button type="button" data-units="m" class="on" aria-pressed="true" data-cmdk="Use metres" data-cmdk-keywords="units, metric, km" data-cmdk-always>Metres</button>
+            <button type="button" data-units="ft" aria-pressed="false" data-cmdk="Use feet" data-cmdk-keywords="units, imperial, miles" data-cmdk-always>Feet</button>
           </div>
-        </details>
+          <!-- Issue #157: amber on black, for working in the dark. -->
+          <label class="toggle"><input type="checkbox" class="switch" id="t-nightvision" data-cmdk="Night vision" data-cmdk-keywords="red, amber, dark, astro, night mode" data-cmdk-always /> <span>Night vision</span></label>
+        </div>
       </div>
 
       <!-- R13-34: actions, not layers, so they open from the share button in
@@ -1520,7 +1532,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .round,
   .seg {
     background: color-mix(in oklab, var(--bg) 86%, #000);
-    border: 1px solid var(--border);
+    border: var(--hl) solid var(--border);
     /* Regular variant — this is the single most load-bearing glass surface on
        the page (every panel, sheet, chip and round button shares it), text
        and control-heavy, floating over the map. Was 10px, well under Apple's
@@ -1559,7 +1571,6 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     .scout-mapmsg:not([hidden]) { opacity: 0; transform: translateY(6px); }
   }
 
-
   /* Same box language as .infotip-pop below — a quiet callout rather than a
      modal, sitting just under the hint it follows. */
   .first-visit {
@@ -1574,7 +1585,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     max-width: min(26rem, calc(100vw - 2.4rem));
     padding: 0.6rem 0.7rem;
     background: color-mix(in oklab, var(--bg) 92%, #000);
-    border: 1px solid var(--border);
+    border: var(--hl) solid var(--border);
     border-left: 2px solid #e0603a;
     border-radius: 2px;
     box-shadow: 0 6px 20px -6px color-mix(in oklab, black 45%, transparent),
@@ -1611,7 +1622,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     background: var(--glass-bg-strong);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-edge);
+    border: var(--hl) solid var(--glass-edge);
     border-radius: var(--r-md);
     box-shadow: var(--glass-shadow);
     font-family: var(--font-ui);
@@ -1693,7 +1704,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     max-width: min(17rem, calc(100vw - 1.6rem));
     padding: 0.55rem 0.7rem;
     background: color-mix(in oklab, var(--bg) 92%, #000);
-    border: 1px solid var(--border);
+    border: var(--hl) solid var(--border);
     border-left: 2px solid #e0603a;
     border-radius: 2px;
     box-shadow: 0 6px 20px -6px color-mix(in oklab, black 45%, transparent),
@@ -1745,7 +1756,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     width: min(32rem, calc(100vw - 2rem));
     max-height: min(44rem, calc(100dvh - 3rem));
     padding: 0;
-    border: 1px solid var(--border);
+    border: var(--hl) solid var(--border);
     border-radius: var(--r-md);
     background: color-mix(in oklab, var(--bg) 96%, #000);
     color: var(--fg);
@@ -1764,7 +1775,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     align-items: center;
     justify-content: space-between;
     padding: 0.8rem 1rem 0.6rem;
-    border-bottom: 1px solid var(--rule);
+    border-bottom: var(--hl) solid var(--rule);
   }
   .glossary-title {
     margin: 0;
@@ -2280,7 +2291,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .mine-suggest-list :global(.ms-actions) { display: flex; gap: 0.25rem; }
   .mine-suggest-list :global(.ms-actions button) {
     appearance: none; cursor: pointer; font: 500 var(--t-caption) var(--font-ui); min-height: 32px; padding: 0 0.7rem;
-    border-radius: var(--r-pill); border: 1px solid var(--rule); background: none; color: var(--fg);
+    border-radius: var(--r-pill); border: var(--hl) solid var(--rule); background: none; color: var(--fg);
   }
   .mine-suggest-list :global(.ms-actions button.ms-yes) { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 
@@ -2534,7 +2545,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     /* 44px is the field target on this page; a checkbox row keeps it. */
     min-height: var(--hit);
     padding: 0 0.5rem;
-    border: 1px solid var(--border);
+    border: var(--hl) solid var(--border);
     border-radius: 999px;
     font-family: var(--font-ui);
     font-size: var(--t-caption);
@@ -2577,6 +2588,9 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     color: var(--fg);
   }
   .plan-total:empty { display: none; }
+  /* S8: under Directions (a ghost pill as wide as Copy the day), the time to be there. */
+  .plan-by { margin: 0; font-family: var(--font-ui); font-size: var(--t-caption); color: var(--fg); }
+  .plan-by[hidden] { display: none; }
   .plan-trouble { display: flex; flex-direction: column; gap: 0.25rem; }
   /* What did not fit is not a footnote. It is the other half of the answer, so
      it is drawn as loudly as the plan itself. */
@@ -2719,7 +2733,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
        floating over the map. */
     backdrop-filter: blur(20px) saturate(1.2);
     -webkit-backdrop-filter: blur(20px) saturate(1.2);
-    border: 1px solid var(--border);
+    border: var(--hl) solid var(--border);
     overflow: hidden;
   }
   .monthgrid[hidden] { display: none; }
@@ -2869,12 +2883,12 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     line-height: 1.45;
     color: var(--fg);
     background: color-mix(in oklab, var(--bg) 78%, var(--fg) 6%);
-    border: 1px solid var(--border);
+    border: var(--hl) solid var(--border);
     border-radius: 8px;
     padding: 0.45rem 0.55rem;
   }
   .note-kept, .note-say { font-size: var(--t-caption); color: var(--muted); margin: 0; }
-  .note-check { display: grid; gap: 0.4rem; padding: 0.5rem 0; border-top: 1px solid var(--separator); border-bottom: 1px solid var(--separator); }
+  .note-check { display: grid; gap: 0.4rem; padding: 0.5rem 0; border-top: var(--hl) solid var(--separator); border-bottom: var(--hl) solid var(--separator); }
   .note-check[hidden] { display: none; }
   .note-check-lines { margin: 0; font-family: var(--font-ui); font-size: var(--t-caption); color: var(--fg); white-space: pre-line; }
   .note-check-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; max-height: 14rem; overflow-y: auto; }
@@ -2915,7 +2929,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     font-size: var(--t-caption);
     color: var(--fg);
     background: var(--fill);
-    border: 1px solid var(--separator);
+    border: var(--hl) solid var(--separator);
     border-radius: var(--r-sm);
     padding: 0.35rem 0.7rem;
     transition: border-color 160ms var(--ease), box-shadow 260ms var(--ease);
@@ -3000,7 +3014,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .mx-addref-strip[hidden] { display: none; }
   .mx-addref-strip { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0 0; padding: 0; list-style: none; max-height: 11rem; overflow-y: auto; }
   :global(.mx-addref-pick) {
-    appearance: none; background: transparent; border: 1px solid var(--border); cursor: pointer;
+    appearance: none; background: transparent; border: var(--hl) solid var(--border); cursor: pointer;
     padding: 0; border-radius: 2px; overflow: hidden; width: 3rem; height: 3rem; flex: 0 0 auto;
     transition: border-color 160ms;
   }
@@ -3331,16 +3345,6 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     border-radius: 14px;
   }
   .layers[hidden] { display: none; }
-  /* Same panel, same corner as `.layers` — the two never show at once (see
-     `page.ts`), so there is no position to disambiguate, only a colour: the
-     same violet the pressed Milky Way button and its arc on the map already
-     share, so this reads as *that* mode's own panel rather than a second
-     copy of Layers. */
-  .night-panel {
-    width: 13rem;
-    border-color: color-mix(in oklab, #bd99f2 40%, var(--border));
-  }
-
   /* ── Share menu ── Same glass as Layers. page.ts sets top or bottom, right
      and max-height from the share button, opening towards the roomier side. */
   .share-menu {
@@ -3579,7 +3583,6 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .dof-h-label[hidden] { display: none; }
   .dof-hyper[aria-pressed='true'] { border-color: #f0b866; color: #f0b866; }
 
-
   /* ── Field of view to scale (issue #156) ─────────────────────────────── */
   .fov { padding: 0.15rem 0 0.4rem; }
   .fov-chart { display: block; width: 100%; height: auto; margin: 0.1rem 0 0.4rem; overflow: visible; }
@@ -3606,7 +3609,6 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   #fov-scale text { fill: #f0b866; font-weight: 600; }
   .fov input[type='range'] { width: 100%; margin: 0; accent-color: var(--fg); }
   .fov-use-focus { margin-top: 0.3rem; }
-
 
   /* ── Focus stack (issue #152) ────────────────────────────────────────── */
   .stack { padding: 0.15rem 0 0.4rem; }
@@ -3638,7 +3640,6 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .stack-list :global(li.done .stack-focus) { text-decoration: line-through; text-decoration-thickness: 1px; }
   .stack-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; }
 
-
   /* ── Best core nights ahead (issue #154) ──────────────────────────────── */
   .core-ahead { margin: 0.8rem 0 0.3rem; }
   .core-ahead[hidden] { display: none; }
@@ -3667,7 +3668,6 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .core-ahead-list :global(.ca-detail) { grid-column: 1 / -1; font-size: var(--t-caption); color: var(--secondary); }
   .core-ahead-list :global(button[aria-current='date'] .ca-date)::after { content: ' · shown'; font-weight: 400; color: var(--secondary); }
 
-
   /* ── Long exposure (issue #155) ──────────────────────────────────────── */
   .nd-ring, .nd-film { display: grid; margin-bottom: 0.5rem; }
   /* The same filled well as the selects around it (global .field), at their
@@ -3686,7 +3686,6 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .nd-notes:empty { display: none; }
   .nd-notes :global(li) { font-family: var(--font-ui); font-size: var(--t-caption); line-height: 1.5; color: var(--secondary); }
 
-
   /* ── Night vision (issue #157) ───────────────────────────────────────────
      The global layer turns everything amber; the pale day map is inverted
      under it first, or it would become a bright orange sheet. */
@@ -3694,7 +3693,6 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   :global(html[data-night-vision]) .scout-stage[data-map-tone='imagery'] .scout-map :global(canvas) { filter: brightness(0.6); }
   .nv-offer { gap: 0.5rem; }
   .nv-offer-close { padding-inline: 0.5rem; }
-
 
   /* ── Plan again (issue #160) ─────────────────────────────────────────── */
   .replan { position: relative; margin: 0.2rem 0 0.8rem; padding: 0.15rem 2.2rem 0.15rem 0.75rem; border-left: 1px solid #f0b866; }
@@ -3819,7 +3817,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .searchbox input {
     width: 100%;
     background: var(--fill);
-    border: 1px solid var(--separator);
+    border: var(--hl) solid var(--separator);
     border-radius: var(--r-sm);
     color: var(--fg);
     font-family: var(--font-ui);
@@ -3870,7 +3868,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     max-height: 15rem;
     overflow-y: auto;
     background: color-mix(in oklab, var(--bg) 96%, #000);
-    border: 1px solid var(--border);
+    border: var(--hl) solid var(--border);
     border-radius: 10px;
     backdrop-filter: blur(20px) saturate(1.2);
     -webkit-backdrop-filter: blur(20px) saturate(1.2);
@@ -3958,7 +3956,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .kept-push[hidden] { display: none; }
   .kept-push button {
     appearance: none; cursor: pointer; min-height: 30px; padding: 0 0.75rem; border-radius: var(--r-pill);
-    border: 1px solid var(--rule); background: none; color: var(--fg); font: 500 var(--t-caption-2) var(--font-ui);
+    border: var(--hl) solid var(--rule); background: none; color: var(--fg); font: 500 var(--t-caption-2) var(--font-ui);
   }
   .kept-push button[aria-pressed='true'] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
   .kept-push-say { font-size: var(--t-caption-2); color: var(--muted); }
@@ -3969,6 +3967,21 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .kept :global(.bell-spot svg) { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
   .kept :global(.bell-spot[aria-pressed='false']) { color: var(--muted); opacity: 0.6; }
   @media (pointer: coarse) { .kept :global(.bell-spot) { min-width: var(--hit); min-height: var(--hit); } }
+  /* S8: Directions, a pill like the notification buttons above the list. */
+  .kept :global(.dir-spot) {
+    flex: none; align-self: center; display: inline-flex; align-items: center;
+    min-height: 30px; padding: 0 0.75rem; border-radius: var(--r-pill);
+    border: 1px solid var(--rule); color: var(--fg); text-decoration: none;
+    font: 500 var(--t-caption-2) var(--font-ui); white-space: nowrap;
+    transition: background 140ms var(--ease);
+  }
+  .kept :global(.dir-spot:hover) { background: color-mix(in oklab, var(--fg) 10%, transparent); }
+  .kept :global(.dir-spot:focus-visible) { outline: 2px solid var(--accent-mix); outline-offset: 2px; }
+  /* The pill stays 30 px; its reach grows to the phone's 36 (decision 2026-11-17). */
+  @media (pointer: coarse) {
+    .kept :global(.dir-spot) { position: relative; }
+    .kept :global(.dir-spot::after) { content: ''; position: absolute; inset: calc((30px - var(--hit)) / 2) 0; }
+  }
   /* Issue #173: a picture at each kept row's leading edge, like Add & remove's
      result thumbnails. It sets the row's height, so nothing moves when the
      picture or the light arrives; until then, the box. */
@@ -4005,7 +4018,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     font-size: var(--t-caption);
     color: var(--fg);
     background: color-mix(in oklab, var(--bg) 92%, #000);
-    border: 1px solid var(--border);
+    border: var(--hl) solid var(--border);
     /* The app's small-pill tier — same value as .offline-pill in global.css. */
     backdrop-filter: blur(12px) saturate(1.15);
     -webkit-backdrop-filter: blur(12px) saturate(1.15);
@@ -4256,7 +4269,6 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .datepop .seasons :global(.se-when) { color: var(--cal-muted); font-variant-numeric: tabular-nums; }
   .chip-date[aria-expanded='true'] { box-shadow: inset 0 0 0 1px currentColor; }
 
-
   .seasons :global(button) {
     display: flex;
     justify-content: space-between;
@@ -4318,7 +4330,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     background-size: 100% 40%, auto, auto;
     background-position: left bottom, 0 0, 0 0;
     background-repeat: no-repeat, repeat, repeat;
-    border: 1px solid var(--border);
+    border: var(--hl) solid var(--border);
     border-radius: 3px;
     cursor: pointer;
   }
@@ -4342,22 +4354,6 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     border-radius: 1px;
     cursor: ew-resize;
   }
-
-  .jumps { display: flex; gap: 0.3rem; flex-wrap: wrap; justify-content: center; margin-top: 0.5rem; }
-  .jumps button {
-    background: color-mix(in oklab, var(--bg) 70%, transparent);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    color: var(--muted);
-    cursor: pointer;
-    font-family: var(--font-ui);
-    font-size: var(--t-caption-2);
-    padding: 0.34rem 0.62rem;
-    min-height: 30px;
-    transition: color 140ms, border-color 140ms;
-  }
-  .jumps button:hover:not(:disabled) { color: var(--accent-mix); border-color: var(--accent-mix); }
-  .jumps button:disabled { opacity: 0.3; cursor: default; }
 
   /* ── Map markers ──────────────────────────────────────────────────────── */
 
@@ -4431,7 +4427,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
      glyph, the one control on the map not in the app's glass. Same material
      as the round buttons, same edge. */
   .scout-map :global(.maplibregl-ctrl-attrib.maplibregl-compact) {
-    border-radius: 999px; border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+    border-radius: 999px; border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
     background-color: color-mix(in oklab, var(--bg) 86%, #000);
     -webkit-backdrop-filter: blur(20px) saturate(1.2); backdrop-filter: blur(20px) saturate(1.2);
   }
@@ -4458,10 +4454,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     /* Corner-anchored dropdown → bottom sheet, like `.sheet`/`.datesheet` and
        everything else down here (SCOUT-HANDOFF Part 9's one remaining gap):
        centred, capped at the same `.sheet` width, anchored to the bottom
-       edge instead of the top-right corner. `.night-panel` shares the
-       `.layers` class, so its own fixed 13rem (set above, desktop-only in
-       effect once this wins on specificity-tied source order) becomes the
-       same sheet too. The hidden/entrance transform has to repeat the
+       edge instead of the top-right corner. The hidden/entrance transform has to repeat the
        translateX centering alongside the shared scale — same reason
        `.datesheet[hidden]` repeats its own translateY below — or the
        open/close animation would scale toward the left edge instead of the
@@ -4479,44 +4472,6 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
       .layers:not([hidden]) { transform: translateX(-50%) scale(0.95); }
     }
     .cards { grid-template-columns: repeat(2, 1fr); }
-
-    /* The seven jumps want more width than a phone has, and trimming the padding
-       to buy it only moved the failure: it fits at 393px and still wraps at 375
-       and 320, where Dusk dropped onto a line of its own — and that extra line
-       is what pushed the time slider under the place sheet. See `--dock-h`.
-
-       So they stop wrapping altogether and the row scrolls instead. Seven fixed
-       stops along a day is a list, and a list that runs off the edge is a
-       familiar thing to drag; a row that silently reflows underneath the
-       controls above it is not. Snapping means a flick lands on a chip rather
-       than between two, and they go back up to a thumb's height because the
-       width problem is no longer being solved out of their box. */
-    .jumps {
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      /* Centred while they fit, left-aligned once they do not — `safe` is what
-         stops the first chip being pushed out of reach when it overflows. */
-      justify-content: safe center;
-      gap: 0.3rem;
-      scroll-snap-type: x proximity;
-      scrollbar-width: none;
-      /* The row is the full width of the bar so the scroll starts at the edge,
-         and the padding puts the chips back where they were. */
-      margin-inline: -0.9rem;
-      padding-inline: 0.9rem;
-      overscroll-behavior-x: contain;
-    }
-    .jumps::-webkit-scrollbar { display: none; }
-    .jumps button { flex: 0 0 auto; scroll-snap-align: center; padding: 0.45rem 0.7rem; min-height: var(--hit); }
-
-    /* Which way there is more day to reach. `data-more` is set from the element's
-       own scroll position (see `page.ts`), so the fade is on the edge that can
-       actually still move and gone the moment it cannot. */
-    .jumps[data-more='end'] { mask-image: linear-gradient(to right, #000 82%, transparent 100%); }
-    .jumps[data-more='start'] { mask-image: linear-gradient(to left, #000 82%, transparent 100%); }
-    .jumps[data-more='both'] {
-      mask-image: linear-gradient(to right, transparent 0%, #000 12%, #000 88%, transparent 100%);
-    }
 
     /* The layers panel grew two control blocks. Anchored to the bottom, its own
        70vh could now run off the top of a short phone and put the basemap
@@ -4771,7 +4726,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     overflow: hidden;
     border-radius: var(--r-lg);
     background: var(--glass-bg-strong);
-    border: 1px solid var(--glass-edge);
+    border: var(--hl) solid var(--glass-edge);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
     box-shadow: var(--glass-shadow);
@@ -4948,32 +4903,6 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     border: 0;
     box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35), 0 2px 6px rgb(0 0 0 / 0.35);
   }
-  /* Collapsed on a phone, the sheet stops at the scrub strip, which cut the
-     jump labels under it in half. They fade out at peek and back in as the
-     sheet rises, so the collapsed sheet ends cleanly. */
-  @media (max-width: 820px) {
-    #dock .jumps { transition: opacity 240ms var(--ease); }
-    #dock[data-detent='peek'] .jumps,
-    #dock[data-detent='min'] .jumps { opacity: 0; pointer-events: none; }
-  }
-  #dock .jumps {
-    margin: 0.55rem -0.75rem 0;
-    padding-inline: 0.75rem;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    justify-content: safe center;
-    scrollbar-width: none;
-  }
-  #dock .jumps::-webkit-scrollbar { display: none; }
-  #dock .jumps button {
-    flex: 0 0 auto;
-    background: var(--fill);
-    border: 0;
-    color: var(--secondary);
-    font-size: var(--t-footnote);
-    min-height: 36px;
-    padding: 0.4rem 0.8rem;
-  }
   #dock .edge-left { padding-bottom: 0.6rem; }
   #dock .edge-left .stepper { flex: 1; justify-content: flex-end; }
 
@@ -4982,7 +4911,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    border-top: 1px solid var(--separator);
+    border-top: var(--hl) solid var(--separator);
     scrollbar-width: thin;
   }
   #dock .panel {
@@ -5004,9 +4933,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
 
   /* What is below the fold of the current height is not reachable by focus
      either — a clipped control you can tab into is a trap. */
-  #dock[data-detent='peek'] .jumps,
-  #dock[data-detent='peek'] #edge-date,
-  #dock[data-detent='peek'] #dock-body { visibility: hidden; }
+  #dock[data-detent='peek'] #edge-date, #dock[data-detent='peek'] #dock-body { visibility: hidden; }
   /* Min is the head row alone: the place, and the way back up by its name. */
   #dock[data-detent='min'] .searchbox,
   #dock[data-detent='min'] .radiusbox,
@@ -5049,7 +4976,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     #tools .seg,
     #tools .round {
       background: var(--glass-bg);
-      border: 1px solid var(--glass-edge);
+      border: var(--hl) solid var(--glass-edge);
       -webkit-backdrop-filter: var(--glass-blur);
       backdrop-filter: var(--glass-blur);
       box-shadow: var(--glass-shadow);
@@ -5081,13 +5008,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     }
     .dock-grabber { display: none; }
     #dock .sheet { padding-top: 0.75rem; touch-action: auto; }
-    #dock[data-detent] .jumps,
-    #dock[data-detent] .searchbox,
-    #dock[data-detent] .radiusbox,
-    #dock[data-detent] #edge-time,
-    #dock[data-detent] #timebar,
-    #dock[data-detent] #edge-date,
-    #dock[data-detent] #dock-body { visibility: visible; }
+    #dock[data-detent] .searchbox, #dock[data-detent] .radiusbox, #dock[data-detent] #edge-time, #dock[data-detent] #timebar, #dock[data-detent] #edge-date, #dock[data-detent] #dock-body { visibility: visible; }
     #dock[data-detent] .sheet-place { display: block; min-height: 0; cursor: auto; }
     .scout-map :global(.maplibregl-ctrl-bottom-left) { left: 25.8rem; }
     /* Before a place is chosen there is nothing to dock: the card hugs the
@@ -5103,7 +5024,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     top: calc(42% + 2.2rem);
     padding: 0.85rem 0.9rem;
     border-radius: var(--r-md);
-    border: 1px solid var(--glass-edge);
+    border: var(--hl) solid var(--glass-edge);
     background: var(--glass-bg-strong);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
@@ -5132,7 +5053,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
       border-radius: var(--r-pill);
       color: var(--fg);
       background: var(--glass-bg);
-      border: 1px solid var(--glass-edge);
+      border: var(--hl) solid var(--glass-edge);
       -webkit-backdrop-filter: var(--glass-blur);
       backdrop-filter: var(--glass-blur);
       box-shadow: var(--glass-shadow);
@@ -5187,6 +5108,12 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     background: rgb(255 255 255 / 0.18);
   }
   :global(body:has(.scout) .cursor-ring.down) { width: 22px; height: 22px; }
+  /* Free, the ring keeps this size where it takes the shape of what it is
+     over (lib/ui/ring.ts, Round 20 D1); wrapping a control it is that
+     control's own filled shape, with no halo and no dot. */
+  :global(body:has(.scout) .cursor-ring) { --ring-free: 30px; }
+  :global(body:has(.scout) .cursor-ring.wrap) { box-shadow: none; }
+  :global(body:has(.scout) .cursor-ring.wrap)::after { opacity: 0; }
 
   /* ── Notebook pass ──────────────────────────────────────────────────────
      The same layer Inspiration has, last in the cascade so it reads as one
@@ -5205,7 +5132,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .card {
     flex-direction: row; align-items: baseline; gap: 0.45rem;
     padding: 0.4rem 0; background: none; border-radius: 0;
-    border-bottom: 1px solid var(--separator);
+    border-bottom: var(--hl) solid var(--separator);
   }
   .card-k {
     order: 0; flex: 0 1 auto; justify-content: flex-start; gap: 0.25rem;
@@ -5222,7 +5149,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
 
   .wx {
     background: none; border: 0; border-radius: 0;
-    border-top: 1px solid var(--separator); border-bottom: 1px solid var(--separator);
+    border-top: var(--hl) solid var(--separator); border-bottom: var(--hl) solid var(--separator);
     padding: 0.55rem 0;
   }
   .wx-label { font-family: var(--font-note); font-style: italic; font-size: 1.02rem; }
@@ -5239,7 +5166,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
 
   .fold summary {
     font-family: var(--font-note); font-style: italic; font-size: var(--t-note);
-    color: var(--fg); border-top: 1px solid var(--separator); padding-top: 0.5rem;
+    color: var(--fg); border-top: var(--hl) solid var(--separator); padding-top: 0.5rem;
   }
   .core-caveat { font-family: var(--font-note); font-style: italic; }
   .fold summary { list-style: none; display: flex; align-items: baseline; gap: 0.4rem; }
@@ -5275,7 +5202,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
 
   .tiles {
     display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-    border-top: 1px solid var(--separator); border-bottom: 1px solid var(--separator);
+    border-top: var(--hl) solid var(--separator); border-bottom: var(--hl) solid var(--separator);
     margin-bottom: 0.25rem;
   }
   .tile {
@@ -5285,7 +5212,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     cursor: pointer; position: relative;
     transition: background-color 160ms var(--ease);
   }
-  .tile + .tile { border-left: 1px solid var(--separator); }
+  .tile + .tile { border-left: var(--hl) solid var(--separator); }
   /* first-of-type: the glider (lib/ui/segments.ts) prepends a <span>, so the
      Sun tile is never :first-child and its words sat 10px in from the rest. */
   .tile:first-of-type { padding-left: 0; }
@@ -5311,7 +5238,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     white-space: normal; min-height: 2lh;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3;
   }
-  .detail { padding: 0.6rem 0 0.4rem; border-bottom: 1px solid var(--separator); margin-bottom: 0.25rem; }
+  .detail { padding: 0.6rem 0 0.4rem; border-bottom: var(--hl) solid var(--separator); margin-bottom: 0.25rem; }
   .detail .wx { margin-top: 0; }
   /* The tile above already says the condition; only a stale-forecast
      warning is worth repeating here. */
@@ -5340,7 +5267,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .group { margin-top: 0.1rem; }
   .group > summary {
     list-style: none; display: flex; align-items: baseline; gap: 0.4rem; cursor: pointer;
-    min-height: var(--hit); padding: 0.7rem 0 0.5rem; border-top: 1px solid var(--separator);
+    min-height: var(--hit); padding: 0.7rem 0 0.5rem; border-top: var(--hl) solid var(--separator);
     font-family: var(--font-note); font-style: italic; font-size: 1.05rem; color: var(--fg);
   }
   .group > summary::-webkit-details-marker { display: none; }
@@ -5360,18 +5287,6 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   .spot-line { font-family: var(--font-note); font-style: italic; font-size: var(--t-note); }
   .spot-next { color: color-mix(in oklab, #c1863c 78%, var(--fg)); }
 
-  /* Time jumps: words to tap, not a row of capsules. */
-  .jumps button, #dock .jumps button {
-    background: none; border: 0; border-radius: 0;
-    color: var(--secondary); font-family: var(--font-note); font-style: italic;
-    font-size: var(--t-note); padding: 0.35rem 0.45rem;
-    text-decoration: underline transparent; text-underline-offset: 5px; text-decoration-thickness: 1px;
-    transition: color 140ms, text-decoration-color 140ms;
-  }
-  .jumps button:hover:not(:disabled), #dock .jumps button:hover:not(:disabled) {
-    color: var(--fg); text-decoration-color: currentColor;
-  }
-
   /* ── Phone: a slimmer sheet ────────────────────────────────────────────────
      The collapsed sheet sat over a third of the map. Its peek height is
      measured from what is inside it, so shrinking the contents is what lowers
@@ -5382,6 +5297,9 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
        reaches down instead, to 36 tall, over the middle of the place name and
        clear of Search and the star at either end. */
     .dock-grabber::after { content: ''; position: absolute; inset: 0 25% -20px; }
+    /* In min the tab is the name: the reach would cover it, and the name
+       is the target there (it opens peek, as the grabber would). */
+    #dock[data-detent='min'] .dock-grabber::after { bottom: 0; }
     .dock-grabber span { width: 32px; height: 4px; }
     #dock .sheet { padding: 0 0.6rem 0.25rem; }
     #dock .sheet-name { font-size: 0.9375rem; }
@@ -5393,25 +5311,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
     #dock .scout-slider { height: 24px; }
     #dock .scout-slider::-webkit-slider-thumb { height: 32px; margin-top: -4px; }
     #dock .scout-slider::-moz-range-thumb { height: 32px; }
-    #dock .jumps { margin-top: 0.35rem; }
-    #dock .jumps button { min-height: 30px; }
-  }
 
-  /* The seven time words fit the panel instead of running off its edge:
-     spread across the width at a tighter pad, and below the width that
-     holds all seven, Dawn and Dusk go (the strip itself still shows them). */
-  #timebar { container-type: inline-size; }
-  /* Grouped in the middle as small pills, not spread edge to edge: spread
-     evenly under the day bar they read as its axis labels, and Sunrise sat a
-     quarter of the way along while the sunrise itself was somewhere else. */
-  #dock .jumps { justify-content: center; gap: 0.25rem; margin-inline: 0; padding-inline: 0; overflow-x: visible; flex-wrap: wrap; }
-  #dock .jumps button {
-    padding-inline: 0.6rem; font-size: var(--t-footnote); min-height: 28px;
-    border-radius: var(--r-pill); background: var(--fill);
-  }
-  #dock .jumps button:hover:not(:disabled) { background: var(--fill-hover); text-decoration-color: transparent; }
-  @container (max-width: 380px) {
-    #dock .jumps [data-jump='civilDawn'], #dock .jumps [data-jump='civilDusk'] { display: none; }
   }
 
   /* On a phone the tab bar floats over the map's own place names, and through
@@ -5438,7 +5338,7 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
      buttons now, label in the UI face at 11px. */
   .scout-map :global(.maplibregl-ctrl-scale) {
     background: color-mix(in oklab, var(--bg) 82%, transparent);
-    border: 1px solid var(--glass-edge);
+    border: var(--hl) solid var(--glass-edge);
     border-top: 0;
     border-radius: 0 0 6px 6px;
     color: color-mix(in oklab, var(--fg) 82%, transparent);
@@ -5453,12 +5353,12 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   @media (pointer: coarse) { .infotip::before { inset: -12px; } }
   /* The cursor ring over the sheet and the map buttons: small, so it never
      sits on the label it is pointing at. */
-  :global(body:has(#dock:hover, #layers:hover, #tools:hover, #night-panel:hover, .edge:hover) .cursor-ring.hover) { width: 18px; height: 18px; background: transparent; }
+  :global(body:has(#dock:hover, #layers:hover, #tools:hover, .edge:hover) .cursor-ring.hover) { width: 18px; height: 18px; background: transparent; }
   @media (max-width: 640px) {
     /* The phone floor is 36px (phone-compact-chrome). The sheet's own chips
        had been pulled to 30 to shorten it, but these rows live under the
        peek, so the floor costs the collapsed sheet nothing. */
-    #dock .chip, #dock .jumps button, .events-all, .kit :global(.kit-chip), #dock :global(.btn-sm), #dock .frame-lens-more { min-height: var(--hit); }
+    #dock .chip, .events-all, .kit :global(.kit-chip), #dock :global(.btn-sm), #dock .frame-lens-more { min-height: var(--hit); }
     /* The grabber's hit area: the ::after in the phone block above. */
   }
   /* ── Ghost buttons ── The actions inside a fold (Check now, Find dates,
@@ -5495,6 +5395,176 @@ const tip = (id: string) => glossaryEntry(id)?.text ?? '';
   @media (pointer: coarse) and (max-width: 640px) {
     /* The phone's strip shows 24 px. */
     #dock .scout-slider { margin-block: -6px; border-block-width: 6px; border-radius: 9px / 15px; }
+  }
+  /* L5 (Round 20): under the pointer or the finger the strip shows 4 px more
+     (its clear borders give 2 px each side, so nothing round it moves) and
+     the cursor grows 1.15×, on the press spring. */
+  @media (pointer: fine) {
+    #dock .scout-slider {
+      height: 34px; margin-block: -2px; border-block: 2px solid transparent;
+      border-radius: 9px / 11px; background-clip: padding-box;
+    }
+  }
+  #dock .scout-slider { transition: border-width 360ms var(--spring-press), border-radius 360ms var(--spring-press); }
+  #dock .scout-slider::-webkit-slider-thumb { transition: scale 360ms var(--spring-press), margin-top 360ms var(--spring-press); }
+  #dock .scout-slider::-moz-range-thumb { transition: scale 360ms var(--spring-press); }
+  #dock .scout-slider:is(:hover, :active) { border-block-width: 0; border-radius: 9px; }
+  #dock .scout-slider:is(:hover, :active)::-webkit-slider-thumb { margin-top: -3px; scale: 1.15; }
+  #dock .scout-slider:is(:hover, :active)::-moz-range-thumb { scale: 1.15; }
+  @media (pointer: coarse) {
+    #dock .scout-slider:active { border-block-width: 1px; border-radius: 9px / 10px; }
+  }
+  @media (pointer: coarse) and (max-width: 640px) {
+    #dock .scout-slider:active { border-block-width: 4px; border-radius: 9px / 13px; }
+  }
+
+  /* ── Design pass 2 (Dec 2026): the sheet reorganised ────────────────────
+     The place and its day at the head, the time and its strip, the date's
+     steps, the answer, then five sections as one row of tabs (Day, Night,
+     Plan, Camera, Yours) where five folds stacked. The sheet's ground is the
+     light at the minute on the bar, kept dark (sky-ground.ts). */
+
+  /* Solid, so the sections row can mask what scrolls under it with the same
+     colour; warm near-black at rest, never #000. page.ts moves --bg with the
+     light, and the 600 ms ease on background-color carries it. */
+  #dock { --bg: #0f0d0a; background: var(--bg); }
+
+  /* The date's steps: one capsule, the day between its two chevrons, and
+     Today only when the day isn't today. */
+  #dock .edge-left { padding: 0.15rem 0.75rem 0.65rem; }
+  #dock .edge-left .stepper {
+    order: -1; flex: 0 0 auto; justify-content: flex-start; gap: 0;
+    border-radius: var(--r-pill); background: var(--fill);
+  }
+  #dock .edge-left .stepper .chip { background: none; }
+  #dock .edge-left .stepper .chip:hover { background: var(--fill-hover); }
+  #dock .chip-step svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
+  #dock #day-back, #dock #day-forward { min-width: var(--hit); padding-inline: 0; display: inline-grid; place-items: center; }
+  #dock #chip-date { padding-inline: 0.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #dock #chip-today { margin-left: auto; }
+  #dock #chip-today:disabled { opacity: 0; pointer-events: none; }
+
+  /* The strip is a ruler too: an hour tick along its foot, a taller one every
+     six, so 06:00, noon and 18:00 can be found by eye. Mid-grey reads on the
+     pale day and on the night alike. */
+  #dock .scout-slider {
+    background-image:
+      var(--scout-ticks, none),
+      repeating-linear-gradient(to right, rgb(128 128 128 / 0.6) 0 1px, transparent 1px calc(100% / 4)),
+      repeating-linear-gradient(to right, rgb(128 128 128 / 0.42) 0 1px, transparent 1px calc(100% / 24)),
+      var(--scout-shade, linear-gradient(to right, transparent, transparent)),
+      var(--scout-track, linear-gradient(to right, #0a0a0c, #0a0a0c));
+    background-size: 100% 40%, 100% 9px, 100% 5px, auto, auto;
+    background-position: left bottom, left bottom, left bottom, 0 0, 0 0;
+    background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat;
+  }
+
+  /* The five sections: one capsule of words, the open one under a thumb that
+     glides (lib/ui/segments.ts). It holds at the top of the sheet's scroll,
+     the ground drawn round it so rows pass under it cleanly. */
+  .sections {
+    position: sticky; top: 0.45rem; z-index: 4;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    margin: 0.7rem 0 0.4rem; padding: 3px;
+    border-radius: var(--r-pill);
+    background: none; isolation: isolate;
+  }
+  /* The pill (::after) on a square of the ground (::before), so what
+     scrolls under the stuck tabs is gone at the corners too: a spread
+     shadow is rounded there. Both sit under the thumb and the words. */
+  .sections::before, .sections::after {
+    content: ''; position: absolute; z-index: -1; inset: -0.45rem -0.9rem;
+    background: var(--bg); transition: background-color 600ms ease;
+  }
+  .sections::after { inset: 0; border-radius: inherit; background: color-mix(in oklab, var(--fg) 7%, var(--bg)); }
+  .sections button {
+    position: relative; z-index: 1; appearance: none; border: 0; background: none; cursor: pointer;
+    min-height: calc(var(--hit) - 6px); padding: 0 0.2rem; border-radius: var(--r-pill);
+    font-family: var(--font-ui); font-size: var(--t-caption-2); font-weight: 500; color: var(--secondary);
+    transition: color 160ms var(--ease);
+  }
+  .sections button:hover { color: var(--fg); }
+  .sections button[aria-selected='true'] { color: var(--fg); font-weight: 600; }
+  .sections button:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+  .sections :global(.seg-thumb) { background: color-mix(in oklab, var(--fg) 16%, var(--bg)); box-shadow: 0 1px 4px -1px rgb(0 0 0 / 0.5); }
+
+  /* A section is its open group; its own heading is the tab. */
+  .group { margin-top: 0; }
+  .group > summary { display: none; }
+  .group[open] > :not(summary) { animation: sectionIn 220ms var(--ease) both; }
+  @keyframes sectionIn { from { opacity: 0; translate: 0 4px; } }
+  @media (prefers-reduced-motion: reduce) { .group[open] > :not(summary) { animation: none; } }
+  /* The camera's tools are always open with their section (sections.ts). */
+  #fold-tools > summary { display: none; }
+  #fold-tools { margin-top: 0.6rem; }
+
+  /* About this view closes the Day section, as a footnote. */
+  .about-fold { margin-top: 0.6rem; }
+
+  /* The night's own switches, at the head of its section. */
+  .night-show { padding: 0.2rem 0 0.5rem; margin-bottom: 0.3rem; border-bottom: var(--hl) solid var(--separator); }
+  .night-show .note-label { margin: 0.1rem 0 0.15rem; }
+
+  /* Layers: whole-page settings at the foot, under a rule. */
+  .layers-foot { margin-top: 0.7rem; padding-top: 0.65rem; border-top: var(--hl) solid var(--separator); }
+  .layers-foot .layers-head:first-child { margin-top: 0; }
+  /* The light sweep renders the clip Time-lapse plans, so it sits at that
+     pane's foot, not in Share (five actions) or Layers (layers only). */
+  #fold-timelapse #fold-sweep { margin: 0.6rem 0 0; }
+
+  /* A term that has a tip is the tip: its word dotted underneath, like a
+     glossary entry in a notebook, and the whole word the target. No ⓘ. */
+  :is(.card-k, .facts dt):has(> .infotip) {
+    position: relative; width: fit-content;
+    text-decoration: underline dotted var(--leader); text-decoration-thickness: 1px; text-underline-offset: 3px;
+    transition: text-decoration-color 140ms;
+  }
+  :is(.card-k, .facts dt):has(> .infotip:hover, > .infotip[aria-expanded='true']) { text-decoration-color: var(--fg); }
+  :is(.card-k, .facts dt) > .infotip {
+    position: absolute; inset: -6px -6px; width: auto; height: auto; margin: 0;
+    border: 0; border-radius: 4px; background: transparent; color: transparent; font-size: 0;
+  }
+  :is(.card-k, .facts dt) > .infotip::before { content: none; }
+  :is(.card-k, .facts dt) > .infotip:focus-visible { outline: 2px solid var(--fg); outline-offset: 0; }
+
+  /* The minute, large over the map while the time moves: the app's
+     instrument readout, placed in the middle of the map the sheet leaves,
+     clear of the controls, on a soft dim so it reads over a pale map. */
+  .scrub-readout {
+    inset: auto; top: calc(var(--stage-top, 0.75rem) + 3.6rem); left: 50%; translate: -50% 0;
+    z-index: 23; padding: 1.4rem 2.6rem;
+    background: radial-gradient(closest-side, rgb(0 0 0 / 0.36), rgb(0 0 0 / 0.18) 60%, transparent);
+  }
+  @media (min-width: 821px) {
+    .scrub-readout { top: calc(var(--safe-top, 0px) + 1.6rem); left: calc(25.8rem + (100% - 25.8rem) / 2); }
+  }
+  :global(html[data-night-vision]) .scrub-readout { background: none; }
+
+  /* The time is the sheet's one big number, and a value: the data face,
+     light, at display size, with its light written under it. Play and Now
+     stand beside the pair. */
+  #dock #edge-time {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'clock play now' 'phase play now';
+    align-items: center; column-gap: 0.4rem; row-gap: 0.15rem; padding-top: 0.2rem;
+  }
+  #dock #edge-time[hidden] { display: none; }
+  #dock #chip-clock {
+    grid-area: clock; justify-self: start;
+    font-family: var(--font-data); font-weight: 300; font-size: 2.4rem; line-height: 1;
+    letter-spacing: -0.06em; font-variant-numeric: tabular-nums;
+  }
+  #dock #chip-phase { grid-area: phase; padding: 0 0 0 0.1rem; margin: 0; color: var(--secondary); font-size: var(--t-caption); }
+  #dock #chip-play { grid-area: play; }
+  #dock #chip-now { grid-area: now; }
+  @media (max-width: 640px) { #dock #chip-clock { font-size: 1.9rem; } }
+
+  .layers .layers-head:not(:first-child) { margin-top: 0.85rem; }
+
+  /* At the desk the sidebar is as tall as what it holds, so a short section
+     gives the map back the rest instead of standing as an empty column. */
+  @media (min-width: 821px) {
+    #dock { bottom: auto; max-height: calc(100% - var(--dock-floor) - var(--safe-top) - 0.9rem); }
   }
 </style>
 

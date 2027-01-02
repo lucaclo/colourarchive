@@ -29,7 +29,7 @@ const credited = favourites.length ? [] : people
     <h2 id="ph-shelf-title">Photographers</h2>
     <button type="button" class="ph-textbtn" id="ph-like" hidden={!favourites.length} data-cmdk="Photographers like my favourites" data-cmdk-keywords="similar, suggest, discover">Like these</button>
   </header>
-  <ul class="ph-row" id="ph-row">
+  <ul class="ph-row" id="ph-row" data-edges>
     {favourites.map((f) => (
       <li>
         <button type="button" class="ph-card" data-ph={f.id}>
@@ -91,7 +91,7 @@ const credited = favourites.length ? [] : people
     <div class="ph-scroll" id="ph-scroll">
       <section class="ph-sec" id="ph-yours" hidden>
         <h3>On your board <span class="n"></span></h3>
-        <ul class="ph-strip"></ul>
+        <ul class="ph-strip" data-edges></ul>
       </section>
       <section class="ph-sec" id="ph-find" hidden>
         <h3>Their work elsewhere</h3>
@@ -1033,7 +1033,7 @@ const credited = favourites.length ? [] : people
     margin: 0; font-family: var(--font-note); font-style: italic; font-weight: 500; font-size: 1.2rem; color: var(--fg);
     display: flex; flex: 1 1 auto; align-items: baseline; gap: 0.8rem;
   }
-  .ph-shelf-head h2::after { content: ''; flex: 1 1 auto; height: 1px; background: var(--separator); align-self: center; }
+  .ph-shelf-head h2::after { content: ''; flex: 1 1 auto; height: var(--hl); background: var(--separator); align-self: center; }
 
   /* :global — suggestion cards and "their work elsewhere" rows are built at
      runtime, and Astro's scoping never reaches them (memory: scoped styles). */
@@ -1064,7 +1064,7 @@ const credited = favourites.length ? [] : people
   .ph-new[hidden] { display: none; }
   .ph-plus {
     display: grid; place-items: center; font-size: 1.6rem; color: var(--muted);
-    border: 1px solid var(--separator); background: transparent;
+    border: var(--hl) solid var(--separator); background: transparent;
     background-image: var(--cropmarks-image); background-size: var(--cropmarks-size);
     background-position: var(--cropmarks-pos); background-repeat: no-repeat;
   }
@@ -1104,7 +1104,7 @@ const credited = favourites.length ? [] : people
   .ph-addrow[hidden], .ph-inline[hidden] { display: none; }
   .ph-addrow input.field { flex: 1 1 14rem; min-width: 0; min-height: var(--hit); font-size: max(16px, var(--t-body)); }
   .ph-inline input {
-    flex: 1 1 14rem; min-width: 0; background: transparent; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0;
+    flex: 1 1 14rem; min-width: 0; background: transparent; border: 0; border-bottom: var(--hl) solid var(--rule); border-radius: 0;
     color: var(--fg); font-family: var(--font-ui); font-size: max(16px, var(--t-body)); min-height: var(--hit); padding: 0 0.1rem;
   }
   .ph-inline input:focus-visible { outline: none; border-bottom-color: var(--fg); }
@@ -1164,19 +1164,19 @@ const credited = favourites.length ? [] : people
   .ph-sheet.show { opacity: 1; }
   .ph-panel {
     position: relative; width: min(64rem, 100%); height: min(92svh, 100%); display: flex; flex-direction: column;
-    background: var(--bg); border: 1px solid var(--separator); box-shadow: 0 30px 80px -30px rgb(0 0 0 / 0.7);
+    background: var(--bg); border: var(--hl) solid var(--separator); box-shadow: 0 30px 80px -30px rgb(0 0 0 / 0.7);
     transform: translateY(8px); transition: transform 180ms var(--ease);
   }
   .ph-sheet.show .ph-panel { transform: none; }
   @media (prefers-reduced-motion: reduce) { .ph-sheet, .ph-panel { transition: opacity 120ms linear; transform: none; } }
-  .ph-head { padding: 1.4rem 1.6rem 1rem; border-bottom: 1px solid var(--separator); }
+  .ph-head { padding: 1.4rem 1.6rem 1rem; border-bottom: var(--hl) solid var(--separator); }
   .ph-close {
     position: absolute; top: 0.7rem; right: 0.7rem; z-index: 2; width: var(--hit); height: var(--hit);
     border: 0; background: none; color: var(--fg); font-size: 1.6rem; line-height: 1; cursor: pointer;
   }
   .ph-title { margin: 0 2.5rem 0.4rem 0; font-family: var(--font-display); font-style: var(--title-style); font-weight: var(--title-weight); font-size: clamp(1.7rem, 4vw, 2.6rem); line-height: 1.05; }
   .ph-title button { all: unset; cursor: text; }
-  .ph-title button:focus-visible { outline: 1px solid var(--rule); outline-offset: 4px; }
+  .ph-title button:focus-visible { outline: var(--hl) solid var(--rule); outline-offset: 4px; }
   .ph-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 1rem; font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--secondary); }
   .ph-star { background: none; border: 0; padding: 0; min-height: var(--hit); cursor: pointer; color: var(--secondary); font: inherit; }
   .ph-star[aria-pressed='true'] { color: var(--fg); }
@@ -1202,7 +1202,7 @@ const credited = favourites.length ? [] : people
     display: flex; align-items: baseline; gap: 0.6rem;
   }
   .ph-sec h3 .n { font-family: var(--font-label); font-style: normal; font-size: var(--t-caption); color: var(--muted); }
-  .ph-sec h3::after { content: ''; flex: 1 1 auto; height: 1px; background: var(--separator); align-self: center; }
+  .ph-sec h3::after { content: ''; flex: 1 1 auto; height: var(--hl); background: var(--separator); align-self: center; }
   .ph-strip { list-style: none; margin: 0; padding: 0; display: flex; gap: 0.5rem; overflow-x: auto; }
   .ph-strip :global(li) { flex: 0 0 auto; }
   .ph-strip :global(img) { display: block; height: 96px; width: auto; }
@@ -1231,15 +1231,15 @@ const credited = favourites.length ? [] : people
   }
   .ph-end { margin: -0.6rem 0 1.8rem; font-family: var(--font-note); font-style: italic; font-size: var(--t-footnote); color: var(--secondary); }
   .ph-end[hidden] { display: none; }
-  .ph-foot { margin-top: 2.5rem; padding-top: 0.6rem; border-top: 1px solid var(--separator); }
+  .ph-foot { margin-top: 2.5rem; padding-top: 0.6rem; border-top: var(--hl) solid var(--separator); }
   .ph-danger:hover { color: #e0603a; }
 
   .ph-find-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.9rem; }
   .ph-find-list :global(.ph-note) { margin: 0; font-family: var(--font-note); font-style: italic; font-size: var(--t-footnote); color: var(--secondary); }
-  .ph-find-list :global(.ph-find) { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; border-bottom: 1px solid var(--separator); padding-bottom: 0.9rem; }
+  .ph-find-list :global(.ph-find) { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; border-bottom: var(--hl) solid var(--separator); padding-bottom: 0.9rem; }
   .ph-find-list :global(.ph-find-thumbs) { display: flex; gap: 3px; }
   .ph-find-list :global(.ph-find-thumbs img) { width: 64px; height: 64px; object-fit: cover; display: block; }
-  .ph-find-list :global(.ph-find-empty) { width: 198px; height: 64px; align-items: center; justify-content: center; border: 1px solid var(--separator); font-family: var(--font-note); font-style: italic; font-size: var(--t-caption); color: var(--muted); }
+  .ph-find-list :global(.ph-find-empty) { width: 198px; height: 64px; align-items: center; justify-content: center; border: var(--hl) solid var(--separator); font-family: var(--font-note); font-style: italic; font-size: var(--t-caption); color: var(--muted); }
   .ph-find-list :global(.ph-find-text) { flex: 1 1 10rem; display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
   .ph-find-list :global(.ph-find-name) { font-family: var(--font-note); font-style: italic; font-size: 1.05rem; color: var(--fg); text-decoration: none; }
   .ph-find-list :global(.ph-find-note) { font-family: var(--font-ui); font-size: var(--t-caption); color: var(--muted); }
@@ -1254,11 +1254,11 @@ const credited = favourites.length ? [] : people
   .ph-pick { list-style: none; margin: 0 0 1.2rem; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .ph-pick :global(button) { all: unset; cursor: pointer; display: block; position: relative; opacity: 0.4; transition: opacity 140ms; }
   .ph-pick :global(button[aria-pressed='true']) { opacity: 1; box-shadow: 0 0 0 2px var(--fg); }
-  .ph-pick :global(button:focus-visible) { outline: 1px solid var(--rule); outline-offset: 3px; }
+  .ph-pick :global(button:focus-visible) { outline: var(--hl) solid var(--rule); outline-offset: 3px; }
   .ph-pick :global(img) { display: block; height: 84px; width: auto; }
   .ph-chips { list-style: none; margin: 0 0 0.4rem; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem 0.5rem; }
   .ph-chips :global(button) {
-    background: none; border: 1px solid var(--separator); border-radius: 2px; cursor: pointer; color: var(--fg);
+    background: none; border: var(--hl) solid var(--separator); border-radius: 2px; cursor: pointer; color: var(--fg);
     font-family: var(--font-note); font-style: italic; font-size: var(--t-footnote); padding: 0.35rem 0.7rem; min-height: 36px;
   }
   .ph-chips :global(button:hover) { border-color: var(--fg); }
@@ -1271,7 +1271,7 @@ const credited = favourites.length ? [] : people
   .ph-igc-form label { display: grid; gap: 0.1rem; }
   .ph-igc-form label span { font-family: var(--font-note); font-style: italic; font-size: var(--t-footnote); color: var(--secondary); }
   .ph-igc-form input {
-    background: transparent; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; color: var(--fg);
+    background: transparent; border: 0; border-bottom: var(--hl) solid var(--rule); border-radius: 0; color: var(--fg);
     font-family: var(--font-ui); font-size: max(16px, var(--t-body)); min-height: var(--hit); padding: 0 0.1rem;
   }
   .ph-igc-form input:focus-visible { outline: none; border-bottom-color: var(--fg); }
@@ -1279,14 +1279,14 @@ const credited = favourites.length ? [] : people
   .ph-ig-list { list-style: none; margin: 0; padding: 0; }
   .ph-ig-list :global(.ph-ig-row) {
     display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: baseline; gap: 0 0.8rem;
-    min-height: var(--hit); padding: 0.45rem 0; border-bottom: 1px solid var(--separator); cursor: pointer;
+    min-height: var(--hit); padding: 0.45rem 0; border-bottom: var(--hl) solid var(--separator); cursor: pointer;
   }
   .ph-ig-list :global(.ph-ig-row.known) { opacity: 0.5; cursor: default; }
   .ph-ig-list :global(input) { accent-color: var(--fg); width: 1.05rem; height: 1.05rem; align-self: center; }
   .ph-ig-list :global(.ph-ig-name) { font-family: var(--font-note); font-style: italic; font-size: 1.02rem; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ph-ig-list :global(.ph-ig-line) { font-family: var(--font-label); font-size: var(--t-caption-2); color: var(--muted); white-space: nowrap; }
   .ph-ig-list :global(a) { color: var(--secondary); text-decoration: none; padding: 0 0.3rem; }
-  .ph-ig-foot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.8rem 1.6rem calc(env(safe-area-inset-bottom, 0px) + 0.9rem); border-top: 1px solid var(--separator); }
+  .ph-ig-foot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.8rem 1.6rem calc(env(safe-area-inset-bottom, 0px) + 0.9rem); border-top: var(--hl) solid var(--separator); }
   .ph-ig-foot .ph-note { margin: 0; }
   @media (max-width: 640px) {
     .ph-ig-foot { padding-inline: 1rem; }
@@ -1300,7 +1300,7 @@ const credited = favourites.length ? [] : people
   .ph-bar i { display: block; height: 100%; width: 0; background: var(--fg); transition: width 200ms; }
   .ph-progress span { font-family: var(--font-note); font-style: italic; font-size: var(--t-footnote); color: var(--secondary); }
   .ph-sug-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.6rem; }
-  .ph-sug-list :global(.ph-sugcard) { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 0.6rem 1.4rem; padding-bottom: 1.6rem; border-bottom: 1px solid var(--separator); }
+  .ph-sug-list :global(.ph-sugcard) { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 0.6rem 1.4rem; padding-bottom: 1.6rem; border-bottom: var(--hl) solid var(--separator); }
   .ph-sug-list :global(.ph-sugcard.done) { opacity: 0.55; }
   .ph-sug-list :global(.ph-sug-thumbs) { grid-row: span 2; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
   .ph-sug-list :global(.ph-sug-thumbs img) { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }

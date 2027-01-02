@@ -36,7 +36,7 @@
      runtime, so these are global, all under .updates. */
   .updates {
     width: min(92vw, 26rem); max-width: none; max-height: 92svh; padding: 0;
-    border: 1px solid var(--glass-edge); border-radius: var(--r-lg);
+    border: var(--hl) solid var(--glass-edge); border-radius: var(--r-lg);
     background: var(--bg); color: var(--fg);
   }
   .updates::backdrop { background: rgb(0 0 0 / 0.72); }
@@ -57,9 +57,9 @@
   .updates-rows { margin: 0; }
   .updates-row {
     display: grid; grid-template-columns: 6rem minmax(0, 1fr) auto; align-items: baseline; gap: 0.75rem;
-    padding: 0.6rem 0; border-top: 1px solid var(--separator);
+    padding: 0.6rem 0; border-top: var(--hl) solid var(--separator);
   }
-  .updates-row:last-child { border-bottom: 1px solid var(--separator); }
+  .updates-row:last-child { border-bottom: var(--hl) solid var(--separator); }
   .updates-row dt { font-family: var(--font-ui); font-size: var(--t-caption); color: var(--muted); }
   .updates-row dd { margin: 0; }
   .updates-value { font-family: var(--font-data); font-style: normal; font-size: var(--t-footnote); color: var(--fg); overflow-wrap: anywhere; }

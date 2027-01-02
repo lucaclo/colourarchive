@@ -340,7 +340,7 @@ code, kbd, samp { font-family: var(--font-data); }
 }
 .archive-empty[hidden] { display: none; }
 .archive-empty-clear {
-  appearance: none; cursor: pointer; border: 1px solid var(--glass-edge); background: var(--fill); color: var(--fg);
+  appearance: none; cursor: pointer; border: var(--hl) solid var(--glass-edge); background: var(--fill); color: var(--fg);
   font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500;
   min-height: var(--hit); padding: 0 1.2rem; border-radius: var(--r-pill);
   transition: transform 110ms ease-out;
@@ -673,7 +673,7 @@ code, kbd, samp { font-family: var(--font-data); }
   max-width: min(90vw, 30rem);
   background: var(--glass-bg-strong);
   color: var(--fg);
-  border: 1px solid var(--glass-edge); border-radius: var(--r-md); box-shadow: var(--glass-shadow);
+  border: var(--hl) solid var(--glass-edge); border-radius: var(--r-md); box-shadow: var(--glass-shadow);
   /* Regular variant, matching the topbar's own fix — this is text-heavy
      metadata floating over photographs, the same case. */
   backdrop-filter: blur(20px) saturate(1.2);
@@ -761,6 +761,220 @@ body.has-tabbar .meta { bottom: calc(var(--tabbar-space) + 0.5rem); }
 body:has(dialog:modal, [data-modal]:not([hidden]):not([data-ring])) .cursor-ring { display: none; }
 @media (prefers-reduced-motion: reduce) { .cursor-ring { transition: opacity 150ms linear; } }
 
+/* --- Round 20 A: pointer and keyboard --- */
+/* replica/round-20/plan.md, Batch A and L3. The scripts are in src/lib/ui:
+   ring.ts, focus-glide.ts, tips.ts, menu-blink.ts and resizing.ts. */
+:root { --leave: 120ms cubic-bezier(0.4, 0, 1, 1); }   /* how a popover goes */
+
+/* D1. Where the ring is the pointer (`.wraps`, lib/ui/ring.ts) it takes the
+   shape of what it is over: a control's rounded rect, filled; a viewfinder
+   over a photograph; the plain ring elsewhere. It is placed by `translate`
+   with its size inline, and travels only while `.snap` is on, so moving
+   freely it stays exactly on the pointer. */
+.cursor-ring.wraps {
+  transform: none; translate: -100px -100px; border-radius: 13px;
+  transition: width 300ms var(--spring-move), height 300ms var(--spring-move), border-radius 300ms var(--spring-move),
+    opacity 160ms var(--ease), background-color 200ms var(--ease), border-color 200ms var(--ease), scale 160ms var(--ease);
+}
+.cursor-ring.wraps.snap {
+  transition: translate 300ms var(--spring-move), width 300ms var(--spring-move), height 300ms var(--spring-move),
+    border-radius 300ms var(--spring-move), opacity 160ms var(--ease), background-color 200ms var(--ease),
+    border-color 200ms var(--ease), scale 160ms var(--ease);
+}
+.cursor-ring.wraps.wrap { background-color: color-mix(in oklab, var(--fg) 14%, transparent); border-color: transparent; mix-blend-mode: normal; }
+.cursor-ring.wraps.vf { border-color: transparent; mix-blend-mode: normal; }
+.cursor-ring.wraps.down { scale: 0.94; }
+.cursor-ring > i {
+  position: absolute; width: 9px; height: 9px; border: 0 solid #fff; opacity: 0;
+  filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.8)); transition: opacity 160ms var(--ease);
+}
+.cursor-ring > i:nth-of-type(1) { left: -1px; top: -1px; border-left-width: 1.5px; border-top-width: 1.5px; }
+.cursor-ring > i:nth-of-type(2) { right: -1px; top: -1px; border-right-width: 1.5px; border-top-width: 1.5px; }
+.cursor-ring > i:nth-of-type(3) { left: -1px; bottom: -1px; border-left-width: 1.5px; border-bottom-width: 1.5px; }
+.cursor-ring > i:nth-of-type(4) { right: -1px; bottom: -1px; border-right-width: 1.5px; border-bottom-width: 1.5px; }
+.cursor-ring > b {
+  position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px; border-radius: 50%;
+  background: #fff; opacity: 0; transition: opacity 160ms var(--ease);
+}
+.cursor-ring.vf > i { opacity: 1; }
+.cursor-ring.vf > b { opacity: 0.9; }
+/* D13: typing in a field puts the ring away until the mouse moves. With
+   Reduce Motion it doesn't travel: it fades out of one shape (`.swap`) and
+   into the next. */
+.cursor-ring.typing, .cursor-ring.swap { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .cursor-ring.wraps, .cursor-ring.wraps.snap { transition: opacity 90ms linear; }
+}
+
+/* D4. One ring follows the keyboard's focus (lib/ui/focus-glide.ts) and stands
+   in for the control's own outline (`[data-glide]`) while it is there. */
+.focus-glide {
+  position: fixed; top: 0; left: 0; z-index: 9997; pointer-events: none;
+  border: 2px solid var(--fg); opacity: 0;
+  transition: opacity 140ms var(--ease);
+}
+.focus-glide.go {
+  transition: translate 340ms var(--spring-move), width 340ms var(--spring-move), height 340ms var(--spring-move),
+    border-radius 340ms var(--spring-move), opacity 140ms var(--ease);
+}
+.focus-glide.on { opacity: 1; }
+[data-glide]:focus-visible { outline-color: transparent !important; }
+body:has(dialog:modal) .focus-glide { display: none; }
+
+/* D10. An icon's name, in paper under it (lib/ui/tips.ts). */
+.icon-tip {
+  position: fixed; top: 0; left: 0; z-index: 9996; pointer-events: none;
+  width: max-content; max-width: min(20rem, calc(100vw - 16px)); padding: 0.3rem 0.6rem; border-radius: 8px;
+  background: color-mix(in oklab, var(--fg) 94%, transparent); color: var(--bg);
+  font-family: var(--font-ui); font-size: var(--t-caption); font-weight: 500; line-height: 1.4;
+  opacity: 0; translate: 0 -3px;
+  transition: opacity 120ms var(--ease), translate 200ms var(--ease);
+}
+.icon-tip.above { translate: 0 3px; }
+.icon-tip.show { opacity: 1; translate: none; }
+.icon-tip.warm { transition: none; }
+@media (prefers-reduced-motion: reduce) { .icon-tip, .icon-tip.above { translate: none; } }
+
+/* D13. A menu's chosen row: its highlight off for a moment, then back, then
+   the menu goes (lib/ui/menu-blink.ts). Both steps are cuts. */
+.menu-blink { background-color: transparent !important; outline-color: transparent !important; }
+:is(.menu-blink, .menu-blinked) { transition: none !important; }
+/* Nothing springs while the window is being resized (lib/ui/resizing.ts). */
+html.resizing *, html.resizing *::before, html.resizing *::after { transition: none !important; }
+
+/* L3. Popovers grow from the control that opened them and leave faster than
+   they came: out in 120 ms, a fade and a slight scale. The brand menu, Genres
+   and the colour filter (a `.show` class) keep their entrance and leave
+   quicker. Those opened by un-hiding grow in with @starting-style and hold
+   their `display` while they go: the viewer's Chapter and Album menus, the
+   select bar's Album and Sort, and the Book's Print; Inspiration's add row
+   and Match's More downloads keep their popIn and gain the exit. Scout's
+   Layers and Share do the same in scout.astro. */
+.brand-pop:not(.show), .genre-menu:not(.show) { transition: transform var(--leave), opacity var(--leave); }
+.lb-chapters, .book-printpop {
+  transition: opacity 160ms var(--ease), scale 280ms var(--spring-move), display 280ms allow-discrete;
+}
+.lb-chapters, .book-printpop { transform-origin: top right; }
+.lb-chapters.sel-albums { transform-origin: bottom center; }
+@media (max-width: 900px) { .lightbox .lb-chapters { transform-origin: bottom right; } }
+@starting-style {
+  .lb-chapters:not([hidden]), .book-printpop:not([hidden]) { opacity: 0; scale: 0.94; }
+}
+:is(.lb-chapters, .book-printpop, .ph-addrow, .mx-more-menu)[hidden] {
+  opacity: 0; scale: 0.96; pointer-events: none;
+  transition: opacity var(--leave), scale var(--leave), display var(--leave) allow-discrete;
+}
+/* The phone's More (Overview, Get the app, Insights) grows in with popIn. */
+@media (max-width: 640px) {
+  .topbar .tb-actions:not(.open) {
+    opacity: 0; scale: 0.96; transform-origin: top right;
+    transition: opacity var(--leave), scale var(--leave), display var(--leave) allow-discrete;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.lb-chapters, .book-printpop, .ph-addrow, .mx-more-menu)[hidden], .topbar .tb-actions:not(.open) { scale: none; }
+  @starting-style { .lb-chapters:not([hidden]), .book-printpop:not([hidden]) { scale: none; } }
+}
+
+/* Round 20 C: phone, type, the Mac window, list items (replica/round-20/plan.md).
+   Nothing here moves on load, and nothing new is written on the screen. */
+
+/* D9. Type set as a printer would. Titles break into even lines; notes and
+   captions never leave a word alone on the last; quote marks hang outside the
+   edge (Safari); figures in Fraunces running text are the face's old-style
+   ones, never in data. Selection, the caret and native checks take Scout's
+   amber. */
+:root {
+  --amber: #c1863c;
+  --sel: color-mix(in oklab, var(--amber) 45%, transparent);
+  caret-color: var(--amber);
+  accent-color: var(--amber);
+}
+::selection { background: var(--sel); color: var(--fg); }
+:where(h1, h2, h3, .chapter-title, .ph-title) { text-wrap: balance; }
+:where(p, figcaption, blockquote, dd, [class*='note']) { text-wrap: pretty; }
+:where(blockquote, q, .note-label, [class*='note']:not(input, textarea, button)) { hanging-punctuation: first last; }
+:where(.cover-kicker, .chapter-index, .note-label) { font-variant-numeric: oldstyle-nums proportional-nums; }
+
+/* D13. No grey flash on a tap (the press spring is the answer); two quick taps
+   on a control stay two taps; double-clicking a control selects nothing,
+   while captions, EXIF and notes stay selectable; the page doesn't shift
+   sideways when a sheet locks it (Scout, a fixed map, has no page to keep). */
+html { -webkit-tap-highlight-color: transparent; }
+html:not(:has(.scout-stage)) { scrollbar-gutter: stable; }
+:where(button, a[href], summary, label, select, [role='button'], [role='tab'], [role='menuitem'], [role='option'], input[type='checkbox'], input[type='radio']) { touch-action: manipulation; }
+:where(button:not(.fact-search), summary, [role='button'], [role='tab'], [role='menuitem'], [role='option'], .btn, .tab,
+  label:has(> input[type='checkbox'], > input[type='radio'])) { -webkit-user-select: none; user-select: none; }
+/* A missing picture keeps its placeholder, not the broken-image icon
+   (Layout.astro marks it). */
+img.img-broken { opacity: 0 !important; }
+
+/* D5. The current tab's icon is the filled one (TabBar.astro). */
+.tab svg .solid { fill: currentColor; }
+
+/* D11. In the Mac app the page runs to the window's top edge and the window's
+   buttons sit in the top bar's first row (desktop/main.cjs: hiddenInset). The
+   row starts past them; the bar's empty strip drags the window, its controls
+   don't. Pages without a top bar keep a 28 px strip at the top that drags.
+   Full screen hides the buttons, so nothing is padded (html.mac-full). */
+html.mac-app body::before {
+  content: ''; position: fixed; top: 0; left: 0; right: 0; height: 28px; z-index: 0;
+  pointer-events: none; -webkit-app-region: drag;
+}
+html.mac-app :is(.topbar, .zn-top) { -webkit-app-region: drag; }
+html.mac-app :is(button, a[href], input, select, textarea, summary, label, [role='button'], [role='tab'], [role='slider'], [tabindex]:not([tabindex='-1']), #dock) { -webkit-app-region: no-drag; }
+html.mac-app:not(.mac-full) .topbar { padding-left: max(var(--edge), 76px); }
+html.mac-app:not(.mac-full) .zn-top { padding-left: max(var(--edge), 76px); }
+/* Get the app's first row is its home link, inside a 24 px page edge. */
+html.mac-app:not(.mac-full) .get-home { margin-left: calc(76px - var(--sp-5)); }
+/* Pages with no top bar: the viewer's count starts after the buttons, and Scout's
+   sidebar starts under them (the map still reaches the top). */
+html.mac-app:not(.mac-full) .lb-where { left: max(var(--lb-edge), 76px); }
+@media (min-width: 821px) {
+  html.mac-app:not(.mac-full) #dock { top: calc(var(--safe-top) + 0.9rem + 28px); }
+  html.mac-app:not(.mac-full) #dock:has(#panel[hidden]) { max-height: calc(100% - var(--dock-floor) - var(--safe-top) - 0.9rem - 28px); }
+}
+
+/* L4. On a 2× screen the rules and glass edges are half a pixel: one device
+   pixel, as Apple draws its separators. --hl is the width they're drawn at. */
+:root { --hl: 1px; }
+@media (min-resolution: 2dppx) { :root { --hl: 0.5px; } }
+
+/* L5. Scrubbers thicken under the hand: the track 4 → 8 px while hovered or
+   held, the thumb 1.15×, on the press spring (Scout's time bar in scout.astro,
+   the moving photo's trim here). Reduce Motion: they change at once. */
+input.range:not([data-instrument])::-webkit-slider-runnable-track { transition: height 360ms var(--spring-press); }
+input.range:not([data-instrument])::-webkit-slider-thumb { transition: scale 360ms var(--spring-press), margin-top 360ms var(--spring-press); }
+input.range:not([data-instrument]):is(:hover, :active)::-webkit-slider-runnable-track { height: 8px; }
+input.range:not([data-instrument]):is(:hover, :active)::-webkit-slider-thumb { margin-top: -6px; scale: 1.15; }
+input.range:not([data-instrument])::-moz-range-track, input.range:not([data-instrument])::-moz-range-progress { transition: height 360ms var(--spring-press); }
+input.range:not([data-instrument]):is(:hover, :active)::-moz-range-track,
+input.range:not([data-instrument]):is(:hover, :active)::-moz-range-progress { height: 8px; }
+input.range:not([data-instrument]):is(:hover, :active)::-moz-range-thumb { scale: 1.15; }
+.mm-rail, .mm-span { transition: height 360ms var(--spring-press), margin-top 360ms var(--spring-press); }
+.mm-track:is(:hover, :active) :is(.mm-rail, .mm-span) { height: 8px; margin-top: -4px; }
+.mm-handle::before { transition: scale 360ms var(--spring-press); }
+.mm-track:is(:hover, :active) .mm-handle::before { scale: 1.15; }
+/* One rule per engine: a list with a pseudo-element the browser doesn't know
+   is dropped whole. */
+@media (prefers-reduced-motion: reduce) {
+  input.range:not([data-instrument])::-webkit-slider-runnable-track, input.range:not([data-instrument])::-webkit-slider-thumb { transition: none; }
+  input.range:not([data-instrument])::-moz-range-track, input.range:not([data-instrument])::-moz-range-progress, input.range:not([data-instrument])::-moz-range-thumb { transition: none; }
+  .mm-rail, .mm-span, .mm-handle::before { transition: none; }
+}
+
+/* L7. Squircle corners on cards, sheets, popovers and tiles with a radius of
+   22 px or less, where the engine draws them (Chromium, so the Mac app);
+   Safari keeps round corners. Pills and circles stay round. */
+@supports (corner-shape: squircle) {
+  :where(
+    /* sheets */ .meta, .lb-notes, .mm-controls, .cmdk-sheet, .fb, .updates, .zn-dialog, .removed-sheet, .ph-panel, .rc-card, #dock, .panel, .photos, .monthgrid, .glossary, .group-tray,
+    /* popovers */ .genre-menu, .brand-pop, .lb-chapters, .topbar .tb-actions, .cf-pop, .cf-tray, .mx-more-menu, .book-printpop, .layers, .share-menu, .datepop, .results, .star-info, .icon-tip,
+    /* cards */ .card, .album-note, .lb-note.has-why, .inbox-note, .scout-mapmsg, .lb-caption, .book-pagectl, .book-rhymes, .book-floor, .wx,
+    /* tiles */ .tool-tabs, .tool-tabs button, .bm-item, .lbc-opt, .genre-menu li, .cmdk-item, .mine-grid button
+  ) { corner-shape: squircle; }
+}
+
 /* The bar itself is clear — only a soft scrim for the status area — and the
    controls sit in glass capsules. It carries the page's own tools, never the
    app's navigation (that is the tab bar's job, the same on every page), so on
@@ -795,17 +1009,17 @@ body:has(dialog:modal, [data-modal]:not([hidden]):not([data-ring])) .cursor-ring
 .tb-group {
   display: flex; align-items: center; gap: 2px;
   min-height: var(--hit); padding: 4px; border-radius: var(--r-pill);
-  background: var(--glass-bg); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+  background: var(--glass-bg); border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
-.tb-sep { width: 1px; height: 1.25rem; background: var(--separator); margin: 0 var(--sp-1); flex: 0 0 auto; }
+.tb-sep { width: var(--hl); height: 1.25rem; background: var(--separator); margin: 0 var(--sp-1); flex: 0 0 auto; }
 /* A single control on its own capsule (Insights). */
 .tb-button {
   appearance: none; cursor: pointer; font: inherit;
   display: inline-flex; align-items: center; gap: 0.45rem;
   min-height: var(--hit); padding: 0 1rem 0 0.85rem; border-radius: var(--r-pill);
   font-size: var(--t-footnote); font-weight: 500; color: var(--fg); white-space: nowrap;
-  background: var(--glass-bg); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+  background: var(--glass-bg); border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   transition: background var(--dur-fast) var(--ease), transform 120ms ease-out;
 }
@@ -857,7 +1071,7 @@ body:has(dialog:modal, [data-modal]:not([hidden]):not([data-ring])) .cursor-ring
 .tabbar-tabs, .tabbar-add {
   background: var(--glass-bg);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-edge);
+  border: var(--hl) solid var(--glass-edge);
   box-shadow: var(--glass-shadow);
 }
 .tabbar-tabs {
@@ -898,7 +1112,7 @@ body:has(dialog:modal, [data-modal]:not([hidden]):not([data-ring])) .cursor-ring
   background: color-mix(in oklab, var(--accent-mix) 16%, var(--fill-hover));
   view-transition-name: tab-pill;
 }
-.tab[aria-current='page'] svg { stroke-width: 1.9; }
+/* Its icon is the filled one now (D5, below), at the same line weight. */
 .tabbar-add {
   display: grid; place-items: center;
   width: var(--tabbar-h); height: var(--tabbar-h); border-radius: 50%;
@@ -1009,7 +1223,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 .insights-inner > :not(.insights-close, h2, .insights-sub) { grid-column: 1 / -1; }
 .insights-inner h2 { grid-column: 1; grid-row: 1; font-family: var(--font-display); font-style: var(--title-style); font-weight: var(--title-weight); font-size: var(--t-title-1); line-height: 1; margin: 0; }
 .insights-sub { grid-column: 1 / -1; grid-row: 2; font-family: var(--font-data); color: var(--secondary); font-size: var(--t-footnote); margin: 0.9rem 0 2.6rem; }
-.insights section { margin: 0; padding: 1.3rem 0 1.8rem; border-top: 1px solid var(--rule); }
+.insights section { margin: 0; padding: 1.3rem 0 1.8rem; border-top: var(--hl) solid var(--rule); }
 .insights h3 { font-family: var(--font-note); font-style: italic; font-size: 1.15rem; font-weight: 500; color: var(--fg); margin: 0 0 1rem; }
 @media (min-width: 1100px) {
   .insights-inner { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row dense; }
@@ -1052,7 +1266,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 @media (prefers-reduced-motion: reduce) {
   .insights.show .ins-band, .insights.show .ins-band-label { animation: none; }
 }
-.insights h3 .only { font-family: var(--font-ui); font-style: normal; border: 1px solid var(--rule); border-radius: 999px; padding: 1px 7px; margin-left: 6px; font-size: var(--t-caption); letter-spacing: 0; color: var(--secondary); }
+.insights h3 .only { font-family: var(--font-ui); font-style: normal; border: var(--hl) solid var(--rule); border-radius: 999px; padding: 1px 7px; margin-left: 6px; font-size: var(--t-caption); letter-spacing: 0; color: var(--secondary); }
 /* One column no wider than the section: a long camera name ellipsises rather
    than pushing its count off a phone's edge. */
 .insights .stat { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
@@ -1146,7 +1360,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 .insights .gear-body .num { color: var(--muted); margin-left: 0.4rem; }
 .insights .gear-note { color: var(--muted); font-size: var(--t-caption); line-height: 1.4; }
 /* Issue #144: Your look. Built at runtime, hence here rather than scoped. */
-.ins-drift-ch + .ins-drift-ch { margin-top: 0.9rem; padding-top: 0.9rem; border-top: 1px solid var(--separator); }
+.ins-drift-ch + .ins-drift-ch { margin-top: 0.9rem; padding-top: 0.9rem; border-top: var(--hl) solid var(--separator); }
 .ins-drift-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 0 0 0.6rem; font-size: var(--t-footnote); }
 .ins-drift-head .btn { margin-right: -0.85rem; }
 .ins-drift ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
@@ -1155,7 +1369,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 .insights-close {
   grid-column: -2 / -1; grid-row: 1; justify-self: end; align-self: center;
   position: sticky; top: var(--edge); z-index: 2; width: var(--hit); height: var(--hit); border-radius: 50%;
-  border: 1px solid var(--glass-edge); background: var(--glass-bg); box-shadow: var(--glass-shadow);
+  border: var(--hl) solid var(--glass-edge); background: var(--glass-bg); box-shadow: var(--glass-shadow);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   color: var(--fg); font-size: 1.2rem; cursor: pointer;
   transition: background var(--dur-fast) var(--ease);
@@ -1199,7 +1413,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 .genre-menu {
   position: absolute; top: calc(100% + 0.6rem); left: 50%;
   margin: 0; padding: 0.35rem; list-style: none; z-index: 60;
-  background: var(--glass-bg-strong); border: 1px solid var(--glass-edge);
+  background: var(--glass-bg-strong); border: var(--hl) solid var(--glass-edge);
   border-radius: var(--r-md); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   box-shadow: var(--glass-shadow), 0 24px 48px -12px rgb(0 0 0 / 0.5); min-width: 12rem;
   /* Origin-aware: it drops from the button that opened it, not from its own
@@ -1220,7 +1434,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 /* The open menu sits over the answers row that drops below the bar. */
 .tb-group:has(.genre-drop.open) { position: relative; z-index: 2; }
 /* Search by description heads the menu, a hairline above the genres. */
-.genre-search { padding-bottom: 0.35rem; margin-bottom: 0.35rem; border-bottom: 1px solid var(--glass-edge); }
+.genre-search { padding-bottom: 0.35rem; margin-bottom: 0.35rem; border-bottom: var(--hl) solid var(--glass-edge); }
 .genre-search .search-box { border-radius: var(--r-sm); background: var(--fill); }
 .genre-search .search-box input { width: 100%; }
 /* A search is open while the menu is shut: a dot on the button says so. */
@@ -1288,7 +1502,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
   display: inline-flex; align-items: center; gap: 1.1rem;
 }
 .cover-kicker::before, .cover-kicker::after {
-  content: ''; width: 2.2rem; height: 1px; background: var(--accent-hair);
+  content: ''; width: 2.2rem; height: var(--hl); background: var(--accent-hair);
 }
 /* The same eyebrow opens every page header (Inspiration, Library, Print
    sequence), left-aligned there with only the leading rule. */
@@ -1352,7 +1566,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
 .cs-tip {
   position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translate(-50%, 4px);
   font-family: var(--font-ui); font-size: var(--t-caption); font-weight: 500; white-space: nowrap;
-  color: var(--fg); background: color-mix(in oklab, var(--bg) 88%, #000); border: 1px solid var(--border);
+  color: var(--fg); background: color-mix(in oklab, var(--bg) 88%, #000); border: var(--hl) solid var(--border);
   padding: 0.25rem 0.6rem; border-radius: 999px; opacity: 0; pointer-events: none;
   transition: opacity 160ms var(--ease), transform 160ms var(--ease);
 }
@@ -1420,7 +1634,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
   font-family: var(--font-ui); font-size: var(--t-caption); font-weight: 500;
   white-space: nowrap; border-radius: var(--r-xs);
   color: var(--fg); background: color-mix(in oklab, var(--bg) 80%, transparent);
-  padding: 2px 6px; border: 1px solid var(--border);
+  padding: 2px 6px; border: var(--hl) solid var(--border);
   opacity: 0; transition: opacity 140ms; pointer-events: none;
 }
 .spectrum-seg:hover .spectrum-label, .spectrum-seg:focus-visible .spectrum-label { opacity: 1; }
@@ -1560,7 +1774,7 @@ body.modal-open .tabbar { opacity: 0; pointer-events: none; transform: translate
      guideline should override. */
   -webkit-backdrop-filter: blur(10px) saturate(1.2); backdrop-filter: blur(10px) saturate(1.2);
   color: var(--fg);
-  border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+  border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
   font-size: 1.2rem; line-height: 1; width: var(--hit); height: var(--hit); padding: 0; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   opacity: 0.92;
@@ -1595,7 +1809,7 @@ a.lb-tool { text-decoration: none; }
   display: flex; align-items: center; gap: 0.7rem; max-width: calc(100vw - 2rem);
   padding: 0.5rem 0.6rem 0.5rem 0.95rem; border-radius: 999px;
   font: 500 var(--t-footnote) var(--font-ui); color: var(--fg);
-  background: color-mix(in oklab, #000 62%, transparent); border: 1px solid var(--glass-edge);
+  background: color-mix(in oklab, #000 62%, transparent); border: var(--hl) solid var(--glass-edge);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
 .lb-note[hidden] { display: none; }
@@ -1615,10 +1829,8 @@ a.lb-tool { text-decoration: none; }
 }
 .lb-nav .lb-icon { width: 22px; height: 22px; stroke-width: 1.9; }
 .insights-close { display: grid; place-items: center; }
-/* One icon, two states — the slideshow button shows what pressing it does. */
-#lb-play .pause { display: none; }
-.lightbox.playing #lb-play .tri { display: none; }
-.lightbox.playing #lb-play .pause { display: block; }
+/* One icon, two states — the slideshow button shows what pressing it does
+   (the morph between them is in Round 20 B, below). */
 .lb-tools {
   position: fixed; z-index: 81; top: var(--lb-in); right: var(--lb-edge); height: var(--lb-bar);
   display: flex; align-items: center; gap: 2px;
@@ -1634,7 +1846,7 @@ a.lb-tool { text-decoration: none; }
 /* Dark enough to read over anything: a zoomed photo, or the white background. */
 .lb-tools::before, .lb-where::before {
   content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
-  background: color-mix(in oklab, #000 82%, transparent); border: 1px solid var(--glass-edge);
+  background: color-mix(in oklab, #000 82%, transparent); border: var(--hl) solid var(--glass-edge);
   box-shadow: inset 0 1px 0 color-mix(in oklab, #fff 9%, transparent);   /* no drop shadow: it would fall on the photo */
   -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3);
 }
@@ -1650,7 +1862,7 @@ a.lb-tool { text-decoration: none; }
 .lb-tools .lb-more, .lb-tools .lb-break { display: none; }
 /* Close is the way out, not a tool: set apart by a hairline. */
 .lb-tools .lb-close { margin-left: 0.4rem; color: var(--fg); }
-.lb-tools .lb-close::before { content: ''; position: absolute; left: -0.3rem; top: 22%; bottom: 22%; width: 1px; background: var(--separator); }
+.lb-tools .lb-close::before { content: ''; position: absolute; left: -0.3rem; top: 22%; bottom: 22%; width: var(--hl); background: var(--separator); }
 /* Background: the mat and the picture on it, filled as it is now. */
 .lb-word { display: none; }
 .lb-mat .mat { fill: var(--mat, none); transition: fill 260ms ease; }
@@ -1794,7 +2006,7 @@ body.modal-open { overflow: hidden; padding-right: var(--sbw, 0px); }
   z-index: 9999; pointer-events: none;
   font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500;
   color: var(--fg); background: var(--glass-bg-strong); box-shadow: var(--glass-shadow);
-  border: 1px solid var(--glass-edge); border-radius: 999px; padding: 0.6rem 1.05rem;
+  border: var(--hl) solid var(--glass-edge); border-radius: 999px; padding: 0.6rem 1.05rem;
   /* The app's "small transient pill" tier — Scout's own .toast is the same
      idiom and gets the same value, for one consistent step between the
      10px icon-button tier and the 20px full-panel tier. */
@@ -1853,7 +2065,7 @@ body.has-tabbar .offline-pill { bottom: calc(var(--tabbar-space) + 0.25rem); }
   .tb-more {
     display: inline-flex; align-items: center; justify-content: center; order: 4; margin-left: auto;
     appearance: none; cursor: pointer; width: var(--hit); height: var(--hit); padding: 0; color: var(--fg);
-    border-radius: var(--r-pill); background: var(--glass-bg); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+    border-radius: var(--r-pill); background: var(--glass-bg); border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
     -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   }
   .tb-more svg { width: 17px; height: 17px; fill: currentColor; }
@@ -2092,7 +2304,7 @@ body.has-tabbar .offline-pill { bottom: calc(var(--tabbar-space) + 0.25rem); }
   order: 10; flex: 0 1 auto; max-width: 100%; min-width: 0;
   display: flex; align-items: center; gap: var(--sp-3);
   padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md);
-  background: var(--glass-bg-strong); border: 1px solid var(--glass-edge);
+  background: var(--glass-bg-strong); border: var(--hl) solid var(--glass-edge);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   animation: cf-tray-in 180ms var(--spring);
   transition: translate 220ms var(--spring);
@@ -2114,8 +2326,7 @@ body.has-tabbar .offline-pill { bottom: calc(var(--tabbar-space) + 0.25rem); }
 .cf-tray-list {
   flex: 1 1 auto; min-width: 0; display: flex; gap: var(--sp-2);
   overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none;
-  -webkit-mask: linear-gradient(to right, #000 calc(100% - 32px), transparent);
-          mask: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  /* Its edges fade where there's more (data-edges, Round 20 B). */
 }
 .cf-tray-list::-webkit-scrollbar { display: none; }
 .cf-tray-item {
@@ -2138,7 +2349,7 @@ body.has-tabbar .offline-pill { bottom: calc(var(--tabbar-space) + 0.25rem); }
 .cf-tray-fact {
   position: relative; appearance: none; cursor: pointer; flex: none;
   display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 7px 0 9px;
-  border: 1px solid var(--glass-edge); border-radius: var(--r-pill); background: none;
+  border: var(--hl) solid var(--glass-edge); border-radius: var(--r-pill); background: none;
   font-family: var(--font-ui); font-size: var(--t-caption); font-weight: 600; color: var(--fg); white-space: nowrap;
 }
 .cf-tray-x { color: var(--secondary); font-weight: 400; }
@@ -2332,7 +2543,7 @@ html[data-night-vision] { color-scheme: dark; }
   appearance: none; width: 100%; min-height: var(--hit);
   padding: 0 0.9rem; border-radius: var(--r-sm);
   font-family: var(--font-ui); font-size: var(--t-body); color: var(--fg);
-  background: var(--fill); border: 1px solid var(--separator);
+  background: var(--fill); border: var(--hl) solid var(--separator);
   transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), box-shadow var(--dur-med) var(--ease);
 }
 .field::placeholder { color: var(--muted); }
@@ -2382,7 +2593,7 @@ html[data-night-vision] { color-scheme: dark; }
 .page-head::before {
   content: ''; position: absolute; z-index: -1; left: 50%; bottom: 0; width: 100vw; height: calc(var(--ph-bar) + 1px);
   translate: -50% 0;
-  background: var(--glass-bg-strong); border-bottom: 1px solid var(--separator);
+  background: var(--glass-bg-strong); border-bottom: var(--hl) solid var(--separator);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   opacity: 0;
 }
@@ -2453,7 +2664,9 @@ input.switch::before {
   width: 16px; height: 16px; border-radius: var(--r-pill);
   background: #f4f1ec;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.45), 0 0 0 0.5px rgb(0 0 0 / 0.25);
-  transition: translate 440ms var(--spring-move), width 220ms var(--spring-move);
+  /* L1 (Round 20): travels on the press spring, widening 4 px while held, and
+     ticks on a phone (lib/ui/haptics.ts). */
+  transition: translate 420ms var(--spring-press), width 220ms var(--spring-press);
 }
 input.switch:checked { background: var(--switch-on, color-mix(in oklab, var(--accent-mix) 78%, var(--fg))); }
 input.switch:checked::before { translate: 14px 0; }
@@ -2589,7 +2802,7 @@ select.field option { background: var(--surface-2, #1c1b1a); color: var(--fg); }
   max-width: calc(100vw - 2rem);
   padding: 0.35rem 0.4rem 0.35rem 1rem; border-radius: var(--r-pill);
   background: var(--glass-bg-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-  box-shadow: var(--glass-shadow); border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shadow); border: var(--hl) solid var(--glass-edge);
   font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--fg);
 }
 .undo-bar[hidden] { display: none; }
@@ -2600,6 +2813,96 @@ select.field option { background: var(--surface-2, #1c1b1a); color: var(--fg); }
   font: inherit; font-weight: 600;
 }
 .undo-btn[hidden] { display: none; }
+
+/* --- Round 20 B: feedback and numbers --- */
+/* D2 Counts that roll (lib/ui/roll.ts). A place is one digit wide and one line tall;
+   its digit is a column 0 to 9 drawn here, so the element's text stays the plain
+   number, moved up by --d lines (10% of the column each). Places that open or fold
+   change width. Built only once a count changes, so the first showing is plain text. */
+.roll { display: inline-flex; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.roll-d {
+  position: relative; display: inline-block; width: var(--roll-w);
+  /* Clipped to its line, not its width: italic digits lean out of their box. */
+  clip-path: inset(0 -0.25em);
+  transition: width 420ms var(--spring-move), opacity 300ms var(--ease);
+}
+.roll-d::before { content: '0'; visibility: hidden; }
+.roll-d::after {
+  content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9'; white-space: pre; text-align: center;
+  position: absolute; left: 0; top: 0; width: var(--roll-w, auto);
+  translate: 0 calc(var(--d, 0) * -10%);
+  transition: translate 620ms var(--spring-move) var(--roll-delay, 0ms);
+}
+.roll-d.blank { width: 0; opacity: 0; }
+.roll.instant .roll-d, .roll.instant .roll-d::after { transition: none; }
+@media (prefers-reduced-motion: reduce) { .roll-d, .roll-d::after { transition: none; } }
+
+/* D3 Undo's fuse (lib/ui/undo-life.ts): burns down over the Undo window, held while
+   the bar is pointed at, in use, or the page is hidden. Inset past the pill's curve. */
+.undo-fuse {
+  position: absolute; left: 1.25rem; right: 1.25rem; bottom: 0; height: 1.5px; border-radius: 1px;
+  background: color-mix(in oklab, var(--fg) 55%, transparent); transform-origin: left; pointer-events: none;
+}
+.undo-fuse[hidden] { display: none; }
+/* L6 On touch the bar and the quiet corner notes follow a finger down (swipe-away.ts). */
+.undo-bar, .inbox-note, .album-note, .lb-note, .zn-savenote, .zn-toast, .scout-mapmsg { touch-action: none; }
+
+/* D7 Done where you pressed (lib/ui/done.ts): the icon turns into a tick that draws,
+   the word into what happened, and back. A button without an icon opens a place for
+   the tick before its word. */
+.done-tick { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; overflow: visible; }
+.done-tick path { stroke-dasharray: 20; stroke-dashoffset: 20; transition: stroke-dashoffset 160ms var(--ease); }
+.is-done .done-tick path { stroke-dashoffset: 0; transition: stroke-dashoffset 320ms 80ms var(--ease); }
+.done-over { position: absolute; opacity: 0; scale: 0.6; transition: opacity 180ms var(--ease), scale 300ms var(--spring-press); }
+.is-done .done-over { opacity: 1; scale: 1; }
+.done-base { transition: opacity 180ms var(--ease), scale 300ms var(--spring-press); }
+.is-done .done-base { opacity: 0; scale: 0.6; }
+.done-tickbox { display: inline-block; width: 0; overflow: hidden; vertical-align: -0.2em; transition: width 300ms var(--spring-move); }
+.done-tickbox .done-tick { display: block; width: 1.05em; height: 1.05em; }
+.is-done .done-tickbox { width: 1.45em; }
+.done-words { display: inline-grid; }
+.done-words > * { grid-area: 1 / 1; white-space: nowrap; transition: opacity 160ms var(--ease), translate 260ms var(--ease); }
+.done-b { opacity: 0; translate: 0 6px; }
+.is-done .done-a { opacity: 0; translate: 0 -6px; }
+.is-done .done-b { opacity: 1; translate: 0 0; }
+@media (prefers-reduced-motion: reduce) {
+  .done-tick path, .done-over, .done-base, .done-tickbox, .done-words > * { transition: none; }
+  .done-over, .is-done .done-base { scale: none; }
+  .done-words > * { translate: none; }
+}
+
+/* D6 Edges fade where there's more (lib/ui/edges.ts): a sideways row marked data-edges
+   fades 36 px on a side with more to show, and is sharp at its ends. Only while it
+   overflows (data-edges="on"). Scroll-driven where the browser can, off the main thread. */
+@property --edge-l { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --edge-r { syntax: '<length>'; inherits: false; initial-value: 0px; }
+[data-edges='on'] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--edge-l), #000 calc(100% - var(--edge-r)), transparent 100%);
+          mask-image: linear-gradient(to right, transparent 0, #000 var(--edge-l), #000 calc(100% - var(--edge-r)), transparent 100%);
+}
+@keyframes edge-l { from { --edge-l: 0px; } to { --edge-l: 36px; } }
+@keyframes edge-r { from { --edge-r: 36px; } to { --edge-r: 0px; } }
+@supports (animation-timeline: scroll(self inline)) {
+  [data-edges='on'] {
+    animation: edge-l linear both, edge-r linear both;
+    animation-timeline: scroll(self inline), scroll(self inline);
+    animation-range: 0px 36px, calc(100% - 36px) 100%;
+  }
+}
+
+/* L2 The viewer's play becomes pause: the triangle's two halves turn into the two bars
+   (#lb-play, the same four points each). Where CSS can't set `d`, the bars swap in. */
+#lb-play .pp { transition: d 220ms var(--ease); }
+#lb-play .pause { display: none; }
+@supports (d: path('M0 0')) {
+  .lightbox.playing #lb-play .pp-a { d: path('M4.4 3.4 L7 3.4 L7 12.6 L4.4 12.6 Z'); }
+  .lightbox.playing #lb-play .pp-b { d: path('M9 3.4 L11.6 3.4 L11.6 12.6 L9 12.6 Z'); }
+}
+@supports not (d: path('M0 0')) {
+  .lightbox.playing #lb-play .pp { display: none; }
+  .lightbox.playing #lb-play .pause { display: block; }
+}
+@media (prefers-reduced-motion: reduce) { #lb-play .pp { transition: none; } }
 
 /* ---- Moving photo maker (lib/ui/motion-maker.ts) ------------------------------
    Opened from Add & remove for a clip and built at runtime, hence here. Always
@@ -2644,7 +2947,7 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   position: relative; width: 100%; max-width: var(--page-max); margin: 0 auto;
   display: flex; flex-direction: column; gap: var(--sp-1);
   padding: var(--sp-2) var(--sp-4); border-radius: var(--r-lg);
-  background: color-mix(in oklab, #000 55%, transparent); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+  background: color-mix(in oklab, #000 55%, transparent); border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
   -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3);
   transition: opacity var(--dur-med) var(--ease);
 }
@@ -2749,7 +3052,7 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
   position: absolute; z-index: 2; left: 6px; bottom: 6px;
   appearance: none; cursor: pointer; min-height: var(--hit); padding: 0 0.9rem; border-radius: var(--r-pill);
   font-family: var(--font-ui); font-size: var(--t-footnote); font-weight: 500; color: var(--fg);
-  background: color-mix(in oklab, #000 58%, transparent); border: 1px solid var(--glass-edge);
+  background: color-mix(in oklab, #000 58%, transparent); border: var(--hl) solid var(--glass-edge);
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
@@ -2771,7 +3074,7 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
   display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
   margin: 0 calc(-1 * var(--page-pad));
   padding: calc(env(safe-area-inset-top, 0px) + var(--sp-3)) var(--page-pad) var(--sp-3);
-  background: var(--glass-bg-strong); border-bottom: 1px solid var(--separator);
+  background: var(--glass-bg-strong); border-bottom: var(--hl) solid var(--separator);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
 .pk-add { min-width: 5.5rem; }
@@ -2814,7 +3117,7 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-1) var(--sp-4);
   margin: var(--sp-5) calc(-1 * var(--page-pad)) calc(-1 * (env(safe-area-inset-bottom, 0px) + var(--sp-7)));
   padding: var(--sp-2) var(--page-pad) calc(env(safe-area-inset-bottom, 0px) + var(--sp-2));
-  background: var(--glass-bg-strong); border-top: 1px solid var(--separator);
+  background: var(--glass-bg-strong); border-top: var(--hl) solid var(--separator);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
 .pk-foot[hidden] { display: none; }
@@ -2865,7 +3168,7 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
   display: grid; grid-template-columns: auto auto; align-items: center;
   max-width: min(22rem, calc(100% - 1.8rem)); padding: 0.2rem 0.2rem 0.2rem 0.75rem;
   background: var(--glass-bg-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-edge); border-radius: var(--r-md); box-shadow: var(--glass-shadow);
+  border: var(--hl) solid var(--glass-edge); border-radius: var(--r-md); box-shadow: var(--glass-shadow);
   font-family: var(--font-ui); animation: popIn 260ms var(--spring-move) both;
 }
 .album-note[hidden] { display: none; }
@@ -2885,7 +3188,7 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
 .album-note-text { font-size: var(--t-footnote); color: var(--fg); }
 .album-note-do {
   appearance: none; cursor: pointer; min-height: var(--hit); padding: 0 0.8rem; border-radius: var(--r-pill);
-  border: 1px solid var(--glass-edge); background: var(--fill); color: var(--fg);
+  border: var(--hl) solid var(--glass-edge); background: var(--fill); color: var(--fg);
   font: inherit; font-size: var(--t-footnote); font-weight: 500;
 }
 .album-note-do:hover { background: var(--fill-hover); }
@@ -2901,7 +3204,7 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
   width: max-content; min-width: 14rem; max-width: min(20rem, calc(100vw - 2 * var(--edge)));
   max-height: calc(100svh - 8rem); overflow-y: auto; overscroll-behavior: contain;
   padding: 0.35rem; border-radius: var(--r-md);
-  background: var(--glass-bg-strong); border: 1px solid var(--glass-edge);
+  background: var(--glass-bg-strong); border: var(--hl) solid var(--glass-edge);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   box-shadow: var(--glass-shadow), 0 24px 48px -12px rgb(0 0 0 / 0.5);
   transform-origin: top left; transform: scale(0.95); opacity: 0;
@@ -2922,11 +3225,11 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
 .bm-album { padding-left: 0.45rem; }
 .bm-thumb {
   flex: none; width: 1.75rem; height: 1.75rem; border-radius: var(--r-xs); object-fit: cover;
-  background: var(--frame-bg, var(--fill)); border: 1px solid var(--separator);
+  background: var(--frame-bg, var(--fill)); border: var(--hl) solid var(--separator);
 }
 .bm-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bm-count { flex: none; font-family: var(--font-data); font-size: var(--t-caption); color: var(--muted); }
-.bm-sep { height: 1px; margin: 0.3rem 0.5rem; background: var(--glass-edge); }
+.bm-sep { height: var(--hl); margin: 0.3rem 0.5rem; background: var(--glass-edge); }
 .bm-item[hidden], .bm-field[hidden] { display: none; }
 .bm-field { margin-top: 1px; }
 @media (hover: none), (pointer: coarse) { .bm-item { min-height: var(--hit); } }
@@ -2951,7 +3254,7 @@ html:not(.in-album) :is(.album-actions, .album-collage) { display: none; }
   padding: 0.5rem; border-radius: var(--r-lg);
   background: color-mix(in oklab, #000 62%, transparent);
   -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2);
-  border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+  border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
   font-family: var(--font-ui);
 }
 .lb-chapters[hidden] { display: none; }
@@ -3015,7 +3318,7 @@ html.selecting .archive .frame { cursor: pointer; }
   position: fixed; z-index: 70; left: 50%; bottom: var(--tabbar-bottom); transform: translateX(-50%);
   display: flex; align-items: center; gap: var(--sp-2); width: max-content; max-width: calc(100% - 2 * var(--edge));
   min-height: var(--tabbar-h); padding: 4px 4px 4px 1.1rem; border-radius: var(--r-pill);
-  background: var(--glass-bg-strong); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+  background: var(--glass-bg-strong); border: var(--hl) solid var(--glass-edge); box-shadow: var(--glass-shadow);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   animation: selectBarIn 260ms var(--spring-move) both;
 }

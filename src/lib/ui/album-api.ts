@@ -3,6 +3,7 @@
 // Used by an open album (album-edit.ts) and the brand menu (albums-menu.ts).
 
 import type { AlbumView } from '../albums';
+import { shutter } from './sound';
 
 /** A change the server turned down, with its plain reason (400 or 404). */
 export class Refused extends Error {}
@@ -29,6 +30,8 @@ export async function postAlbums(body: Record<string, unknown>): Promise<Reply> 
   if (!res.ok || !data.ok) throw new Error(`HTTP ${res.status}`);
   // The Archive's menu and "Not in an album" follow (albums-live.ts).
   window.dispatchEvent(new Event(CHANGED));
+  // A new album is kept for good: the shutter, if sounds are on (Round 20, D12).
+  if (body.op === 'create') shutter();
   return data;
 }
 

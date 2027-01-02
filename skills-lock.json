@@ -1,131 +1,159 @@
 {
-  "version": 1,
   "skills": {
     "animate": {
-      "source": "emilkowalski/skill",
-      "sourceType": "github",
+      "computedHash": "bfde0abcfed2a276df349e285c985b04d908a4e546cf7ad575ea64d31da40dca",
       "skillPath": "skills/animate/SKILL.md",
-      "computedHash": "609e30351bf518b21a8cfe87cd1111554855527075d6563605bafe61963252f7"
+      "source": "emilkowalski/skill",
+      "sourceType": "github"
     },
     "animate-expo": {
-      "source": "emilkowalski/skill",
-      "sourceType": "github",
+      "computedHash": "c06aa66638cf05bf74930096d54ff25e2a31dea3341403e692acfcfacb1108a0",
       "skillPath": "skills/animate-expo/SKILL.md",
-      "computedHash": "c9eaf6603b97ca61b05c7561e1045b2f58b6d84cdf8d67565bff23a9ff94ce8a"
+      "source": "emilkowalski/skill",
+      "sourceType": "github"
     },
     "animation-vocabulary": {
-      "source": "emilkowalski/skill",
-      "sourceType": "github",
+      "computedHash": "9c7f01918f4bacf2378c8644155f3cfc875244afba6047feac7e1bda8b65eefd",
       "skillPath": "skills/animation-vocabulary/SKILL.md",
-      "computedHash": "39319fc9a33c15be08666b3685f58666f042ff36bb902b7814c0834a5ba99df4"
+      "source": "emilkowalski/skill",
+      "sourceType": "github"
     },
     "apple-design": {
-      "source": "emilkowalski/skill",
-      "sourceType": "github",
+      "computedHash": "4752d2d4207173cf812960e8c1308103aab1786a4919e571d6722653f56b9696",
       "skillPath": "skills/apple-design/SKILL.md",
-      "computedHash": "8b94db67cb9edaad5f1501010804caa610131f1d2dfda0a27664b2e858deade3"
+      "source": "emilkowalski/skill",
+      "sourceType": "github"
     },
     "ask-sonner": {
-      "source": "emilkowalski/skill",
-      "sourceType": "github",
+      "computedHash": "ac3576ffcc547ec05e99a7602035ef919d0ab8c2ccae4cdb0fa5541031d8435d",
       "skillPath": "skills/ask-sonner/SKILL.md",
-      "computedHash": "23f724e97247b2003ccc479f3a9b3af8e4191a0e133b94ee6b73f8405349687f"
+      "source": "emilkowalski/skill",
+      "sourceType": "github"
+    },
+    "better-typography": {
+      "commit": "e52d6b0e8a73d7ada534e7db0130e9b2a3c4256c",
+      "computedHash": "218bfcaea81ca8204efeae909b425810a5ca803955b5c54bd0777014f6ae0089",
+      "skillPath": "skills/better-typography/SKILL.md",
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
     },
     "emil-design-eng": {
-      "source": "emilkowalski/skill",
-      "sourceType": "github",
+      "computedHash": "d80dbb053bf35f3ef9f3ffe493054b76d93f4ae5e2c85a97ee1222677471a622",
       "skillPath": "skills/emil-design-eng/SKILL.md",
-      "computedHash": "41b0a4dc1a27164fe297845a6c6850a39e9242c42c9be999967fcee9df2c5974"
+      "source": "emilkowalski/skill",
+      "sourceType": "github"
     },
     "find-animation-opportunities": {
-      "source": "emilkowalski/skill",
-      "sourceType": "github",
+      "computedHash": "e62e151525e9269ab118aeeff57cc121aa2923091ff75a85c523a35a01fad20c",
       "skillPath": "skills/find-animation-opportunities/SKILL.md",
-      "computedHash": "8fb8492eb8fbed1313cb430b5831d925d9b8964ca24f3c41a6244cbd1fd98732"
+      "source": "emilkowalski/skill",
+      "sourceType": "github"
+    },
+    "find-skills": {
+      "commit": "d39719a60cc463f507bec94c362b15b2bdd08a4e",
+      "computedHash": "dbae978a235df400b15918518c12b274a8d31665b0f4114ecfd1154d0e5d6ae1",
+      "skillPath": "skills/find-skills/SKILL.md",
+      "source": "vercel-labs/skills",
+      "sourceType": "github"
+    },
+    "impeccable": {
+      "commit": "a4c486206b5f17c7aab885bc314046352c62877a",
+      "computedHash": "48b10cd4340170104779e01ccabc54210976cf2366c556a0ec31e91275e3b20a",
+      "skillPath": ".agents/skills/impeccable/SKILL.md",
+      "source": "pbakaus/impeccable",
+      "sourceType": "github"
     },
     "improve-animations": {
-      "source": "emilkowalski/skill",
-      "sourceType": "github",
+      "computedHash": "d1fd903616de3877eb28102be78a19f0585f09e073d719dae2485960317e8c87",
       "skillPath": "skills/improve-animations/SKILL.md",
-      "computedHash": "eeb219a407e325b687af88db25771cc3018e3148245604112f5ac6990b6fd79c"
+      "source": "emilkowalski/skill",
+      "sourceType": "github"
     },
     "maplibre-cartography": {
-      "source": "maplibre/maplibre-agent-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/maplibre-cartography/SKILL.md",
-      "computedHash": "9fc484e170614b80200d39d5f2029d1888c77e3ca084e412a40616e7d6d37e23"
+      "source": "maplibre/maplibre-agent-skills",
+      "sourceType": "github"
     },
     "maplibre-fonts-glyphs": {
-      "source": "maplibre/maplibre-agent-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/maplibre-fonts-glyphs/SKILL.md",
-      "computedHash": "461c9d558292c9433890a3728541863a771ec7849052124278cf3e1144c54820"
+      "source": "maplibre/maplibre-agent-skills",
+      "sourceType": "github"
     },
     "maplibre-mapbox-migration": {
-      "source": "maplibre/maplibre-agent-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/maplibre-mapbox-migration/SKILL.md",
-      "computedHash": "5585b0b79e26f64c392b814babedaac3cbc2dd48435dd5eefee4f53b972aa745"
+      "source": "maplibre/maplibre-agent-skills",
+      "sourceType": "github"
     },
     "maplibre-pmtiles-patterns": {
-      "source": "maplibre/maplibre-agent-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/maplibre-pmtiles-patterns/SKILL.md",
-      "computedHash": "236cd84ff81b8e24c8d0a02a21d0e62dd05702dd37b11220c6a047365d9b2be4"
+      "source": "maplibre/maplibre-agent-skills",
+      "sourceType": "github"
     },
     "maplibre-skill-authoring": {
-      "source": "maplibre/maplibre-agent-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/maplibre-skill-authoring/SKILL.md",
-      "computedHash": "e81669bfe854b5cb369c6515e56b8833577a84e9ff51a659c70e48f8f517ff93"
+      "source": "maplibre/maplibre-agent-skills",
+      "sourceType": "github"
     },
     "maplibre-source-wiring": {
-      "source": "maplibre/maplibre-agent-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/maplibre-source-wiring/SKILL.md",
-      "computedHash": "1d6287fe0f6fd41a64d95eb488a44290bf41b588fe6f8faae85dc3f053f1d374"
+      "source": "maplibre/maplibre-agent-skills",
+      "sourceType": "github"
     },
     "maplibre-terrain-rendering": {
-      "source": "maplibre/maplibre-agent-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/maplibre-terrain-rendering/SKILL.md",
-      "computedHash": "ab520b4f51536746ac2f2098f840d9444cdfd28210ff0640eeadb8d3d6fcdc42"
+      "source": "maplibre/maplibre-agent-skills",
+      "sourceType": "github"
     },
     "maplibre-tile-sources": {
-      "source": "maplibre/maplibre-agent-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/maplibre-tile-sources/SKILL.md",
-      "computedHash": "f3bdeeccad44178664b3c2081989ee26f33a20b93aada8407fca1ea3945e02f4"
+      "source": "maplibre/maplibre-agent-skills",
+      "sourceType": "github"
     },
     "maplibre-v6-migration": {
-      "source": "maplibre/maplibre-agent-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/maplibre-v6-migration/SKILL.md",
-      "computedHash": "46a399a4223910259c64053585c4f700127af9d8fe5f878218cf29fcdffd91f7"
+      "source": "maplibre/maplibre-agent-skills",
+      "sourceType": "github"
     },
     "pick-ui-library": {
-      "source": "emilkowalski/skill",
-      "sourceType": "github",
+      "computedHash": "cbfae520514ad32123b55dc8e7fd28ab909ee1ace522744b4e4d447238e04cd9",
       "skillPath": "skills/pick-ui-library/SKILL.md",
-      "computedHash": "f8d4d2cf4677bf54b14f35f62a741add93541bfcb67863315a40164365161b49"
+      "source": "emilkowalski/skill",
+      "sourceType": "github"
     },
     "prototype": {
-      "source": "emilkowalski/skill",
-      "sourceType": "github",
+      "computedHash": "77681eb9f09521896cf4246247857fd28a8fabdb89de7f865d281e05ba299196",
       "skillPath": "skills/prototype/SKILL.md",
-      "computedHash": "f246d1f47566481d9207e1aa574bdee5454257d862919a6591283e9af2f57eab"
+      "source": "emilkowalski/skill",
+      "sourceType": "github"
     },
     "review-animations": {
-      "source": "emilkowalski/skill",
-      "sourceType": "github",
+      "computedHash": "afcbbacb346bc1ac4e0098ed90cfe53df4b95abcde752fb4865adc815b6c0636",
       "skillPath": "skills/review-animations/SKILL.md",
-      "computedHash": "b9f669af5ae280c19a592a94611520335a81de25c88f225bf60ae4b2d66c8c7c"
+      "source": "emilkowalski/skill",
+      "sourceType": "github"
     },
     "verification-before-completion": {
-      "source": "davila7/claude-code-templates",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "cli-tool/components/skills/development/verification-before-completion/SKILL.md",
-      "computedHash": "9b446f0c7fe1cfb560b1d34439523b1a76d5f177290007b2c053a1c749a4a8ba"
+      "source": "davila7/claude-code-templates",
+      "sourceType": "github"
+    },
+    "web-design-guidelines": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

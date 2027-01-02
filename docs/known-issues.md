@@ -46,6 +46,16 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   (or `--force`) before calling Scout broken.
 
 ## Testing safely
+- The upload e2e files (round13-upload, round18-review, round18-dupes) share one store, and
+  node runs files in parallel: dupes counts the store while the others upload ("121 !== 118").
+  Run them with `--test-concurrency=1` (13 of 13 pass); in parallel they fail on `main` too.
+- On a phone (≤ 640 px) the sheet grabber's touch reach (Round 18) covers the middle of the
+  place name at peek. A test that taps the name to check it does nothing taps its start
+  (`position: { x: 8 }`); in min the reach stops, so the name is the tab's target.
+- Scout's share menu opens upward from the share button; anything added to it grows it over
+  the map, and R13-34's tap on the map at (200, 200) then lands in it.
+- `src/lib/recolour/masks.test.ts` can time out under the full `npm test` load (5 s); alone it
+  passes in about 1.4 s.
 - Don't test writes against the real archive (`~/Pictures/Colour Archive`, D1). Use a
   throwaway `COLOUR_ARCHIVE_DATA` dev server on :4400, plus `COLOUR_ARCHIVE_INBOX` /
   `COLOUR_ARCHIVE_PHOTOS_LIBRARY`. The shell can't read iCloud Drive or Photos (TCC).
@@ -54,7 +64,8 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   give a path that doesn't exist; `COLOUR_ARCHIVE_INBOX=off` turns the inbox off.
   Plain `npm run dev` uses the repo's development copy, which no longer publishes.
 - `check:photos` (`--fix`, `--prune` write), `doctor`, `drift`, `deploy:site` and any
-  `PUBLIC_STATIC=true` build read the real archive, found from the app's settings.
+  build (`npm run build` too, not only `PUBLIC_STATIC=true`) read the real archive, found
+  from the app's settings.
   Point them elsewhere with `COLOUR_ARCHIVE_DATA` (or `COLOUR_ARCHIVE_PROFILE` for a
   fake settings file).
 - `paths.ts` reads `COLOUR_ARCHIVE_DATA` once, when it loads. `astro.config.mjs` imports
@@ -94,8 +105,6 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
 - `/api/photos` lists only dated photos (83 of 110). Count the store file
   (`.archive/src/data/photos.json`), not that endpoint. Film/Digital overrides live in
   `photos.overrides.json`, so the store's `medium` can differ from what the page shows.
-- On the :4400 throwaway archive, `features.e2e.ts` F01-E2 and R2-F01-E1 fail on `main`
-  too: `#00ff00` matches photos there, so the "nothing has it" state never shows.
 - `*{animation:none}` doesn't reach `::before`/`::after`: the Archive cover's scroll hint
   kept looping, and a page a failed test left open starved every later Scout test under
   SwiftShader. Close contexts in `afterEach`, and include the pseudo-elements.
@@ -170,6 +179,9 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
 - Upload tiles still sending aren't `.cell`; a count of `.cell` misses them until they land.
 
 ## Type and alignment
+- ui-ux-pro-max's `--design-system` returns Archivo + Space Grotesk on pure black for
+  this app (2 Jan 2027), the system Luca rejected on 1 Oct 2026. Use only its `--domain ux`
+  rules, `pro-rules.md` and `--stack astro`.
 - `.page-head` heights are fractions of a px and `offsetHeight` rounds, so anything stuck
   to its edge needs a px of overlap. Check at 2×: read the top rows of a screenshot.
 - `[data-seg]` prepends a `.seg-thumb` span (`lib/ui/segments.ts`), so `:first-child`
@@ -707,6 +719,12 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   across updates. A build without it is ad hoc, and every signed copy refuses it as an
   update ("The download isn’t signed by Colour Archive."). Check: `codesign -d -r-` on
   the app prints `certificate leaf`, never `cdhash`.
+  The two secrets only exist since 30 Dec 2026: every release before (to v0.2.4x) is ad hoc,
+  so the first signed one installs over them (the updater skips the pin for a `cdhash` app).
+- After a test with a throwaway keychain, set the user search list back to the login keychain
+  by its path (`security list-keychains -d user -s ~/Library/Keychains/login.keychain-db`).
+  Feeding back the printed list left a broken entry once, and `find-generic-password` then
+  found nothing.
 - codesign finds an identity only when its keychain is on the user search list, even
   with `--keychain`. A self-signed one shows `CSSMERR_TP_NOT_TRUSTED` and still signs.
   `-R` takes the requirement as a separate `=…` argument; joined (`-R==…`) is a syntax error.
@@ -749,6 +767,32 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   script lingers ~5 min after `E2E PASS` and still exits 0. Its screen capture of the
   reopened window lands in scratch as `launch6-front.png`.
 
+## Found in round 21 (builders, ports, the Mac app)
+- Headless Chromium reports a screen the size of the window, so a page with the Mac app's user
+  agent decides it's full screen (`html.mac-full`) and drops the window-button padding. Give the
+  context a larger `screen` (`{ width: 1728, height: 1117 }`) when checking `html.mac-app`.
+- The built server (not dev) refuses a form POST with no Origin: Astro's `checkOrigin` answers
+  403 "Cross-site POST form submissions are forbidden". A test of "no Origin" on the dev server
+  passes where production fails; the share Shortcut sends `Origin` for that reason.
+- `shortcuts sign` crashes unless a Form file field is `WFItemType 5` with
+  `WFTokenAttachmentParameterState` (`src/lib/shortcut.ts`).
+- In dev, editing a module that `lib/match/session.ts` imports reloads it and drops every Match
+  report not kept; an arrival's Check then has nothing to open.
+- "ENFILE: file table overflow" in a dev server's log (and 500s from `/api/notes/words`,
+  `/api/devices`) means the whole Mac is out of open files, not a code fault. Old dev servers hold
+  them (six from 22–29 Dec held ~58k of 68k on 31 Dec): `sysctl kern.num_files`, then
+  `lsof -n | awk '{print $2}' | sort | uniq -c | sort -rn | head` and stop the stale ones.
+- Two builders at once: one asked for a port that was taken, Vite moved it to the next, and its
+  baseline e2e ran against the other builder's server and data. Start every server with
+  `--strictPort` and check the ready line names its port before a run.
+- `git stash` in a worktree is shared with every worktree: a builder's `stash pop` applied part of
+  an old `fix/match-and-archive` stash and left four files in conflict. Commit instead.
+- Scout's R5-4 tests need the second-opinion cloud mocked (`modelsAgree` in `round5.e2e.ts`): the
+  page fetches ECMWF and GFS from Open-Meteo itself since round 18, and real disagreement marks
+  days "unsure".
+- Round 20's undo bar leaves in 150 ms (`undo-life.ts`): a test that checks it's gone right after
+  Undo must wait for it (`waitFor({ state: 'detached' })`).
+
 ## Open
 - Tailscale isn't installed on the Mac yet, so phone-from-anywhere isn't live.
 - Nothing publishes by itself since D1: after photo changes in the app, run
@@ -756,7 +800,8 @@ Most of these fail silently: a wrong picture, no error. Each says how to check.
   from the app itself isn't built: it would need the app to reach the repo on the
   Desktop (a TCC prompt after every self-update) and run its build.
 - Standing doesn't model the earth's curve: peaks 100 km off are drawn ~0.45° high.
-- Two e2e tests fail on `main`'s code as well as `design-pass` (28 Dec, a throwaway archive):
-  round5's "R5-4-E1 a low deck on the horizon marks nothing" (2 marks, 0 wanted) and
-  feedback's "while sending nothing can change" (the Sending state never shows in 30 s).
-  Not from the design pass; not looked into yet.
+- `tests/round16.e2e.ts` "#192 on an iPhone Save opens the share sheet, or waits as Share when
+  the tap is too old" fails on `round-21` as on its base (30 Dec): "three photos shared" after
+  the test's 4 s wait. Not looked into.
+- CI's `smoke` job: after round 21's fixes `npm run smoke` passes 26 of 26 on the Mac; CI's
+  failures (15 Scout tests) weren't reproduced here, so they may be CI-only (network, SwiftShader).

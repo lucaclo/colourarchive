@@ -1,0 +1,71 @@
+---
+// One photo's own address on the published site (S11): a link that previews as
+// that photo, its own picture (./preview.jpg, lib/link-preview.ts) and its name
+// as the Archive gives it (lib/photo-name.ts). Prerendered for each published
+// photo, so the page exists once the photo is published, like the photo. The
+// tags come first, for crawlers, which read them and run no script; a person
+// is sent on to the photo in the Archive's viewer (`/#photo=<id>`). Nothing
+// here says where a photo was taken: no place, no coordinate, no file name.
+import { readManifest } from '../../../lib/manifest';
+import { filmRolls, photoName } from '../../../lib/photo-name';
+import { PREVIEW_H, PREVIEW_W, previewGround } from '../../../lib/link-preview';
+
+export const prerender = true;
+
+export async function getStaticPaths() {
+  // Only the published copy needs them (and dev, which draws them on request):
+  // the Mac's own server build would spend a minute and a half on previews no
+  // one asks it for, and CI, which has no photos, would warn once per photo.
+  if (import.meta.env.PUBLIC_STATIC !== 'true' && !import.meta.env.DEV) return [];
+  const manifest = await readManifest();
+  return manifest.chapters.flatMap((c) => c.photos.map((p) => ({ params: { id: p.id } })));
+}
+
+const { id } = Astro.params;
+const manifest = await readManifest();
+const chapter = manifest.chapters.find((c) => c.photos.some((p) => p.id === id));
+const photo = chapter?.photos.find((p) => p.id === id);
+// On the Mac, where pages are drawn on request: a photo it doesn't have.
+if (!chapter || !photo) return new Response(null, { status: 404 });
+
+const title = photoName(photo, chapter.name, filmRolls(manifest.chapters.flatMap((c) => c.photos)).get(photo.id));
+const description = 'A photographic archive as one continuous scroll, grouped into chapters by dominant colour and ordered along the hue.';
+const site = Astro.site ?? Astro.url;
+const pageURL = new URL(`/p/${photo.id}`, site);
+const imageURL = new URL(`/p/${photo.id}/preview.jpg`, site);
+const archive = `/#photo=${photo.id}`;
+const ground = previewGround(photo);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="color-scheme" content="dark" />
+    <link rel="canonical" href={pageURL} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Colour Archive" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={pageURL} />
+    <meta property="og:image" content={imageURL} />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content={String(PREVIEW_W)} />
+    <meta property="og:image:height" content={String(PREVIEW_H)} />
+    <meta property="og:image:alt" content={title} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:image" content={imageURL} />
+    <meta name="theme-color" content={ground} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script is:inline define:vars={{ archive }}>location.replace(archive);</script>
+  </head>
+  <body style={`margin:0;min-height:100vh;display:grid;place-items:center;background:${ground}`}>
+    <a href={archive}><img src={`/p/${photo.id}/preview.jpg`} width={PREVIEW_W} height={PREVIEW_H} alt={title} style="display:block;max-width:100vw;height:auto" /></a>
+  </body>
+</html>

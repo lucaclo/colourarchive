@@ -85,7 +85,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
 
       <section class="rc-strip" id="rc-strip" aria-labelledby="rc-strip-k" hidden>
         <h3 class="rc-k" id="rc-strip-k">From Inspiration<span class="rc-count" id="rc-strip-count"></span></h3>
-        <ul class="rc-strip-list" id="rc-strip-list"></ul>
+        <ul class="rc-strip-list" id="rc-strip-list" data-edges></ul>
       </section>
     </div>
 
@@ -335,7 +335,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
   .rc-empty.is-contact { background-image: none; }
   .rc-empty:not(.is-contact) {
     align-items: center; justify-content: center;
-    padding: 1rem; border: 1px solid var(--separator); border-radius: 2px; background-color: transparent;
+    padding: 1rem; border: var(--hl) solid var(--separator); border-radius: 2px; background-color: transparent;
   }
   .rc-empty:not(.is-contact) .rc-contact { display: none; }
   /* Rows of prints at their own shapes, a row's prints grown to fill it; the last row keeps theirs. */
@@ -355,7 +355,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
   .rc-contact-item:hover > img { opacity: 0.85; }
   .rc-contact-item:focus-visible { outline: 2px solid var(--fg); outline-offset: -4px; }
   .rc-empty.is-contact.over .rc-contact { opacity: 0.4; }
-  .rc-empty.is-contact.over { outline: 1px solid var(--rule); outline-offset: 6px; }
+  .rc-empty.is-contact.over { outline: var(--hl) solid var(--rule); outline-offset: 6px; }
   .rc-empty:not(.is-contact).over {
     border-color: var(--rule); --mark: var(--fg);
     background-color: color-mix(in oklab, var(--fg) 3%, transparent);
@@ -439,7 +439,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
     font-family: var(--font-note); font-style: italic; font-weight: 500; font-size: var(--t-note); line-height: 1.2;
     letter-spacing: 0; color: var(--fg);
   }
-  .rc-k::after { content: ''; flex: 1 1 0; min-width: 1rem; align-self: center; height: 1px; background: var(--hair); }
+  .rc-k::after { content: ''; flex: 1 1 0; min-width: 1rem; align-self: center; height: var(--hl); background: var(--hair); }
   .rc-count { font-family: var(--font-data); font-style: normal; font-size: var(--t-caption-2); color: var(--muted); }
   .rc-count:empty { display: none; }
 
@@ -449,7 +449,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
   .rc-strip-list {
     display: flex; gap: 10px; margin: 0; padding: 0 0 6px; list-style: none;
     overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none;
-    mask-image: linear-gradient(90deg, #000 calc(100% - 2.5rem), transparent);
+    /* Its edges fade where there's more (data-edges, Round 20 D6). */
   }
   .rc-strip-list::-webkit-scrollbar { display: none; }
   .rc-strip-list > li { flex: none; scroll-snap-align: start; }
@@ -463,7 +463,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
   /* The one in use: a hairline under its band. */
   .rc-tile::after { content: ''; height: 1px; margin-top: 2px; background: transparent; transition: background 160ms; }
   .rc-tile[aria-pressed='true']::after { background: var(--fg); }
-  .rc-tile:hover .rc-tile-print { outline: 1px solid var(--rule); outline-offset: 2px; }
+  .rc-tile:hover .rc-tile-print { outline: var(--hl) solid var(--rule); outline-offset: 2px; }
   .rc-tile:focus-visible { outline: none; }
   .rc-tile:focus-visible .rc-tile-print { outline: 2px solid var(--accent-mix); outline-offset: 2px; }
   @media (prefers-reduced-motion: no-preference) {
@@ -532,7 +532,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
   /* The picked colour: its well, its hex in the data face, its Amount and percent. */
   .rc-edit { display: flex; align-items: center; gap: 0.7rem; min-width: 0; min-height: var(--hit); margin-top: var(--sp-4); }
   .rc-wheel {
-    flex: none; width: 28px; height: 28px; padding: 0; border: 1px solid var(--separator); border-radius: 2px;
+    flex: none; width: 28px; height: 28px; padding: 0; border: var(--hl) solid var(--separator); border-radius: 2px;
     background: none; cursor: pointer;
   }
   .rc-wheel::-webkit-color-swatch-wrapper { padding: 2px; }
@@ -556,7 +556,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
   .rc-end { flex: none; font-family: var(--font-note); font-style: italic; font-size: var(--t-footnote); color: var(--muted); }
 
   /* Light, Masks, Before / after: a name, a dotted leader, its switch. */
-  .rc-rows { display: flex; flex-direction: column; border-top: 1px solid var(--hair); padding-top: var(--sp-2); }
+  .rc-rows { display: flex; flex-direction: column; border-top: var(--hl) solid var(--hair); padding-top: var(--sp-2); }
   .rc-row {
     display: flex; align-items: center; gap: 0.6rem; min-height: var(--hit); cursor: pointer;
     font-family: var(--font-ui); font-size: var(--t-footnote); color: var(--fg);
@@ -571,7 +571,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
   .rc-actions {
     flex: none; display: flex; align-items: center; gap: 0.5rem;
     padding: var(--sp-4) var(--sp-5) calc(var(--sp-4) + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid var(--accent-hair);
+    border-top: var(--hl) solid var(--accent-hair);
   }
   .rc-actions .btn { flex: 1 1 0; min-width: 0; padding-inline: 0.6rem; }
   .rc-sheet .btn-primary:disabled { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--separator); opacity: 1; }
@@ -592,12 +592,12 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
     width: min(25rem, 100vw - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain;
     display: flex; flex-direction: column;
     background-color: var(--tint-base, var(--bg)); color: var(--fg);
-    border: 1px solid var(--accent-hair); border-radius: var(--r-md);
+    border: var(--hl) solid var(--accent-hair); border-radius: var(--r-md);
     box-shadow: 0 24px 60px rgb(0 0 0 / 0.5);
   }
   .rc-card-head {
     flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
-    padding: 0.7rem 0.7rem 0.7rem 1.25rem; border-bottom: 1px solid var(--accent-hair);
+    padding: 0.7rem 0.7rem 0.7rem 1.25rem; border-bottom: var(--hl) solid var(--accent-hair);
   }
   .rc-card-title {
     margin: 0; font-family: var(--font-note); font-style: italic; font-weight: 500; font-size: 1.15rem;
@@ -624,7 +624,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
   .rc-seg button:focus-visible { outline: 2px solid var(--accent-mix); outline-offset: 1px; }
   .rc-card-foot {
     flex: none; display: flex; align-items: center; gap: 0.9rem;
-    padding: 0.9rem 1.25rem; border-top: 1px solid var(--accent-hair);
+    padding: 0.9rem 1.25rem; border-top: var(--hl) solid var(--accent-hair);
   }
   .rc-card-foot .btn { min-width: 7rem; }
   .rc-word { min-width: 0; font-family: var(--font-note); font-style: italic; font-size: var(--t-footnote); color: var(--secondary); }

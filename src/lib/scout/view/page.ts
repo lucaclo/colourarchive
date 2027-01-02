@@ -157,6 +157,7 @@ import { disablePush, enablePush, isMuted, pushOn, pushSupported, syncPush, test
 import { keptOrder, lightSpots, lightWords, type NextLight } from '../kept-light';
 import { spotKey } from '../push-plan';
 import { knownPicture, satellitePicture } from './kept-picture';
+import { directionsUrl, onApple } from '../directions';
 import {
   MINUTES_PER_DAY,
   PHASE_LABEL,
@@ -170,7 +171,6 @@ import {
   formatShadowRatio,
   formatZoneAbbreviation,
   isoDateIn,
-  jumpMinutes,
   scoutDay,
   shadeOverlayGradient,
   shiftIsoDate,
@@ -269,6 +269,9 @@ import {
   type RGBA,
 } from './dome-layer';
 import { createTerrainShadows, type TerrainShadows } from './terrain-shadows';
+import { doneOn } from '../../ui/done';
+import { scrubTo, tick, type Scrub } from '../../ui/haptics';
+import { growFrom } from '../../ui/grow-from';
 import { DESPIKED_TERRAIN_PROTOCOL, registerDespikedTerrainProtocol } from './terrain-protocol';
 import { SATELLITE_TILES, registerSatelliteProtocol } from './satellite-protocol';
 import { loadStars } from './stars-loader';
@@ -370,6 +373,8 @@ import type { AlignmentPanel, HorizonReading } from './alignment-panel';
 import { createGapPanel } from './gap-panel';
 import { createMineLayer } from './mine';
 import { initToolTabs } from './tool-tabs';
+import { initSections } from './sections';
+import { skyGround, skyGroundKey } from '../sky-ground';
 import type { ColourGap } from '../../gaps';
 import { createTidePanel, type TideApiResponse } from './tide-panel';
 import type { GoTonightPanel, GoTonightPair } from './go-tonight-panel';
@@ -2109,10 +2114,10 @@ export async function startScout(): Promise<void> {
     // the thing free-look exists to prevent. Standing here turns dragPan off
     // the same way, and the pin is under your feet.
     if (freeLookCleanup || eyeCleanup) return;
-    // With Layers, Share or the Milky Way switches open, this click is the
+    // With Layers or Share open, this click is the
     // one that closes them (the document listener further down, which runs
     // after this one) and nothing else. It used to move the pin as well.
-    if (['layers', 'share-menu', 'night-panel'].some((id) => !$<HTMLElement>(id).hidden)) return;
+    if (['layers', 'share-menu'].some((id) => !$<HTMLElement>(id).hidden)) return;
     // A photo from "Your photos" is waiting for its place — this tap is that.
     if (mineLayer?.consumeClick({ lat: event.lngLat.lat, lon: event.lngLat.lng })) return;
     // Nowhere chosen yet. A tap can choose the first spot, but only once the map
@@ -5519,10 +5524,15 @@ export async function startScout(): Promise<void> {
     }
     $<HTMLElement>('timebar').hidden = false;
     $<HTMLElement>('edge-time').hidden = false;
-    $('chip-clock').textContent = formatClock(now.date, timeZone);
+    const clock = formatClock(now.date, timeZone);
+    $('chip-clock').textContent = clock;
     // The bar reads as the time, not a count of minutes.
-    timeInput.setAttribute('aria-valuetext', formatClock(now.date, timeZone));
-    $('sheet-zone').textContent = `${label.detail ? '' : ''}${formatZoneAbbreviation(now.date, timeZone)}`;
+    timeInput.setAttribute('aria-valuetext', clock);
+    // The day sits by the zone under the place's name, so even the smallest
+    // sheet says which day the map is showing.
+    const dayName = isoDate && !isToday() ? formatDayLabel(isoDate, timeZone) : 'Today';
+    $('sheet-zone').textContent = `${dayName} · ${formatZoneAbbreviation(now.date, timeZone)}`;
+    paintSkyGround(now.altitude);
 
     // "Golden hour · 22 m left" — the countdown is what turns the slider from a
     // readout into a decision. Segments cover minutes 0–1439; the slider's last
@@ -5538,6 +5548,38 @@ export async function startScout(): Promise<void> {
     } else {
       $('chip-phase').textContent = '';
     }
+    if (timeIsMoving()) showScrubReadout(clock, segment ? PHASE_LABEL[segment.phase] : '');
+  }
+
+  /* ── The sheet's ground, from the sky ──────────────────────────────────
+     The sheet takes the colour of the light at the minute on the bar, kept
+     dark (sky-ground.ts): near-black at noon and at night, leather through
+     golden hour, slate through blue hour. Rounded so a scrub restyles it only
+     when the colour has visibly moved; the dock's own 600 ms ease carries it. */
+  const sheetEl = document.getElementById('dock');
+  let skyKey = '';
+  function paintSkyGround(altitude: number) {
+    if (!sheetEl) return;
+    const ground = skyGround(altitude);
+    const key = skyGroundKey(ground);
+    if (key === skyKey) return;
+    skyKey = key;
+    sheetEl.style.setProperty('--bg', ground.hex);
+  }
+
+  /* ── The minute, large over the map ────────────────────────────────────
+     While the time moves (the bar, the sun dragged round its ring, Play), the
+     clock and its light stand over the map, where the eye is watching the
+     shadows, and go 650 ms after the last move: the app's instrument readout. */
+  const scrubReadout = document.getElementById('scrub-readout');
+  let scrubReadoutTimer: ReturnType<typeof setTimeout> | undefined;
+  function showScrubReadout(clock: string, phase: string) {
+    if (!scrubReadout) return;
+    $('scrub-time').textContent = clock;
+    $('scrub-phase').textContent = phase;
+    scrubReadout.classList.add('on');
+    clearTimeout(scrubReadoutTimer);
+    scrubReadoutTimer = setTimeout(() => scrubReadout.classList.remove('on'), 650);
   }
 
   /* ── One frame, one pass ───────────────────────────────────────────────
@@ -5745,19 +5787,6 @@ export async function startScout(): Promise<void> {
     return day ? clockMinute(day.dayStart, when) : null;
   }
 
-  function jumpTargets(): Record<string, number | null> {
-    return day ? jumpMinutes(day.times) : {};
-  }
-
-  function refreshJumps() {
-    const targets = jumpTargets();
-    for (const button of $('jumps').querySelectorAll('button')) {
-      // A day with no sunrise has no "Sunrise" to jump to. Disable it and say so
-      // by greying it, rather than moving the slider somewhere arbitrary.
-      button.disabled = targets[button.dataset.jump ?? ''] == null;
-    }
-  }
-
   /* ── The day and the date ────────────────────────────────────────────── */
 
   const todayHere = () => (centre ? isoDateIn(new Date(), timeZone) : '');
@@ -5776,7 +5805,6 @@ export async function startScout(): Promise<void> {
     moonSamples = moonTrack(centre.lat, centre.lon, day.dayStart, day.times.dayEnd, { stepMinutes: 1 });
 
     timeInput.style.setProperty('--scout-track', day.gradient);
-    refreshJumps();
     renderDateChips();
     renderEvents();
     renderMoonDay();
@@ -7211,9 +7239,9 @@ export async function startScout(): Promise<void> {
     on(id, 'change', (event) => {
       shown[key] = (event.target as HTMLInputElement).checked;
       // A handful of keys have a second box — see `LAYER_TOGGLES` — so
-      // ticking one in the Milky Way dropdown has to be reflected in its
-      // twin back in the Layers panel, and the other way round, or the two
-      // would silently disagree the next time either panel is opened.
+      // ticking one under Night's "On the map" has to be reflected in its
+      // twin in the Layers panel, and the other way round, or the two
+      // would silently disagree the next time either is looked at.
       for (const [otherId, otherKey] of LAYER_TOGGLES) {
         if (otherKey === key && otherId !== id) {
           const other = document.getElementById(otherId) as HTMLInputElement | null;
@@ -7416,6 +7444,14 @@ export async function startScout(): Promise<void> {
   // Depth of field, field of view, the stack, long exposure and time-lapse
   // share one Tools fold, one tool at a time.
   initToolTabs({ reveal: (el) => openCameraGroup(el.id) });
+  // Day, Night, Plan, Camera and Yours: one row of tabs over the groups.
+  initSections({
+    // From ⌘K the sheet may be folded or the sidebar put away: open it to the tabs.
+    reveal: () => {
+      openSheetTo('half');
+      requestAnimationFrame(() => $('sections').scrollIntoView({ block: 'nearest', behavior: reducedMotion?.matches ? 'auto' : 'smooth' }));
+    },
+  });
 
   /* ── Depth of field, drawn ──────────────────────────────────────────────
      Issue #150. The answer first ("3.4 m to ∞"), the real split either side
@@ -8144,6 +8180,8 @@ export async function startScout(): Promise<void> {
     const open = panel.hidden;
     panel.hidden = !open;
     $('layers-button').setAttribute('aria-expanded', String(open));
+    // It grows from its button (Round 20, L3), above it or below.
+    if (open) growFrom(panel, $('layers-button'));
     // Below 820px the info panel goes full width (see the .panel media rule)
     // and would sit directly under this one — .panel × .layers in the overlap
     // audit. Above that width the two never touch, so only a narrow layout
@@ -8160,9 +8198,6 @@ export async function startScout(): Promise<void> {
       // to make room for.
       if (document.activeElement === head || head.contains(document.activeElement)) head.blur();
     }
-    // Same corner as `night-panel` — see the reasoning where night mode
-    // closes this one.
-    if (open) $<HTMLElement>('night-panel').hidden = true;
   });
 
   /* ── Share (R13-34) ─────────────────────────────────────────────────────
@@ -8189,6 +8224,7 @@ export async function startScout(): Promise<void> {
     menu.style.bottom = below ? '' : `${stage.bottom - above + gap}px`;
     const room = below ? stage.bottom - at.bottom : above - stage.top;
     menu.style.maxHeight = `${Math.max(120, room - 2 * gap)}px`;
+    growFrom(menu, $('share-button'));
   }
 
   function closeShare({ refocus = false } = {}) {
@@ -9045,12 +9081,10 @@ export async function startScout(): Promise<void> {
     invalidate({ dome: true });
 
     const fold = $<HTMLDetailsElement>('fold-core');
+    // Opening the core's fold opens the Night section round it, where the
+    // mode's own switches ("On the map") sit at the top. Layers closes: the
+    // same switches are in both, and one place to change them is enough.
     fold.open = on;
-    // The mode's own toggles, open for exactly as long as the mode is — see
-    // `night-panel` in scout.astro. The general Layers panel closes at the
-    // same moment: both are anchored to the same corner, and open together
-    // they would sit on top of each other.
-    $<HTMLElement>('night-panel').hidden = !on;
     if (on) {
       $<HTMLElement>('layers').hidden = true;
       $('layers-button').setAttribute('aria-expanded', 'false');
@@ -9520,6 +9554,7 @@ export async function startScout(): Promise<void> {
         link.href = url;
         link.download = `scout-${(label.name || 'view').replace(/[^\w-]+/g, '-').toLowerCase()}-${isoDate}.png`;
         link.click();
+        doneOn($<HTMLButtonElement>('export'), 'Saved');
       } catch (err) {
         console.warn('[scout] could not export the view', err);
       }
@@ -9553,7 +9588,8 @@ export async function startScout(): Promise<void> {
   async function toClipboard(id: string, text: string) {
     try {
       await navigator.clipboard.writeText(text);
-      flash(id, 'Copied');
+      // The button says so itself: a tick that draws, and "Copied" (Round 20 D7).
+      doneOn($<HTMLButtonElement>(id), 'Copied');
     } catch {
       // Denied permission, or an insecure origin. Saying so is better than a
       // button that appears to do nothing.
@@ -10112,6 +10148,16 @@ export async function startScout(): Promise<void> {
           .join(' · ');
         body.append(detail);
         li.append(body);
+
+        // S8: the way there, in this device's own maps (lib/scout/directions.ts).
+        const go = document.createElement('a');
+        go.className = 'dir-spot';
+        go.href = directionsUrl(spot, onApple(navigator.userAgent));
+        go.target = '_blank';
+        go.rel = 'noopener';
+        go.textContent = 'Directions';
+        go.setAttribute('aria-label', `Directions to ${spot.name}`);
+        li.append(go);
 
         if (PUSH && pushEnabled) {
           const bell = document.createElement('button');
@@ -11287,6 +11333,8 @@ export async function startScout(): Promise<void> {
 
   on('kept-list', 'click', (event) => {
     const target = event.target as HTMLElement;
+    // Directions opens the maps; the row stays where it is.
+    if (target.closest('.dir-spot')) return;
     const bell = target.closest<HTMLElement>('[data-bell]');
     if (bell) {
       const spot = keptSpots[Number(bell.dataset.bell)];
@@ -11412,21 +11460,40 @@ export async function startScout(): Promise<void> {
 
   /* ── Time controls ───────────────────────────────────────────────────── */
 
+  /* A finger on the bar feels sunrise, golden hour's start and end, noon and
+     sunset, and the bar holds on each from 7 minutes either side (Round 20,
+     D8). Touch only: the mouse and the arrows go where they are sent. */
+  let finger: Scrub | null = null;
+  let moments: number[] = [];
+  const dayMoments = (): number[] => {
+    if (!day) return [];
+    const at: number[] = [];
+    for (const row of sunEventRows(day.times)) {
+      if (row.key === 'sunrise' || row.key === 'solarNoon' || row.key === 'sunset') at.push(eventMinute(row.start) ?? NaN);
+      if (row.key === 'goldenMorning' || row.key === 'goldenEvening') at.push(eventMinute(row.start) ?? NaN, eventMinute(row.end) ?? NaN);
+    }
+    return [...new Set(at.filter(Number.isFinite))].sort((a, b) => a - b);
+  };
+  timeInput.addEventListener('pointerdown', (event) => {
+    finger = event.pointerType === 'touch' ? { minute, held: null } : null;
+    if (finger) moments = dayMoments();
+  });
+  for (const type of ['pointerup', 'change', 'keydown']) timeInput.addEventListener(type, () => { finger = null; });
+
   timeInput.addEventListener('input', () => {
     scrubbing = true;
     handsOnTheClock();
-    setMinute(Number(timeInput.value), { fromSlider: true });
+    let next = Number(timeInput.value);
+    if (finger) {
+      const at = scrubTo(finger, next, moments);
+      finger = at;
+      if (at.minute !== next) timeInput.value = String(at.minute);
+      if (at.tick) tick('moment');
+      next = at.minute;
+    }
+    setMinute(next, { fromSlider: true });
   });
 
-  on('jumps', 'click', (event) => {
-    const button = (event.target as HTMLElement).closest('button');
-    if (!button || button.disabled) return;
-    const target = jumpTargets()[button.dataset.jump ?? ''];
-    if (target != null) {
-      handsOnTheClock();
-      setMinute(target);
-    }
-  });
 
   /* ── Dragging the sun ──────────────────────────────────────────────────
      The second way to move time, and the direct one: put a finger on the sun
@@ -11822,17 +11889,13 @@ export async function startScout(): Promise<void> {
 
   document.addEventListener('click', (event) => {
     const target = event.target as HTMLElement;
+    // Save as an image clicks the hidden download link; that isn't a click
+    // outside, so the share menu stays open to say Saved (Round 20 D7).
+    if (target.id === 'download') return;
     if (!target.closest('.searchbox') && !target.closest('#search-button')) searchBox.closeResults();
-    // `#layers` and `#night-panel` both carry the `.layers` class for their
-    // shared panel styling, so closing either on outside-click has to check
-    // its own id rather than that shared class — `.closest('.layers')`
-    // would count a click inside one as "not outside" the other too.
     if (!target.closest('#layers') && !target.closest('#layers-button')) {
       $<HTMLElement>('layers').hidden = true;
       $('layers-button').setAttribute('aria-expanded', 'false');
-    }
-    if (!target.closest('#night-panel') && !target.closest('#night-button')) {
-      $<HTMLElement>('night-panel').hidden = true;
     }
     if (!target.closest('#share-menu') && !target.closest('#share-button')) closeShare();
     // composedPath, not closest: paging the month rebuilds the grid, so the
@@ -12350,7 +12413,11 @@ export async function startScout(): Promise<void> {
     });
 
     // Tap cycles, as a grabber does on iOS: up through the heights, then home.
-    const cycle = () => setDetent(order[(order.indexOf(detent) + 1) % order.length]);
+    // Settling at a height ticks on touch (Round 20, D8).
+    const cycle = () => {
+      setDetent(order[(order.indexOf(detent) + 1) % order.length]);
+      tick('detent');
+    };
 
     /* Drag from the grabber or the place row. A move of under 6px is a tap;
        otherwise the sheet follows the finger and, on release, settles on the
@@ -12399,6 +12466,7 @@ export async function startScout(): Promise<void> {
         : velocity < -0.45 ? order[Math.min(order.length - 1, i + (heightOf(byDistance) > h ? 0 : 1))]
         : byDistance;
       setDetent(flicked);
+      tick('detent');
     };
     dock.addEventListener('pointerup', release);
     dock.addEventListener('pointercancel', release);
@@ -12473,30 +12541,6 @@ export async function startScout(): Promise<void> {
         setDetent(height);
       }
     };
-  }
-
-  /* ── Saying that the row runs on ────────────────────────────────────────
-     The jump row scrolls on a phone rather than wrapping, which fixes the
-     layout but hides Dusk off the right-hand edge — and a control nobody knows
-     is there is not much better than one that is covered up. So the row reports
-     which way it can still move and the CSS fades that edge.
-
-     Measured rather than assumed, because how much overflows depends on the
-     width: 46px on a 412px phone, 138px on a 320px one, and none at all on a
-     tablet, where the fade must not appear. */
-  const jumps = document.getElementById('jumps');
-  if (jumps) {
-    const markOverflow = () => {
-      const more = jumps.scrollWidth - jumps.clientWidth;
-      // A pixel of slack: sub-pixel layout leaves a fraction over constantly.
-      if (more <= 1) return jumps.removeAttribute('data-more');
-      const atStart = jumps.scrollLeft <= 1;
-      const atEnd = jumps.scrollLeft >= more - 1;
-      jumps.setAttribute('data-more', atStart ? 'end' : atEnd ? 'start' : 'both');
-    };
-    jumps.addEventListener('scroll', markOverflow, { passive: true });
-    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(markOverflow).observe(jumps);
-    markOverflow();
   }
 
   if (!centre) {

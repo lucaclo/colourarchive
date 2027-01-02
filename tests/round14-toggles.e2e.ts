@@ -219,8 +219,9 @@ test('R14 phone Scout: the grabber cycles min, peek, half, full; the name opens 
     assert.equal(s.detent, 'peek', 'tapping the name opens peek');
     assert.equal(s.say, 'Collapsed');
 
-    // A tap on the name at peek does nothing to the sheet.
-    await page.locator('#sheet-name').tap();
+    // A tap on the name at peek does nothing to the sheet. The grabber's
+    // touch reach (Round 18) covers the name's middle, so tap its start.
+    await page.locator('#sheet-name').tap({ position: { x: 8, y: 9 } });
     await page.waitForTimeout(550);
     assert.equal((await sheet(page)).detent, 'peek');
     assert.deepEqual(o.problems, []);

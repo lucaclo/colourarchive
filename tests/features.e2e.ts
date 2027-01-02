@@ -115,16 +115,44 @@ test('F01-E1 a malformed hex is marked and filters nothing', async () => {
   await done(o);
 });
 
+/**
+ * A colour no photo on the page holds, read from the archive it runs against:
+ * of the in-gamut colours on a coarse OKLCH grid that the search matches to
+ * nothing, the one farthest (OKLab) from every swatch of every frame. A fixed
+ * hex stops being "nothing" once a photo with it arrives (#00ff00 did).
+ */
+async function colourNothingHas(page: Page): Promise<string> {
+  const hex = await page.evaluate(`(async () => {
+    const m = await import('/src/lib/colour-search.ts');
+    const items = [...document.querySelectorAll('.archive .frame')].map((f) => ({ id: f.dataset.id, palette: m.decodePalette(f.dataset.palette) }));
+    const lab = (c) => [c.L, c.C * Math.cos(c.H * Math.PI / 180), c.C * Math.sin(c.H * Math.PI / 180)];
+    const swatches = items.flatMap((i) => i.palette).map(lab);
+    let best = null;
+    for (let H = 0; H < 360; H += 5) for (const L of [0.45, 0.55, 0.65, 0.75, 0.85]) for (const C of [0.1, 0.15, 0.2, 0.25]) {
+      const hex = m.oklchToHex({ L, C, H });
+      const q = m.hexToOklch(hex);
+      if (!q || q.C < 0.08 || m.oklchToHex(q) !== hex || m.searchByColour(items, q).length) continue;
+      const [a, b, c] = lab(q);
+      const far = Math.min(...swatches.map(([x, y, z]) => Math.hypot(x - a, y - b, z - c)));
+      if (!best || far > best.far) best = { hex, far };
+    }
+    return best && best.hex;
+  })()`) as string | null;
+  assert.ok(hex, 'some colour on the grid is held by no photo here');
+  return hex!;
+}
+
 test('F01-E2 a colour nothing has empties the archive with a way back', async () => {
   const o = await open('/');
   const all = await visibleFrames(o.page);
+  const none = await colourNothingHas(o.page);
   await o.page.getByRole('button', { name: 'Search by colour' }).first().click();
-  await o.page.getByRole('textbox', { name: 'Hex colour' }).fill('#00ff00');
+  await o.page.getByRole('textbox', { name: 'Hex colour' }).fill(none);
   await o.page.waitForTimeout(600);
-  assert.equal(await visibleFrames(o.page), 0);
+  assert.equal(await visibleFrames(o.page), 0, `${none} shows nothing`);
   const empty = o.page.locator('#archive-empty');
   assert.ok(await empty.isVisible());
-  assert.match((await empty.textContent()) ?? '', /#00ff00/);
+  assert.ok(((await empty.textContent()) ?? '').includes(none), `the empty note names ${none}`);
   await o.page.keyboard.press('Escape');
   await o.page.getByRole('button', { name: 'Clear filters' }).click();
   await o.page.waitForTimeout(700);
@@ -311,8 +339,8 @@ const SCOUT = '/scout?at=55.9533,-3.1883&d=2026-08-12&t=720&tz=Europe/London&r=3
 test('F05-H1 the meteor fold names a shower and the best hour', async () => {
   const o = await open(SCOUT);
   await o.page.waitForTimeout(3000);
-  // The meteor fold sits in the Night sky group since round 3.
-  await o.page.getByText('Night sky', { exact: true }).click();
+  // The meteor fold sits in the Night section, a tab since design pass 2.
+  await o.page.getByRole('tab', { name: 'Night', exact: true }).click();
   await o.page.getByText('Meteor showers', { exact: true }).click();
   // The panel is imported on first open; in dev that takes a moment.
   await o.page.waitForFunction(`(document.getElementById('meteor-line')?.textContent ?? '—') !== '—'`, null, { timeout: 10_000 });
@@ -470,8 +498,13 @@ test('R2-F01-H2 the colour is kept in the address and restored from it', async (
 });
 
 test('R2-F01-E1 a colour nothing has shows 0 and Clear in the tray', async () => {
-  const o = await open('/?colour=00ff00');
+  const o = await open('/');
+  const none = await colourNothingHas(o.page);
+  await o.page.goto(`${ORIGIN}/?colour=${none.slice(1)}`, { waitUntil: 'load' });
+  await o.page.waitForTimeout(1200);
+  await o.page.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important} astro-dev-toolbar{display:none!important}' });
   await o.page.waitForTimeout(500);
+  assert.equal(await o.page.locator('#cf-tray').isVisible(), true, `the tray shows for ${none}`);
   assert.equal(await trayItems(o.page).count(), 0);
   const clear = o.page.locator('#cf-tray').getByRole('button', { name: 'Clear' });
   assert.ok(await clear.isVisible());
@@ -603,14 +636,16 @@ test('R2-S-H1 the data credit starts folded on a desktop', async () => {
   await done(o);
 });
 
-test('R2-S-H2 the time words fit the panel', async () => {
+test('R2-S-H2 the section words fit the panel', async () => {
+  // The seven time jumps went in design pass 2 (the times list is the way to a
+  // moment); the five section tabs are the row of words that must fit now.
   for (const width of [1440, 390]) {
     const o = await open(LONDON, { width, height: 900 });
     await o.page.waitForTimeout(2500);
     const out = await o.page.evaluate(`(() => {
-      const box = document.getElementById('jumps').getBoundingClientRect();
-      return [...document.querySelectorAll('#jumps button')].filter((b) => b.offsetParent)
-        .filter((b) => { const r = b.getBoundingClientRect(); return r.left < box.left - 1 || r.right > box.right + 1; })
+      const box = document.getElementById('sections').getBoundingClientRect();
+      return [...document.querySelectorAll('#sections [role="tab"]')].filter((b) => b.offsetParent)
+        .filter((b) => { const r = b.getBoundingClientRect(); return r.left < box.left - 1 || r.right > box.right + 1 || b.scrollWidth > b.clientWidth + 1; })
         .map((b) => b.textContent);
     })()`);
     assert.deepEqual(out, [], `clipped at ${width}px`);

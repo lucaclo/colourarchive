@@ -1,6 +1,32 @@
 # Progress
 
 ## Now
+- 2 Jan · Installed three skills for the project (impeccable, better-typography,
+  web-design-guidelines; find-skills came the day before), none committed, with
+  `skills-lock.json`. Wrote the round 22 redesign prompt (`replica/round-22/redesign-prompt.md`,
+  uncommitted) on Luca's ask: a whole-app redesign aiming at Strong, three directions to pick
+  from. Not started.
+- 31 Dec · `round-21` (from `design-pass-2`, which is committed locally at a552bc5 and waits on
+  Luca's eye; neither is pushed). Luca: "do everything" (the 30 Dec list). Merged into it, each
+  checked here: the fixes (Inspiration at 375/320; the e2e that failed on `main`; smoke's setups;
+  #116 Undo everywhere), Round 20 complete (A, B, C), #174 at home (Arrived strip, Get Shortcut,
+  the Mac's note), By shoot (L3 + S4), photo links (S11), Directions (S8), Similar on the phone
+  (#175), and 2026 in colour (`/year/<yyyy>`). #167's two secrets set (30 Dec): the next release is
+  the first signed one. Nine issues closed as already fixed (#107 #109 #111 #113 #114 #115 #117
+  #118 #122). Plan: `replica/round-21/plan.md`. Calls marked (confirm) in decisions wait on Luca.
+- 30 Dec · Published `main` (67fb898, from a clean worktree) to Netlify on Luca's word:
+  118 photographs (4 added, 1 removed) and 1 shared Scout hotspot; `npm run drift` matches.
+  `design-pass-2` is not on the site.
+- 29 Dec · `design-pass-2` (from `main` at 67fb898, not committed; Luca: "use the newly made
+  design skill … at least 2 features one of which must be scout which i want you to reorganise
+  in an intuitive way"). Scout: five section tabs in place of five stacked folds, Night's map
+  switches in Night (popover gone), Layers grouped, the light sweep in Camera › Time-lapse,
+  the jumps gone, the time as one big number with its light, the scrub readout over the map,
+  the sheet on the sky's own dark colour (`sky-ground.ts`), a chevron date capsule, hour ticks,
+  dotted terms for tips. Add & remove (a builder, checked here): the chapter band, arrivals
+  develop, the drop veil's count, words on measured scrims, 3 px gutter. Checked: Scout and
+  upload e2e (failures listed in known-issues, none from this pass), `npm test` (one load
+  flake), tsc, lint, shots at 1440 and 393. Waiting on Luca's eye in the app.
 - 28 Dec · `design-pass` (from `main` after #232, Luca: "update the UI and design of every
   page and feature using the new found information. then merge to main"): the photo tint
   (`lib/ui/photo-tint.ts`), instruments (`lib/ui/instrument.ts`), the viewer's Colour
@@ -43,18 +69,32 @@
 - Recolour (#227) merged as #229 and the RAW import as #230. Still waiting on Luca: his eye on
   the sheets (`design-shots/rc-grade/final/`, local) and recolours of his own, the phone through
   the Mac, one Preset in Lightroom on the iPad; the RAWs-into-Recolour call in decisions.
-- CI `smoke` fails in the same 15 Scout tests on `main` as on #163 (not required,
-  network-dependent); worth a look.
 
 ## Next
+- Round 22: paste `replica/round-22/redesign-prompt.md` into a fresh session. Its first
+  question settles the base branch (`round-21` carries `design-pass-2`; neither is on `main`).
+- Luca's eye on `round-21` in the app (one dev server on a throwaway, or after merge in the app):
+  the (confirm) lines in decisions (2026-12-30/31), Round 20's details, the Arrived strip's look at
+  desk size, By shoot, the year opener's count scrim. Then push, PR (stacked on `design-pass-2`'s)
+  and merge on his word.
+- After the next two releases: `codesign -d -r-` on each says `certificate leaf` (same hash);
+  close #167, then grant iCloud Drive and Full Disk Access once.
+- Luca, once: share a photo from Lightroom on the iPad with the new Shortcut (/get on the Mac);
+  it should land in the Arrived strip. Not yet tried on a device.
+- In the Mac app: the window buttons at {x 14, y 30} (`trafficLightPosition`) were never seen in
+  Electron; check them against the top bar's first row.
+- Old worktrees: the superseded ones' uncommitted changes are saved as patches in
+  `.claude/worktrees/_archive/`; removing the worktrees waits on Luca's word. `frame-notes`
+  (#179's measuring engine, no UI) stays. The six old dev servers were stopped on 31 Dec (Luca's
+  word), including :4432 that showed the Compare round: start one again for his picks.
 - Luca's eye on the design pass (#234) in the app, v0.2.40 or later: the tint's strength
   (`photo-tint.ts` ranges are the one place to change it), Recolour opening already recoloured,
   Inspiration's wider board, Insights' band. The next design audit uses every reference study
   in `~/.claude/skills/design-playbook/quality/`, not just Nolana and Spotify.
-- Not yet touched by the pass: Scout (Strong), Add & remove, Get the app, 404 (Good), the Book
-  editor (leave unless asked), the zine's controls, the viewer's tool band on the desk.
-- The two e2e tests that fail on main too (known-issues, Open): round5 R5-4-E1, feedback's
-  "while sending nothing can change".
+- Luca's eye on `design-pass-2`: Scout's section tabs and sky ground, Add & remove's band and
+  scrims; then commit, PR and merge on his word.
+- Not yet touched by either pass: Get the app, 404 (Good), the Book editor (leave unless
+  asked), the zine's controls, the viewer's tool band on the desk.
 - Luca to decide whether to rewrite history to remove the old `.design/` shots (#233 merged).
 - Recolour overhaul, in order: the Masks switch in the sheet (off by default until Luca picks
   the region grade in Compare; "Without masks" in the Lightroom and LUT sheets; the board's sky
@@ -76,8 +116,6 @@
   them apart; Huedini's clouds stay richer gold. Open: whether a Preset that replaces the photo's own
   Colour Mixer and Grading is acceptable, or the sheet should say so. `round16.e2e` "#197
   Sort… dragging" fails on `main` too (not recorded before).
-- Inspiration at 375 px: the colour search button (`.insp-cf .cf-btn`) sticks out 4 px, so the
-  page zooms out a little on a small iPhone; at 320 the head's Recolour icon meets the count.
 - Title reveal for still moving covers: merged with Round 19 (#225) on Luca's word, 9 Dec. Try on
   the iPhone and in Safari (mask-image on the slide window, WAAPI filter on Focus).
 - Round 19 (#209–#220 and #222) merged as #225. Open: #221 (Match already has subject/background masks; close it, or build the
@@ -98,11 +136,6 @@
 - Albums, Round 16 and two feedback fixes merged from `albums-main` (3 Dec, Luca's word). The
   `albums` and `albums-main` worktrees can go.
 - Still open from Round 16: Save on a real iPhone (#192).
-- Releases are still ad hoc signed (v0.2.22, `codesign -d -r-` says `cdhash`): #167's two
-  repository secrets were never added, so the iCloud inbox is still refused.
-- Other worktrees hold uncommitted work nobody has shipped: `agent-af87a027e2ca8c6a0`
-  (fix/upload-and-raw), `book-fixes`, `kept-light`, `similar-phone`, `frame-notes`. Check
-  them before building #116, #117, #173, #175 or #179.
 - Notes in words: PR #186 (`camera-words-try`). To use it: merge, the new app release,
   then "Notes in Words…" in the app menu and paste the Gemini key. Not run live: the
   Electron menu, key window and Keychain hand-off (would touch the real profile). #179
@@ -139,6 +172,13 @@
 ## Log
 One line per session, newest first: date · branch · what changed · what's open.
 
+- 2026-12-30/31 · round-21 · "What else can we improve or add", then "do everything". Built by
+  builders in worktrees, two at a time, each rerun and merged here: the fixes, Round 20 A+B (from
+  19 Dec leftovers) and C, #174, By shoot, S11/S8/#175 with the viewer's Undo, the year page. Here:
+  the certificate and secrets (#167), nine stale issues closed, a phone layout for By shoot's
+  strips, the Mac window's viewer and Scout offsets, the merges and their conflicts, docs. One
+  builder ran out of usage (resumed after the reset); ENFILE from old dev servers made e2e flaky.
+  Open: Luca's eye on everything marked (confirm), the device tries, the PRs.
 - 2026-12-28 · design-pass (PR #234) · #232 and #233 merged (app v0.2.39). The design pass on
   Luca's word ("update the UI and design of every page and feature … then merge to main"):
   photo tint and instruments as shared pieces, the viewer's Colour background, the system

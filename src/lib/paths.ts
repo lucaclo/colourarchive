@@ -76,6 +76,10 @@ export const EXPORT_PATH = kept('sequence.json');
 // What the iCloud inbox (inbox.ts) brought in and what it left there. Local to
 // this Mac and git-ignored: file names say when and how often someone shoots.
 export const INBOX_LOG_PATH = kept('inbox.json');
+// Photos that came in while Add & remove wasn't open (arrivals.ts, #174): one
+// batch per share or inbox scan, and which were kept. Local and git-ignored
+// for the inbox log's reason.
+export const ARRIVALS_PATH = kept('arrivals.json');
 // Kept-spot notifications (push.ts): this Mac's VAPID keys and each device's
 // subscription and kept spots. Private: the keys sign, the spots are places.
 export const PUSH_PATH = kept('push.json');

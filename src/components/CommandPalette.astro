@@ -13,6 +13,7 @@
 import { readAlbums, resolveAlbums } from '../lib/albums';
 import { readManifest } from '../lib/manifest';
 import { oklchToHex } from '../lib/colour-search';
+import { BY_SHOOT, groupShoots, shootInput } from '../lib/shoots';
 import type { Command } from '../lib/command-palette';
 
 const STATIC = import.meta.env.PUBLIC_STATIC === 'true';
@@ -49,6 +50,11 @@ const albums: Command[] = resolveAlbums((await readAlbums()).albums.filter((a) =
   keywords: ['album'],
   swatch: a.cover ? oklchToHex(a.cover.oklch) : undefined,
 }));
+// By shoot (lib/shoots.ts), as the brand menu has it: wherever there are sheets to show.
+const sheets = groupShoots(manifest.chapters.flatMap((c) => c.photos).map(shootInput));
+if (sheets.length && !albums.some((a) => a.id === `album:${BY_SHOOT}`)) {
+  albums.push({ id: `album:${BY_SHOOT}`, title: 'By shoot', group: 'Albums', href: `/album/${BY_SHOOT}`, keywords: ['contact sheet', 'roll', 'film', 'date', 'day'] });
+}
 // Opens the brand menu's name field on the Archive (lib/ui/albums-menu.ts).
 if (!STATIC) albums.push({ id: 'album+', title: 'New album', group: 'Albums', href: '/#new-album', keywords: ['create'] });
 const commands = [
@@ -77,6 +83,9 @@ const commands = [
     <ul class="cmdk-list" id="cmdk-list" role="listbox" aria-label="Results"></ul>
   </div>
 </div>
+{/* Sounds (Round 20, D12): an action in the list only, never on the page.
+    Its words say what it does: "Sounds on" while they're off. */}
+<button type="button" id="cmdk-sound" hidden data-cmdk="Sounds on" data-cmdk-always data-cmdk-keywords="sound, shutter, audio, mute, quiet"></button>
 <script type="application/json" id="cmdk-data" set:html={JSON.stringify(commands).replace(/</g, '\\u003c')} />
 
 <style>
@@ -85,21 +94,21 @@ const commands = [
     display: flex; justify-content: center; align-items: flex-start;
     padding: 14vh 1rem 1rem;
     background: color-mix(in oklab, #000 38%, transparent);
-    animation: vtFadeIn 200ms var(--ease) both;
   }
+  /* It opens in the frame it's asked for (Round 20, D13): reached for many
+     times a day from the keyboard, so no fade and no popIn. */
   .cmdk[hidden] { display: none; }
   .cmdk-sheet {
     width: min(34rem, 100%);
     background: var(--glass-bg-strong);
     -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-edge); border-radius: var(--r-md, 14px);
+    border: var(--hl) solid var(--glass-edge); border-radius: var(--r-md, 14px);
     box-shadow: var(--glass-shadow), 0 24px 60px rgb(0 0 0 / 0.45);
     overflow: hidden;
-    transform-origin: top center; animation: popIn 300ms var(--spring-move) both;
   }
   .cmdk-input {
     width: 100%; box-sizing: border-box;
-    padding: 1rem 1.15rem; border: 0; border-bottom: 1px solid var(--rule);
+    padding: 1rem 1.15rem; border: 0; border-bottom: var(--hl) solid var(--rule);
     background: transparent; color: var(--fg); outline: none;
     font-family: var(--font-ui); font-size: 1.05rem;
   }
@@ -132,6 +141,7 @@ const commands = [
   import { encodeScoutLink } from '../lib/scout/share';
   import { readSpots } from '../lib/scout/spots';
   import { SPOTS_KEY } from '../lib/scout/view/session';
+  import { setSound, soundOn } from '../lib/ui/sound';
 
   const root = document.getElementById('cmdk') as HTMLElement;
   const input = document.getElementById('cmdk-input') as HTMLInputElement;
@@ -238,8 +248,12 @@ const commands = [
     list.querySelector(`#cmdk-${active}`)?.scrollIntoView({ block: 'nearest' });
   }
 
+  const sound = document.getElementById('cmdk-sound') as HTMLButtonElement;
+  sound.addEventListener('click', () => setSound(!soundOn()));
+
   function open() {
     if (!root.hidden) return;
+    sound.dataset.cmdk = soundOn() ? 'Sounds off' : 'Sounds on';
     returnFocus = document.activeElement as HTMLElement | null;
     // The page you're on isn't somewhere to go.
     const away = listed().filter((c) => c.group !== 'Go to' || new URL(c.href!, location.href).pathname !== location.pathname);
@@ -294,7 +308,19 @@ const commands = [
     else if (e.key === 'Enter') { e.preventDefault(); go(active); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
   });
+  // Only a pointer that moves picks a row (Round 20, D13). When the list
+  // changes or scrolls under a still one, the browser sends a pointermove from
+  // the same spot; that one mustn't take the row the arrows chose.
+  let px = NaN;
+  let py = NaN;
+  let pointerMoved = false;
+  addEventListener('pointermove', (e) => {
+    pointerMoved = e.clientX !== px || e.clientY !== py;
+    px = e.clientX;
+    py = e.clientY;
+  }, { capture: true, passive: true });
   list.addEventListener('pointermove', (e) => {
+    if (!pointerMoved) return;
     const li = (e.target as HTMLElement).closest<HTMLElement>('.cmdk-item');
     if (li && Number(li.dataset.i) !== active) {
       active = Number(li.dataset.i);

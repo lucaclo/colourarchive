@@ -7,6 +7,8 @@ import Layout from '../layouts/Layout.astro';
 // else it shows the three steps for this browser and points at where the
 // first one is. See `lib/install.ts` for the detection.
 export const prerender = true;
+// The published copy has no Mac behind it, so no Shortcut to give (#174).
+const STATIC = import.meta.env.PUBLIC_STATIC === 'true';
 
 // Platform glyphs, drawn to read like the buttons they stand for. Rendered
 // once here and cloned into the steps by the script below.
@@ -44,6 +46,18 @@ const glyphs: Record<string, string> = {
     </section>
 
     <ol class="get-steps" id="get-steps" hidden></ol>
+
+    {/* Issue #174: the share-sheet Shortcut, made by this Mac for its own
+        address. Shown once the Mac says it has one an iPad can reach. */}
+    {!STATIC && (
+      <section class="get-shortcut" id="get-shortcut" hidden>
+        <a class="btn" id="get-shortcut-btn" href="/api/shortcut" download="Add to Colour Archive.shortcut">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4" /><path d="M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H16" /></svg>
+          Get Shortcut
+        </a>
+        <p class="get-shortcut-for">Share from Lightroom or Photos.</p>
+      </section>
+    )}
 
     <nav class="get-other" aria-label="Another device">
       <span class="get-other-label">Another device</span>
@@ -280,6 +294,15 @@ const glyphs: Record<string, string> = {
       .catch(() => {});
   }
 
+  // The Shortcut (#174): only from a Mac with an address an iPad can reach.
+  const shortcut = document.getElementById('get-shortcut');
+  if (shortcut) {
+    fetch('/api/shortcut?probe', { cache: 'no-store' })
+      .then((r) => (r.ok ? (r.json() as Promise<{ ready?: boolean }>) : null))
+      .then((d) => { if (d?.ready) shortcut.hidden = false; })
+      .catch(() => {});
+  }
+
   for (const b of document.querySelectorAll<HTMLButtonElement>('.get-other-list button')) {
     b.addEventListener('click', () => {
       for (const o of document.querySelectorAll('.get-other-list button')) o.removeAttribute('aria-pressed');
@@ -350,11 +373,11 @@ const glyphs: Record<string, string> = {
   .get-steps {
     list-style: none; margin: var(--sp-7) 0 0; padding: 0;
     width: min(26rem, 100%);
-    border-top: 1px solid var(--hair);
+    border-top: var(--hl) solid var(--hair);
   }
   .get-steps :global(li) {
     display: grid; grid-template-columns: 1.5rem 28px 1fr; align-items: center; gap: var(--sp-3);
-    padding: var(--sp-4) 0; border-bottom: 1px solid var(--hair);
+    padding: var(--sp-4) 0; border-bottom: var(--hl) solid var(--hair);
     font-size: var(--t-body); color: var(--muted);
   }
   .get-steps :global(b) { color: var(--fg); font-weight: 600; }
@@ -369,6 +392,17 @@ const glyphs: Record<string, string> = {
     animation-delay: calc(var(--i) * 70ms);
   }
   @keyframes get-step-in { from { opacity: 0; transform: translateY(6px); } }
+
+  /* The steps' column and hairlines, the one button and its line centred in it. */
+  .get-shortcut {
+    width: min(26rem, 100%); margin: var(--sp-7) 0 0; padding: var(--sp-5) 0;
+    display: flex; flex-direction: column; align-items: center; gap: var(--sp-3);
+    border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair);
+    animation: riseIn 520ms var(--ease) both;
+  }
+  .get-shortcut[hidden] { display: none; }
+  .get-shortcut-for { margin: 0; font-size: var(--t-footnote); color: var(--muted); text-align: center; }
+  @media (prefers-reduced-motion: reduce) { .get-shortcut { animation: none; } }
 
   .get-other {
     margin-top: auto; padding-top: var(--sp-7);

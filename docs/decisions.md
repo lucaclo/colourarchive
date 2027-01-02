@@ -4,6 +4,58 @@ Settled calls, newest first within each section. Don't re-open one without a rea
 from this session; if you do, say which line and why. Add new ones with the date.
 
 ## Product
+- 2026-12-30 · Round 21 (Luca: "do everything", after the 30 Dec list; plan
+  `replica/round-21/plan.md`). Calls made while building, Luca's to confirm, are marked (confirm).
+- 2026-12-30 · Releases are signed with one self-signed certificate, "Colour Archive Release"
+  (to 2046): `MAC_RELEASE_CERT_P12_BASE64` and `MAC_RELEASE_CERT_PASSWORD` set on 30 Dec (#167).
+  The `.p12` lives in `~/Library/Application Support/Colour Archive Signing/`, its password in the
+  login keychain; never in the repo. Done when two releases in a row print the same
+  `certificate leaf` requirement.
+- 2026-12-30 · #174 at home: photos shared from the iPad's Shortcut or brought by the inbox are
+  arrivals (`.archive/arrivals.json`, git-ignored): one upload request or one inbox scan is one
+  batch; the page's own uploads (`from=page`) aren't. Add & remove shows "Arrived 3" between the
+  head and the toolbar, Keep all, each tile's Chapter and Remove with Undo, and Check on a tile
+  whose camera name matches a Match download (only while its report is still on the Mac
+  (confirm)). The strip fills on the next load, not live. The Shortcut is made and signed
+  (`shortcuts sign --mode anyone`) on the Mac per request, with its own address, never in git, and
+  sends `Origin` (the built server refuses a form POST with none; Astro `checkOrigin`). /get shows
+  Get Shortcut only when the Mac serves it. The Mac app says "3 photos arrived." with no title when
+  no window is in front. Away from home waits on #171.
+- 2026-12-30 · **By shoot** (L3): contact sheets in the brand menu and ⌘K, opening in place like an
+  album at `/album/by-shoot`. A digital shoot ends at a gap of 3 h; film is a roll
+  (`inferRolls`); undated digital is left out; newest first, film by its first scan. A sheet: the
+  date or "Roll 4 · scanned Jul 2025" (S4: every roll title says "scanned"), the place on the Mac
+  only, the count in mono, a 6 px band of its frames' colours, the frames numbered on a dark
+  strip (132 px desk; on a phone rows fill the strip by each frame's shape). Mac only: Zine from
+  this, Plan again. Published sheets carry date and count only. Short sheets sit side by side on
+  the desk; By shoot hides the album actions (confirm).
+- 2026-12-31 · **2026 in colour**: `/year/<yyyy>`, prerendered for each year with dated digital
+  photos (`medium` digital, by UTC year, as Insights' Year columns, which now count the same way
+  and link to it), published too. The opener is the year's photos as full-height slices of their
+  own colour, capture order, the year in Fraunces italic at ~34vw, and "57 photographs"; soft
+  scrims only where contrast needs them (numeral 3:1, count 4.5:1). Then each month (italic name,
+  mono count, By month's band, its photos in justified rows), then the year's chapters as one
+  band; on the Mac **Zine from 2026** (`/book/zine?ids=`). Photos open full size in a new tab, as
+  `/book/view`'s do. Its preview image is the field. ⌘K finds "<yyyy> in colour" when typing (a
+  Years group). Photos with no medium yet are left out, so a month can count fewer than its By
+  month row (confirm).
+- 2026-12-31 · Each photo has its own page on the published site, `/p/<id>` (S11): its preview is
+  1200×630, the photo whole on the viewer's own ground from its colours; its title is the photo's
+  name as the viewer says it (kind, chapter, month; film "Frame 12, Roll 4, Camel", never a roll's
+  given name); then it opens the Archive's viewer. Built only for the published copy and in dev
+  (the Mac's own build would take 70 s longer), so `deploy:site` takes about 90 s more. The
+  viewer's **Copy link** follows Save (behind More on a phone) and copies the published address.
+- 2026-12-31 · **Directions** (S8): on each kept spot and under the Day plan (to its first stop,
+  with "Be there by 16:20" from that stop's time). Apple Maps on Apple devices, Google Maps
+  elsewhere.
+- 2026-12-31 · Similar on the published site (#175): the viewer shows Similar from the build's
+  `similar.json`, twelve at the Mac's default weight (60), with no slider.
+- 2026-12-30 · The zine fills from a list: `/book/zine?ids=a,b,c` spreads them across the pages in
+  order, once each, the rest blank; a zine that isn't empty asks "Replace these pages?" first;
+  unknown ids change nothing.
+- 2026-12-30 · A chapter move has Undo everywhere (#116): the Book already had it; Add & remove's
+  moves use the shared bar ("Moved to Blue", "Moved 3 to Blue"); the viewer's sits in the chapter
+  menu's own status line, never over the photo (confirm).
 - 2026-12-25 · Recolour overhaul (Luca, 25 Dec, after the audit: "do all of these and completely
   overhaul the feature's design and UI"; plan in `replica/recolour-overhaul/plan.md`). Masks come
   next (Phase 2, Apple's models); #231's 1.3 (light first), 1.4 (the board's own light) and 1.7
@@ -433,6 +485,49 @@ from this session; if you do, say which line and why. Add new ones with the date
   sharpening, NR.
 
 ## Design
+- 2026-12-30 · Round 20's details are built (`replica/round-20/plan.md`, all of A, B and C).
+  Settled on the way (confirm): chapter counts and the cover's count follow filters and search;
+  the viewer's Share says "Shared" on the button and no longer adds "after the next publish";
+  Book Share (a link to /book/view) gets no done state; the undo fuse still burns under Reduce
+  Motion (it tells time; rise and leave are cut); Sounds on/off sits in ⌘K under This page and the
+  Mac app's View menu; haptics never on a tab change; the 7-minute hold on Scout's time bar is
+  for fingers only; squircles show in Chromium only. In the Mac app the window buttons sit at
+  {x 14, y 30} (not yet seen in Electron); the viewer's count and Scout's sidebar step clear of
+  them (76 px, 28 px).
+- 2026-12-30 · Inspiration under 360 px: Add drops to its icon (the word stays for VoiceOver),
+  and the colour dot can take its own row under the grouping control.
+- 2026-12-29 · Scout's sheet holds five sections as one row of tabs, Day, Night, Plan, Camera,
+  Yours, one open at a time (supersedes the five stacked folds). Each is still its
+  `<details class="group">` (summary hidden, one `name`), so code that opens a group or fold
+  by id still works; `scout/view/sections.ts` keeps the row in step and remembers the last
+  (`scout.section`). A section made only of folds (Plan, Yours) opens its first the first time
+  it shows. The seven time jumps are gone: the times list is the way to a moment. The Camera
+  section is the tools: their Tools fold has no heading and is open whenever Camera is (the
+  icon tabs stay, one tool at a time).
+- 2026-12-29 · Night's map switches (stars, Milky Way arc, moon path, solstice, frame,
+  monolith) sit at the top of the Night section as "On the map", bound to the same layers as
+  in Layers; the Milky Way popover is gone. Layers is grouped Basemap, Shadows, Sun and sky,
+  Photographs, Measure, with Units and Night vision at its foot.
+- 2026-12-29 · "Export a light sweep" sits at the foot of Camera › Time-lapse: it renders the
+  clip Time-lapse plans. Share keeps its five actions and Layers only layers.
+- 2026-12-29 · Scout's sheet ground is the sky's colour kept dark (`scout/sky-ground.ts`:
+  L 0.155-0.19, C at most 0.04, 40% of the sky's chroma), cross-fading 600 ms: navy at blue
+  hour, leather at golden hour, near-neutral at noon and night. White text is at least 12:1.
+- 2026-12-29 · The time is the sheet's one big number (JetBrains Mono 300, 2.4 rem, 1.9 on a
+  phone) with its light written under it, Play and Now beside the pair. While the time moves
+  the minute and its light stand large over the map (the instrument readout), gone 650 ms
+  after. The date is one chevron capsule; Today shows only off today; the slider has hour
+  ticks. The day's name rides in the zone line ("Today · GMT", "Fri 7 Aug · GMT+1").
+- 2026-12-29 · A term with a tip (`.card-k`, `.facts dt`) is the tip: the word dotted
+  underneath and the whole word the target. No ⓘ circle.
+- 2026-12-29 · Add & remove: in Colour order a band of the chapters' colours, each field as
+  wide as its count, sits over the grid (sticky on the desk, under the head; one target a
+  finger high on a phone); a press goes to the chapter, the field in view is marked, and the
+  band is one Tab stop with arrow keys. Arrivals develop from the pending tile's grey (900 ms;
+  Reduce Motion fades). The drop veil counts ("Drop 3 photos"). No glass on a photo: genre and
+  medium are words on scrims at the cell's head and foot (60% flat for 26 px, gone by 46 px;
+  white on it measured at least 5.8:1 on all 118), the × a dark circle, the medium a dot. A
+  3 px gutter, and the focus ring in it.
 - 2026-12-28 · The viewer's Background goes Colour, Black, Grey, White; every viewing starts on
   Colour: a dark ground in the photo's own most colourful hue (`lib/ui/photo-tint.ts`,
   `VIEWER_TINT`, L 0.17-0.22, C at most 0.05), darker at the edges. A photo with no colour to give stands on

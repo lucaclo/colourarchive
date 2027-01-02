@@ -100,9 +100,18 @@ export const frameCaption = (roll: Roll, id: string): string => `Frame ${roll.fr
 
 const month = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-/** "Roll 4 · Kyoto · Mar 2025", or a name given by hand. */
+/**
+ * "scanned Mar 2025": a film frame's date is the scanner's, never the day it was
+ * shot (S4, round 15), so it is said as such. Empty when no frame is dated.
+ */
+export function scannedWhen(roll: Roll): string {
+  if (!roll.dates) return '';
+  const [a, b] = roll.dates.map(month);
+  return `scanned ${a === b ? a : `${a} – ${b}`}`;
+}
+
+/** "Roll 4 · Kyoto · scanned Mar 2025", or a name given by hand. */
 export function rollTitle(roll: Roll, place?: string | null, custom?: string | null): string {
   if (custom?.trim()) return custom.trim();
-  const when = roll.dates ? (month(roll.dates[0]) === month(roll.dates[1]) ? month(roll.dates[0]) : `${month(roll.dates[0])} – ${month(roll.dates[1])}`) : '';
-  return [`Roll ${roll.number}`, place, when].filter(Boolean).join(' · ');
+  return [`Roll ${roll.number}`, place, scannedWhen(roll)].filter(Boolean).join(' · ');
 }
